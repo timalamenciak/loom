@@ -9,8 +9,8 @@ A form spec is a list of layer dicts, each containing a list of slot specs:
       "collapsed_by_default": False,
       "slots": [
         {
-          "name": "claim_strength",
-          "label": "Claim Strength",
+          "name": "causal_language",
+          "label": "Causal Language",
           "widget": "select",   # text|number|checkbox|select|ontology_autocomplete|fieldset|node_picker|coordinate_list|applied_to_list|source_span_picker
           "required": False,
           "multivalued": False,
@@ -106,12 +106,123 @@ def invalidate_cache(schema_version_pk: int | None = None):
                 _cache.pop(key, None)
 
 
-class LoomSchemaView:
+def resolve_slot(view, class_name: str, name_or_alias: str) -> str | None:
+    """Return the slot of *class_name* that *name_or_alias* names, or None.
+
+    A name resolves to itself when *class_name* has a slot of that name, and
+    otherwise to the slot that declares it in ``aliases`` — the schema's own
+    rename map (CAMO 0.8.0 declares ``causal_language`` with
+    ``aliases: [claim_strength]``). Every reader and writer of node/edge data
+    goes through this, so a rename that keeps the old name as an alias needs
+    no Python change. *view* is a LoomSchemaView or a raw SchemaView.
+    """
+    if not isinstance(view, LoomSchemaView):
+        view = _RawViewAdapter.of(view)
+    return view.resolve_slot(class_name, name_or_alias)
+
+
+def normalize_curie(view, value):
+    """Return *value* with its CURIE prefix in the form the schema declares.
+
+    Prefix matching is case-insensitive against the schema's ``prefixes``
+    block (``WD:Q1`` → ``wd:Q1`` when the schema declares ``wd``). A value
+    whose prefix the schema doesn't declare, or that isn't a CURIE, is
+    returned unchanged — this only fixes spelling, it never invents a prefix.
+    """
+    if not isinstance(value, str) or ":" not in value:
+        return value
+    if not isinstance(view, LoomSchemaView):
+        view = _RawViewAdapter.of(view)
+    prefix, sep, local = value.partition(":")
+    if not prefix or local.startswith("//"):
+        return value
+    declared = view.declared_prefixes().get(prefix.lower())
+    if declared is None or declared == prefix:
+        return value
+    return f"{declared}{sep}{local}"
+
+
+class _SlotIndexMixin:
+    """Cached class → induced-slot lookups shared by LoomSchemaView and the
+    raw-SchemaView adapter. ``class_induced_slots`` is expensive, and the
+    serializer/migration call these per node and edge."""
+
+    _sv: SchemaView
+
+    def _slot_index(self) -> dict:
+        index = self.__dict__.get("_slot_index_cache")
+        if index is None:
+            index = self.__dict__["_slot_index_cache"] = {}
+        return index
+
+    def induced_slots(self, class_name: str) -> dict:
+        """{slot name: induced SlotDefinition} for *class_name*, in order."""
+        index = self._slot_index()
+        if class_name not in index:
+            if not self._sv.get_class(class_name):
+                index[class_name] = {}
+            else:
+                index[class_name] = {
+                    slot.name: slot for slot in self._sv.class_induced_slots(class_name)
+                }
+        return index[class_name]
+
+    def resolve_slot(self, class_name: str, name_or_alias: str) -> str | None:
+        slots = self.induced_slots(class_name)
+        if name_or_alias in slots:
+            return name_or_alias
+        for slot_name, slot in slots.items():
+            if name_or_alias in (slot.aliases or []):
+                return slot_name
+        return None
+
+    def identifier_slot(self, class_name: str) -> str | None:
+        for slot_name, slot in self.induced_slots(class_name).items():
+            if slot.identifier:
+                return slot_name
+        return None
+
+    def declared_prefixes(self) -> dict[str, str]:
+        """{lower-cased prefix: prefix as declared} for the schema."""
+        cached = self.__dict__.get("_declared_prefixes")
+        if cached is None:
+            cached = {
+                str(name).lower(): str(name)
+                for name in (self._sv.schema.prefixes or {})
+            }
+            self.__dict__["_declared_prefixes"] = cached
+        return cached
+
+
+class _RawViewAdapter(_SlotIndexMixin):
+    """Lets the module-level helpers accept a bare linkml SchemaView."""
+
+    _instances: dict[int, "_RawViewAdapter"] = {}
+
+    def __init__(self, sv: SchemaView):
+        self._sv = sv
+
+    @classmethod
+    def of(cls, sv: SchemaView) -> "_RawViewAdapter":
+        adapter = cls._instances.get(id(sv))
+        if adapter is None or adapter._sv is not sv:
+            if len(cls._instances) > 32:
+                cls._instances.clear()
+            adapter = cls._instances[id(sv)] = cls(sv)
+        return adapter
+
+
+class LoomSchemaView(_SlotIndexMixin):
     def __init__(self, schema_version, project=None):
         self._sv = SchemaView(schema_version.linkml_yaml)
         self._schema_version = schema_version
         self._project = project
         self.version = schema_version.version
+
+    @property
+    def schema_view(self) -> SchemaView:
+        """The underlying linkml-runtime SchemaView."""
+        return self._sv
 
     # ── public ──────────────────────────────────────────────────────────────
 
@@ -194,7 +305,16 @@ class LoomSchemaView:
             geonames_autofill = {}
         if coordinate_list_fields is None:
             coordinate_list_fields = {}
-        hidden = frozenset(globally_hidden_slots or [])
+        # Sidecar config may name a slot by an alias (e.g. loom_ui.yaml's
+        # pre-0.8.0 `claim_strength` for 0.8.0's `causal_language`); resolve
+        # every keyed hint to this class's real slot name up front.
+        ontology_routing = self._resolve_keys(class_name, ontology_routing)
+        widget_overrides = self._resolve_keys(class_name, widget_overrides)
+        slot_help_texts = self._resolve_keys(class_name, slot_help_texts)
+        hidden = frozenset(
+            self.resolve_slot(class_name, name) or name
+            for name in (globally_hidden_slots or [])
+        )
 
         slot_names = [n for n in self._all_slot_names(class_name) if n not in hidden]
         slot_specs = {}
@@ -243,8 +363,11 @@ class LoomSchemaView:
         result = []
         assigned: set[str] = set()
         for layer in ui_layers:
+            layer_slot_names = [
+                self.resolve_slot(class_name, sn) or sn for sn in layer.get("slots", [])
+            ]
             layer_slots = [
-                slot_specs[sn] for sn in layer.get("slots", []) if sn in slot_specs
+                slot_specs[sn] for sn in layer_slot_names if sn in slot_specs
             ]
             if layer_slots:
                 result.append(
@@ -257,7 +380,7 @@ class LoomSchemaView:
                         "slots": layer_slots,
                     }
                 )
-            assigned.update(layer.get("slots", []))
+            assigned.update(layer_slot_names)
 
         # Remainder (slots not listed in any layer)
         remainder = [s for k, s in slot_specs.items() if k not in assigned]
@@ -291,6 +414,22 @@ class LoomSchemaView:
         )
 
     # ── private ─────────────────────────────────────────────────────────────
+
+    def _resolve_keys(self, class_name: str, mapping: dict) -> dict:
+        """Re-key a slot-keyed sidecar dict by *class_name*'s real slot names.
+
+        A key that doesn't resolve on this class is kept as-is (it may be a
+        nested class's slot, which the recursive form_spec call resolves).
+        An exact slot-name key wins over an alias of the same slot.
+        """
+        if not mapping:
+            return mapping
+        out = dict(mapping)
+        for key, value in mapping.items():
+            resolved = self.resolve_slot(class_name, key)
+            if resolved and resolved != key and resolved not in mapping:
+                out[resolved] = value
+        return out
 
     def _all_slot_names(self, class_name: str) -> list[str]:
         """Return all induced fields in schema declaration order.

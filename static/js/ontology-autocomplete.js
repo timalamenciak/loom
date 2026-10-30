@@ -700,10 +700,30 @@ const EnumAutocomplete = {
         input.addEventListener('blur', () => {
             setTimeout(() => {
                 dropdown.style.display = 'none';
+                if (!hidden) return;
+                const typed = input.value.trim();
                 // If the visible text is blank, clear the hidden value too.
-                if (!input.value.trim() && hidden) {
+                if (!typed) {
                     hidden.value = '';
+                    return;
                 }
+                // The hidden input must always hold the permissible-value
+                // *key*, never its display label. A label (or key) typed in
+                // full without clicking a suggestion resolves to its key;
+                // anything else reverts the visible text to the stored value
+                // so what the annotator sees is what gets saved.
+                const needle = typed.toLowerCase();
+                const exact = choices.find(
+                    (c) => c.label.toLowerCase() === needle || c.value.toLowerCase() === needle
+                );
+                if (exact) {
+                    hidden.value = exact.value;
+                    input.value = exact.label;
+                    return;
+                }
+                const stored = choices.find((c) => c.value === hidden.value);
+                input.value = stored ? stored.label : '';
+                if (!stored) hidden.value = '';
             }, 150);
         });
 

@@ -173,6 +173,7 @@ widget_overrides:
   pathway_description: textarea
   study_temporal_note: textarea
   study_sample_size: textarea
+  sampling_effort_protocol: textarea
   study_coordinates: coordinate_list
   applied_to: applied_to_list
   source_spans: source_span_picker
@@ -218,8 +219,101 @@ globally_hidden_slots:
 # Supplements or replaces the LinkML schema description in the UI.
 slot_help_text:
   name: "Composed label — e.g. 'Increased Euphorbia esula abundance'"
-  description: "Author's exact phrasing for this entity (leave blank if name suffices)"
   taxonomic_scope: "Wikidata QIDs or free-text guild names scoping a multi-taxon measurement (e.g. Q30019 for Sphagnum, 'native species'). Only for environmental_variable nodes — leave empty for taxon nodes."
-  applied_to: "The specific entity this process or intervention acts upon (e.g. 'herbivory on Sphagnum', 'removal of Alliaria petiolata'). Only for environmental_process and management_intervention nodes. For environmental_variable nodes with multi-taxon scope, use taxonomic_scope instead."
+  applied_to: "The specific entity this process or intervention acts upon (e.g. 'herbivory on Sphagnum', 'removal of Alliaria petiolata'). From CAMO 0.7.7 it also lists the taxa or guilds an environmental_variable node aggregates over (this replaces taxonomic_scope)."
   token_or_type: "Token = a specific causal event documented in this paper (e.g. a named removal in one park in 2018). Type = a general causal principle or mechanism. Choose 'type' for the vast majority of ecological claims; only choose 'token' when the paper is reporting a single unique historical event."
   dose_response: "Check this if the paper explicitly describes a gradient or dose-response pattern — e.g., greater disturbance intensity leads to greater species loss, or higher herbicide dose produces stronger weed suppression. A simple directional claim ('X causes Y') without a gradient does not qualify."
+
+# Sidecar slot names that exist in only some bundled schema versions. They
+# stay here so projects pinned to any of those versions keep their routing and
+# widgets; check_ui_config reports them as notes instead of failing. A name
+# not listed here must resolve (directly or as an alias) in the schema being
+# checked.
+version_specific_slots:
+  - taxonomic_scope           # removed in CAMO 0.7.7 (merged into applied_to)
+  - study_sample_size         # removed in CAMO 0.7.8
+  - sampling_effort_protocol  # added in CAMO 0.7.8
+
+# ── Structural bindings ─────────────────────────────────────────────────────
+# The few structural roles the exporter, renderers and migration need that
+# SchemaView can't infer. Each value names a slot *or an alias of one* and is
+# resolved against the graph's pinned schema (apps/schemas/bindings.py); a
+# list gives candidates, first match wins. Classes, identifier slots,
+# inlining and multivaluedness are read from the schema, never configured.
+# A role that doesn't resolve in a schema version switches that part of the
+# export off for graphs pinned to it. Checked by `manage.py check_ui_config`.
+bindings:
+  graph:
+    nodes: nodes
+    edges: edges
+    schema_version: schema_version
+    provenance: provenance
+    source_documents: source_documents
+  node:
+    label: name                     # Node.name
+    category: entity_type           # promoted to Node.category
+    spans: source_spans             # filled from linked TextSpan rows
+    annotator: annotator
+  edge:
+    subject: subject
+    object: object
+    spans: source_spans
+    source_document: source_document
+    annotator: annotator
+    certainty: certainty_grade      # Rosetta hedging
+    negated: negated                # Rosetta / FCM null results
+  span:
+    text: text
+    start: start_char
+    end: end_char
+  # Document bibliographic field → SourceDocument slot it pre-populates.
+  source_document:
+    doi: doi
+    title: title
+    authors: authors
+    year: year
+    journal: journal
+  # Value Loom computes at export → GraphProvenance slot it fills. Only slots
+  # the pinned schema's GraphProvenance defines are written.
+  provenance:
+    exporter_version: exporter_version
+    export_sha256: export_sha256
+    exported_at: exported_at
+    ontology_snapshot_id: ontology_snapshot_id
+    text_layers: source_corpus      # span text layer(s) + sha256; no dedicated slot yet
+  # Promoted Edge DB columns are query indexes, not field names: each is
+  # bound to the edge slot it mirrors.
+  promoted_slots:
+    - {column: predicate, slot: predicate}
+    - {column: claim_strength, slot: [causal_language, claim_strength]}
+  # Generated identifiers. Prefixes must be declared in the schema.
+  ids:
+    node_prefix: node               # node:<doc-key>_<slug>
+    edge_prefix: causal_mosaic      # causal_mosaic:edge_<hex>
+  annotator:
+    orcid_prefix: orcid             # orcid:0000-0002-1825-0097
+    agent_prefix: camo_agent        # users with no ORCID, and LLM proposers
+    user_agent: "loom-user-{username}"
+    llm_agent: "{model}"
+
+# ── Schema migration (manage.py migrate_graph --apply) ──────────────────────
+# Alias renames, list-wrapping for newly multivalued slots, enum label → key,
+# CURIE prefix spelling and equals_expression invariants are derived from the
+# target schema. The rules below cover what a schema can't express.
+migration:
+  # Enum values that only ever meant "no value". When the target schema drops
+  # one, the key is removed instead of being reported for review.
+  null_enum_values: [unspecified]
+  # Slots a target schema removed by folding them into another slot.
+  slot_merges:
+    - section: node
+      from: taxonomic_scope
+      into: applied_to
+      item_slot: entity_term        # each old value becomes {entity_term: value}
+      when_prefix:                  # ...plus these slots when its CURIE prefix matches
+        wd: {entity_type: taxon}
+  # Edges whose *object* node carries one of these values are reported for
+  # review (CAMO 0.8.0: a null result is negated + no_relationship, never an
+  # "unchanged" object node).
+  review_object_node_values:
+    state_or_change_qualifier: [unchanged]

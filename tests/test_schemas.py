@@ -24,6 +24,17 @@ CAMO_042 = "config/schema/camo-0.4.2.yaml"
 # ── Pure-Python engine tests (no database required) ───────────────────────────
 
 
+def _claim_strength_slot(lsv) -> str:
+    """The edge slot pre-0.8.0 CAMO called claim_strength. 0.8.0 renamed it
+    causal_language and kept claim_strength as an alias, so tests look the
+    slot up by the old name rather than hardcoding either."""
+    from apps.schemas.schema_engine import resolve_slot
+
+    name = resolve_slot(lsv, "CausalEdge", "claim_strength")
+    assert name, "claim_strength no longer resolves (slot or alias)"
+    return name
+
+
 class _StubSchemaVersion:
     """Minimal stand-in so LoomSchemaView can be instantiated without a DB."""
 
@@ -307,7 +318,7 @@ classes:
         lsv = LoomSchemaView(_StubSchemaVersion(latest_schema_yaml))
         spec = lsv.form_spec("CausalEdge")
         all_slots = [s for layer in spec for s in layer["slots"]]
-        cs = next(s for s in all_slots if s["name"] == "claim_strength")
+        cs = next(s for s in all_slots if s["name"] == _claim_strength_slot(lsv))
         assert cs["widget"] == "select"
         assert len(cs["choices"]) > 0
 
@@ -320,7 +331,7 @@ classes:
         lsv = LoomSchemaView(_StubSchemaVersion(latest_schema_yaml))
         spec = lsv.form_spec("CausalEdge")
         all_slots = [s for layer in spec for s in layer["slots"]]
-        cs = next(s for s in all_slots if s["name"] == "claim_strength")
+        cs = next(s for s in all_slots if s["name"] == _claim_strength_slot(lsv))
         cues = [c["linguistic_cues"] for c in cs["choices"] if c["linguistic_cues"]]
         assert len(cues) > 0
 
@@ -454,7 +465,7 @@ classes:
         )
         assert 'name="subject"' in edge_html
         assert 'name="object"' in edge_html
-        assert 'name="claim_strength"' in edge_html
+        assert f'name="{_claim_strength_slot(lsv)}"' in edge_html
 
 
 # ── SchemaVersion model ───────────────────────────────────────────────────────
@@ -526,7 +537,9 @@ class TestSchemaEngine:
         lsv = get_schema_view(latest_schema)
         spec = lsv.form_spec("CausalEdge")
         all_slots = [s for layer in spec for s in layer["slots"]]
-        cs = next((s for s in all_slots if s["name"] == "claim_strength"), None)
+        cs = next(
+            (s for s in all_slots if s["name"] == _claim_strength_slot(lsv)), None
+        )
         assert cs is not None
         assert cs["widget"] == "select"
         assert len(cs["choices"]) > 0
@@ -570,7 +583,7 @@ class TestSchemaEngine:
         assert {slot["name"] for slot in edge_slots} >= {
             "subject",
             "object",
-            "claim_strength",
+            _claim_strength_slot(lsv),
         }
         assert (
             next(slot for slot in edge_slots if slot["name"] == "subject")["widget"]
