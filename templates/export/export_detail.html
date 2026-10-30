@@ -12,7 +12,11 @@
 
   {# Action bar #}
   <div style="display:flex;gap:.6rem;margin-bottom:1.5rem;flex-wrap:wrap;align-items:center">
+    {% if is_valid %}
     <a href="?download=1" class="btn btn-primary">Download YAML</a>
+    {% else %}
+    <a href="?download=1" class="btn btn-secondary" title="This file fails validation against CAMO {{ graph.schema_version.version }} and is not a conformant export.">Download draft YAML (fails validation)</a>
+    {% endif %}
     <a href="{% url 'export-graph-xlsx' graph_pk=graph.pk %}" class="btn btn-secondary">Download Excel</a>
     <a href="{% url 'import-graph' graph_pk=graph.pk %}" class="btn btn-secondary">Import / override</a>
     <a href="{% url 'validate-graph' graph_pk=graph.pk %}" class="btn btn-secondary">Validate</a>
@@ -21,10 +25,22 @@
     </a>
   </div>
 
-  {# Validation warnings (non-blocking) #}
+  {# Validation errors: the graph does not conform to its pinned schema #}
   {% if not is_valid %}
+  <div role="alert" style="background:#fef2f2;border:1px solid #fca5a5;border-radius:6px;padding:.75rem 1rem;margin-bottom:1.25rem">
+    <p style="margin:0 0 .4rem;font-weight:600;color:#991b1b">&#10007; Schema validation errors &mdash; this graph does not conform to CAMO {{ graph.schema_version.version }}</p>
+    <ul style="margin:0;padding-left:1.25rem;font-size:.85rem;color:#7f1d1d;line-height:1.6">
+      {% for msg in validation_messages %}
+      <li>{{ msg }}</li>
+      {% endfor %}
+    </ul>
+    <p style="margin:.5rem 0 0;font-size:.85rem">
+      <a href="{% url 'validate-graph' graph_pk=graph.pk %}">Open the validation report</a>
+    </p>
+  </div>
+  {% elif validation_messages %}
   <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:.75rem 1rem;margin-bottom:1.25rem">
-    <p style="margin:0 0 .4rem;font-weight:600;color:#92400e">&#9888; Schema validation warnings (export still available)</p>
+    <p style="margin:0 0 .4rem;font-weight:600;color:#92400e">&#9888; Export warnings</p>
     <ul style="margin:0;padding-left:1.25rem;font-size:.85rem;color:#78350f;line-height:1.6">
       {% for msg in validation_messages %}
       <li>{{ msg }}</li>
@@ -102,13 +118,16 @@
   </section>
   {% endif %}
 
-  {# YAML preview #}
+  {# YAML preview — only for a graph that validates, so non-conformant YAML
+     can't be copied off this page as if it were an export. #}
+  {% if is_valid %}
   <section>
     <h2 style="font-size:1rem;margin:0 0 .6rem;color:#374151">YAML</h2>
-    <pre style="background:#1e1e1e;color:#d4d4d4;padding:1rem;border-radius:6px;
+    <pre data-yaml-preview style="background:#1e1e1e;color:#d4d4d4;padding:1rem;border-radius:6px;
       font-size:.76rem;line-height:1.5;overflow-x:auto;max-height:520px;overflow-y:auto;
       white-space:pre">{{ yaml_preview }}</pre>
   </section>
+  {% endif %}
 
 </div>
 {% endblock %}

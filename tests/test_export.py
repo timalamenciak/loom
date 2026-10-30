@@ -628,6 +628,40 @@ class TestExportGraphView:
         assert resp.status_code == 200
         assert "yaml" in resp["Content-Type"]
 
+    def test_invalid_graph_page_has_no_yaml_preview(self, populated_graph, export_user):
+        """An invalid graph's export page lists errors (called errors, not
+        warnings) and links the validation report, but renders no copyable
+        YAML — that copy-paste path is how invalid gold-set YAML got out."""
+        from django.test import Client
+
+        node = populated_graph.nodes.first()
+        node.data["entity_type"] = "invented"
+        node.save(update_fields=["data"])
+
+        client = Client()
+        client.login(username="exporter", password="pw")
+        resp = client.get(f"/export/graphs/{populated_graph.pk}/")
+
+        assert resp.status_code == 200
+        assert resp.context["is_valid"] is False
+        assert resp.context["yaml_preview"] == ""
+        html = resp.content.decode()
+        assert "data-yaml-preview" not in html
+        assert "graph_id:" not in html
+        assert "Schema validation errors" in html
+        assert "export still available" not in html
+        assert f"/export/graphs/{populated_graph.pk}/validate/" in html
+
+    def test_valid_graph_page_has_yaml_preview(self, populated_graph, export_user):
+        from django.test import Client
+
+        client = Client()
+        client.login(username="exporter", password="pw")
+        resp = client.get(f"/export/graphs/{populated_graph.pk}/")
+
+        assert resp.context["is_valid"] is True, resp.context["validation_messages"]
+        assert "data-yaml-preview" in resp.content.decode()
+
     def test_requires_login(self, populated_graph):
         from django.test import Client
 

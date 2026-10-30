@@ -115,7 +115,9 @@ class ExportGraphView(LoginRequiredMixin, View):
                 "data": data,
                 "rosetta": rosetta,
                 "fcm": fcm,
-                "yaml_preview": final_yaml,
+                # Withheld for an invalid graph: the page must not offer
+                # non-conformant YAML for copy-paste (download stays explicit).
+                "yaml_preview": final_yaml if is_valid else "",
                 "sha256": sha256,
                 "is_valid": is_valid,
                 "validation_messages": validation_messages,
