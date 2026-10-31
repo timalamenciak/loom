@@ -100,15 +100,15 @@ class TestBindings:
         version = path.stem.removeprefix("camo-")
         b = build_bindings(_lsv(version), _ui()["bindings"])
         assert b.class_for("node") and b.class_for("edge")
-        assert b.slot("graph", "nodes") and b.slot("graph", "edges")
-        assert b.slot("edge", "subject") and b.slot("edge", "object")
+        assert b.slot("graph", "node_list") and b.slot("graph", "edge_list")
+        assert b.slot("edge", "cause") and b.slot("edge", "effect")
 
     def test_identifier_slots_come_from_the_schema(self):
         old = build_bindings(_lsv("0.4.0"), _ui()["bindings"])
         new = build_bindings(_lsv("0.8.0"), _ui()["bindings"])
         assert old.identifier("node") == "node_id"
         assert new.identifier("node") == "id"
-        assert new.identifier("source_document") == "document_id"
+        assert new.identifier("document") == "document_id"
 
     def test_promoted_column_follows_the_rename(self):
         assert (

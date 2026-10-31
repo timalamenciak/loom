@@ -107,3 +107,77 @@ Application rollback is safe only when the previous release understands the
 new database schema. Prefer a forward fix after irreversible migrations; if a
 database rollback is required, restore the matching database and media backup
 as a pair.
+
+## Upgrading the CAMO schema
+
+Every graph exports against the `SchemaVersion` it is pinned to, so loading a
+new CAMO release never changes an existing graph. Moving to a new release
+(for example 0.7.4 → 0.8.0) is three separate steps, each a deliberate
+decision.
+
+1. **Load and check** (no effect on anyone yet):
+
+   ```bash
+   python manage.py load_schema config/schema/camo-0.8.0.yaml      # no --activate
+   python manage.py check_ui_config --schema-version 0.8.0
+   ```
+
+   `check_ui_config` exits non-zero if `config/loom_ui.yaml` names a slot the
+   schema doesn't define, either directly or as an alias. Names that exist in
+   only some versions belong under `version_specific_slots`. The command also
+   checks the `bindings:` block the exporter uses.
+
+2. **Activate for new projects only:**
+
+   ```bash
+   python manage.py activate_schema 0.8.0 --dry-run    # lists the projects it pins
+   python manage.py activate_schema 0.8.0
+   ```
+
+   Projects with no schema of their own would otherwise follow the switch, so
+   they are first pinned to the schema that is active now. Only projects
+   created afterwards (or given 0.8.0 explicitly in project settings) start
+   new graphs on 0.8.0. `--include-existing-projects` skips that pinning.
+   Decide that with the project owners: their annotators' new graphs would
+   change schema mid-project.
+
+3. **Migrate existing graphs**, one graph at a time, when an admin decides to:
+
+   ```bash
+   python manage.py migrate_graph <graph_id> --to-version 0.8.0 --dry-run
+   python manage.py migrate_graph <graph_id> --to-version 0.8.0 --apply --actor <admin>
+   ```
+
+   `--dry-run` prints the schema diff, the mechanical changes, the review
+   items and what the 0.8.0 validator says about the migrated graph. Nothing
+   is written. `--apply` writes the mechanical changes, with one `AuditEvent`
+   per record, and flags the graph's assignment with the review items. It
+   re-pins the graph to 0.8.0 **only** when the migrated graph validates and
+   nothing is left to review. Re-run after the review items are resolved;
+   re-running is always safe (an already-migrated graph is a no-op).
+
+   - Applied automatically:
+     - alias renames (`claim_strength` → `causal_language`)
+     - single values wrapped in a list where a slot became multivalued
+       (`comparator`)
+     - enum labels → keys
+     - `negated: true` set where `causal_language` is `no_relationship`
+     - `orcid:` / `camo_agent:` annotator spellings
+     - `unspecified` removed
+     - `taxonomic_scope` folded into `applied_to`
+
+     Rules a schema can't express live under `migration:` in
+     `config/loom_ui.yaml`.
+   - Never applied, always reported:
+     - data in removed slots (e.g. free-text `study_sample_size`; move it to
+       `sampling_effort_protocol` or the structured fields by hand)
+     - values the new schema doesn't permit (e.g. `positively_regulates`)
+     - `negated: true` with any other causal language
+     - edges whose object node is `unchanged`
+     - duplicate node ids
+   - Duplicate node ids get proposed replacements. They are written only with
+     `--approve-id-rewrites`, after a human has checked the proposals. Edges
+     follow automatically because they link nodes by database key.
+
+Rollback: a graph's previous state is in its `node.migrate` / `edge.migrate`
+audit events (`before`). Re-pinning back is a deliberate, manual step.

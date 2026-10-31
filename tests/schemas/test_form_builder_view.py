@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from apps.ontology.models import OntologyRelease
 from apps.schemas.models import SchemaUIConfig, SchemaVersion
+from apps.schemas.schema_engine import get_schema_view
 from tests.schema_fixtures import latest_schema_path
 
 User = get_user_model()
@@ -40,7 +41,12 @@ class TestFormBuilderView:
 
         assert response.status_code == 200
         body = response.content.decode()
-        assert "claim_strength" in body
+        # loom_ui.yaml lists claim_strength; under 0.8.0 that's an alias of
+        # causal_language, so the editor shows the slot's real name.
+        from apps.schemas.schema_engine import resolve_slot
+
+        lsv = get_schema_view(schema_version)
+        assert resolve_slot(lsv, "CausalEdge", "claim_strength") in body
         assert "original_sentence" in body
 
     def test_form_builder_get_includes_ready_ontology_choices(

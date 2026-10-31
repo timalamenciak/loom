@@ -342,20 +342,47 @@ def _ontology_choices() -> list[dict]:
     return [{"prefix": prefix, "name": name} for prefix, name in sorted(seen.items())]
 
 
-def _builder_state(config, slot_names: list[str]) -> dict:
+def _alias_map(schema_view) -> dict[str, str]:
+    """alias -> slot name across the schema (e.g. 0.8.0's claim_strength ->
+    causal_language), so sidecar config written against an older name keeps
+    resolving."""
+    return {
+        str(alias): str(name)
+        for name, slot in schema_view.all_slots().items()
+        for alias in (slot.aliases or [])
+    }
+
+
+def _builder_state(
+    config, slot_names: list[str], aliases: dict[str, str] | None = None
+) -> dict:
     """Reshape a SchemaUIConfig into the drag-and-drop editor's working
     state: layers (each with its slots expanded into per-slot override
-    dicts) plus whichever schema slots aren't placed in any layer yet."""
-    hidden = set(config.globally_hidden_slots or [])
-    widget_overrides = config.widget_overrides or {}
-    slot_help_text = config.slot_help_text or {}
-    ontology_routing = config.ontology_routing or {}
+    dicts) plus whichever schema slots aren't placed in any layer yet.
+    Config names given as an alias are shown (and saved) as the slot."""
+    aliases = aliases or {}
+
+    def rekey(mapping: dict) -> dict:
+        out = dict(mapping)
+        for key, value in mapping.items():
+            if key in aliases:
+                out.setdefault(aliases[key], value)
+        return out
+
+    hidden = {aliases.get(n, n) for n in (config.globally_hidden_slots or [])}
+    widget_overrides = rekey(config.widget_overrides or {})
+    slot_help_text = rekey(config.slot_help_text or {})
+    ontology_routing = rekey(config.ontology_routing or {})
     known = set(slot_names)
 
     assigned: set[str] = set()
     layers = []
     for layer in config.layers or []:
-        layer_slot_names = [n for n in (layer.get("slots") or []) if n in known]
+        layer_slot_names = [
+            aliases.get(n, n)
+            for n in (layer.get("slots") or [])
+            if aliases.get(n, n) in known
+        ]
         assigned.update(layer_slot_names)
         layers.append(
             {
@@ -401,7 +428,9 @@ class FormBuilderView(LoginRequiredMixin, UserPassesTestMixin, View):
             "schemas/form_builder.html",
             {
                 "sv": sv,
-                "builder_state": _builder_state(config, list(slot_meta)),
+                "builder_state": _builder_state(
+                    config, list(slot_meta), _alias_map(schema_view)
+                ),
                 "slot_meta": slot_meta,
                 "widget_choices": list(WIDGET_MAP.keys()),
                 "ontology_choices": _ontology_choices(),
@@ -560,7 +589,8 @@ class FormBuilderImportView(LoginRequiredMixin, UserPassesTestMixin, View):
                 {"errors": ["Config file must be a YAML mapping."]}, status=400
             )
 
-        known_slots = set(LoomSchemaView(sv).all_slots())
+        lsv = LoomSchemaView(sv)
+        known_slots = set(lsv.all_slots()) | set(_alias_map(lsv.schema_view))
         errors = []
         for layer in data.get("layers") or []:
             layer_name = layer.get("label") or layer.get("id") or "(unnamed layer)"
