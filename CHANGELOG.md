@@ -224,6 +224,14 @@ to CAMO 0.8.0 without hardcoding 0.8.0. Steps are in commit order.
   `exported_at` in a valid export, because 0.7.4's `GraphProvenance` lacks
   them. Closed-world output drops them with a warning.
 
+**Step 7: IRR CSV fix.** The project IRR export read
+`data["philosophical_account"]` (CAMO 0.4.0's singular slot), so the column was
+empty for every 0.4.1+ graph. It now resolves the slot through a new
+`bindings.edge.accounts` role (`[philosophical_accounts,
+philosophical_account]`) against each edge's own pinned schema, joining a
+multivalued value with `; `. `certainty_grade` goes through the existing
+`certainty` binding the same way. The CSV header is unchanged.
+
 **Not done; needs a human:** activating 0.8.0 (`activate_schema`), and
 running `migrate_graph --apply` (especially `--approve-id-rewrites`) on real
 graphs.

@@ -262,6 +262,7 @@ bindings:
     relation: predicate
     language: [causal_language, claim_strength]
     certainty: certainty_grade      # Rosetta hedging
+    accounts: [philosophical_accounts, philosophical_account]   # IRR CSV; 0.4.0 singular
     grounding: source_spans
     document_ref: source_document
     annotator_id: annotator

@@ -393,3 +393,40 @@ class TestIRRExport:
         client.login(username="annotator_u", password="pw")
         resp = client.get(f"/projects/{project.pk}/irr-export.csv")
         assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_irr_csv_reads_multivalued_philosophical_accounts():
+    """CAMO 0.4.1+ stores philosophical_accounts (plural, a list); the IRR
+    CSV used to read the 0.4.0 singular key and left the column empty."""
+    import csv
+    import io
+
+    from django.test import Client
+
+    from apps.projects.models import ProjectMembership
+    from apps.schemas.models import SchemaVersion
+    from tests.export_fixtures import build_minimal_graph
+    from tests.schema_fixtures import frozen_schema_path
+
+    schema = SchemaVersion.objects.create(
+        version="0.8.0",
+        linkml_yaml=frozen_schema_path("0.8.0").read_text(encoding="utf-8"),
+    )
+    graph = build_minimal_graph(schema)
+    edge = graph.edges.get()
+    edge.data["philosophical_accounts"] = ["counterfactual", "mechanistic"]
+    edge.data["certainty_grade"] = 0.7
+    edge.save(update_fields=["data"])
+    project = graph.document.project
+    ProjectMembership.objects.create(
+        project=project, user=graph.annotator, role="admin"
+    )
+
+    client = Client()
+    client.force_login(graph.annotator)
+    resp = client.get(f"/projects/{project.pk}/irr-export.csv")
+    assert resp.status_code == 200
+    (row,) = list(csv.DictReader(io.StringIO(resp.content.decode())))
+    assert row["philosophical_account"] == "counterfactual; mechanistic"
+    assert row["certainty_grade"] == "0.7"

@@ -836,7 +836,13 @@ class IRRExportView(LoginRequiredMixin, View):
 
         edges = (
             Edge.objects.filter(graph__document__project=project)
-            .select_related("graph__annotator", "graph__document", "subject", "object")
+            .select_related(
+                "graph__annotator",
+                "graph__document",
+                "subject",
+                "object",
+                "schema_version",
+            )
             .order_by(
                 "graph__document__title", "graph__annotator__username", "-created_at"
             )
@@ -863,8 +869,19 @@ class IRRExportView(LoginRequiredMixin, View):
                 "certainty_grade",
             ]
         )
+        from apps.schemas.bindings import get_bindings
+
+        def cell(edge, role):
+            # Resolved against each edge's own pinned schema: the accounts
+            # slot is philosophical_account (0.4.0) or philosophical_accounts
+            # (0.4.1+, multivalued). Lists are joined for the CSV cell.
+            slot = get_bindings(edge.schema_version).slot("edge", role)
+            value = edge.data.get(slot, "") if slot else ""
+            if isinstance(value, list):
+                return "; ".join(str(v) for v in value)
+            return value
+
         for edge in edges:
-            data = edge.data
             w.writerow(
                 [
                     edge.graph.document.pk,
@@ -877,8 +894,8 @@ class IRRExportView(LoginRequiredMixin, View):
                     edge.object.name,
                     edge.predicate,
                     edge.claim_strength,
-                    data.get("philosophical_account", ""),
-                    data.get("certainty_grade", ""),
+                    cell(edge, "accounts"),
+                    cell(edge, "certainty"),
                 ]
             )
         return resp
