@@ -346,6 +346,75 @@ def adjudicate_edge(edge: Edge, actor) -> Edge:
     return edge
 
 
+# ── Schema migration ──────────────────────────────────────────────────────────
+
+
+@transaction.atomic
+def migrate_graph_record(
+    record,
+    data: dict,
+    actor,
+    *,
+    target_bindings,
+    notes: list[str],
+    to_version: str,
+    node_id: str | None = None,
+) -> None:
+    """Write schema-migration output for one Node, Edge or CausalGraph
+    (its source_document). Unlike update_node/update_edge this keeps the
+    stored annotator — a migration doesn't re-author a claim — and records
+    before/after plus the migration's notes in the AuditEvent."""
+    before = record.source_document if isinstance(record, CausalGraph) else record.data
+    if isinstance(record, CausalGraph):
+        record.source_document = data
+        record.save(update_fields=["source_document"])
+        target_type, action = "CausalGraph", "graph.source_document.migrate"
+    elif isinstance(record, Edge):
+        record.data = data
+        for column, value in _promoted_columns(data, target_bindings).items():
+            setattr(record, column, value)
+        record.save()
+        target_type, action = "Edge", "edge.migrate"
+    else:
+        record.data = data
+        fields = ["data"]
+        category_slot = target_bindings.slot("node", "category")
+        if category_slot and category_slot in data:
+            record.category = data[category_slot] or ""
+            fields.append("category")
+        if node_id:
+            record.node_id = node_id
+            fields.append("node_id")
+        record.save(update_fields=fields)
+        target_type, action = "Node", "node.migrate"
+    emit_audit(
+        actor,
+        action,
+        target_type,
+        record.pk,
+        {"to_version": to_version, "notes": notes, "before": before, "after": data},
+    )
+
+
+@transaction.atomic
+def repin_graph_schema(graph: CausalGraph, schema_version, actor) -> CausalGraph:
+    """Pin *graph* (and its nodes/edges) to *schema_version*. Called by the
+    migration only once the migrated graph validates against it."""
+    old = graph.schema_version
+    graph.schema_version = schema_version
+    graph.save(update_fields=["schema_version"])
+    Node.objects.filter(graph=graph).update(schema_version=schema_version)
+    Edge.objects.filter(graph=graph).update(schema_version=schema_version)
+    emit_audit(
+        actor,
+        "graph.schema_version.repin",
+        "CausalGraph",
+        graph.pk,
+        {"from": old.version, "to": schema_version.version},
+    )
+    return graph
+
+
 # ── Sessions ──────────────────────────────────────────────────────────────────
 
 
