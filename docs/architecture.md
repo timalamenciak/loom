@@ -170,7 +170,9 @@ else:
 **Relational columns** (for querying/filtering):
 - `Node.category` (from `data['entity_type']`)
 - `Edge.predicate`
-- `Edge.claim_strength`
+- `Edge.claim_strength` (a query index, not a field name: bound to the
+  `causal_language` slot in CAMO 0.8.0 via `bindings.promoted_slots` in
+  `config/loom_ui.yaml`)
 - `Edge.status`
 - `Edge.created_at`, `updated_at`
 

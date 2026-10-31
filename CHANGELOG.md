@@ -8,6 +8,226 @@ versions.
 
 ## [Unreleased]
 
+### CAMO 0.8.0 upgrade and export fix (2026-10-30)
+
+Implements the brief now archived at
+[`docs/archive/camo-0.8.0-upgrade-brief-2026-10-30.md`](docs/archive/camo-0.8.0-upgrade-brief-2026-10-30.md),
+on branch `camo-0.8.0-upgrade` (not pushed). The four gold-set exports were
+invalid against every CAMO schema, including the 0.7.4 they were annotated
+under. Each confirmed cause is fixed below, and Loom can now upgrade graphs
+to CAMO 0.8.0 without hardcoding 0.8.0. Steps are in commit order.
+
+**Decisions taken with the project owner:**
+
+- Span offsets keep indexing Loom's own text layers (`canonical_text`, and
+  the plain text of `canonical_markdown`); the external corpus markdown was
+  not adopted.
+- Users with no ORCID export as `camo_agent:loom-user-<username>`; export is
+  not blocked.
+- YAML download for an invalid graph stays available, as deliberately
+  introduced in `f4797c9`, though the brief assumed it was blocked. Only the
+  copyable preview is withheld.
+
+**Step 0: reproduce and close the leak.**
+
+- `templates/export/export_detail.html` called LinkML validation *errors*
+  "warnings (export still available)" and always rendered the full YAML
+  preview, which is how invalid YAML was copied out. Errors are now called
+  errors and link to the validation report. The preview is rendered (and
+  placed in the view context) only for a valid graph. The download button
+  reads "Download draft YAML (fails validation)" for an invalid one.
+- `tests/regression_fixtures.py`: a 0.7.4 graph built through the real
+  node/edge create views. It reproduces the gold-set causes: two nodes on
+  one `WD:` QID, a bare ORCID, a span, `claim_strength`, and
+  `taxonomic_scope`. `tests/test_export_regression.py` asserts that its
+  export validates against the pinned schema. It started as a strict xfail
+  and passes from step 2 on.
+
+**Step 1: schema engine and sidecar (brief 1.1–1.3).**
+
+- Bundled `config/schema/camo-0.8.0.yaml`, copied unedited from causalmosaic.
+- `schema_engine.resolve_slot(view, class, name_or_alias)`: the schema's
+  own `aliases` are the rename map. Every reader and writer goes through it:
+  the form spec (layers, widget overrides, routing, help text, hidden
+  slots), `bind_form_data` (each path segment), the serializer, the
+  migration, the form builder and `check_ui_config`.
+- `schema_engine.normalize_curie(view, value)`: case-insensitive matching
+  against the schema's `prefixes`, emitting the declared spelling
+  (`WD:` → `wd:`, `ELMO:` → `elmo:`).
+- `apps/schemas/bindings.py` and a `bindings:` block in
+  `config/loom_ui.yaml` declare the structural roles the exporter,
+  renderers and migration need. Each binding names a slot or alias, with
+  candidate lists for older schemas:
+  - the node and edge lists, and the node label
+  - the span text and offsets
+  - the `GraphProvenance` slots Loom fills
+  - the promoted `Edge` columns, as `{column, slot}` pairs
+  - the id and annotator prefixes
+
+  Classes, identifier slots, inlining and multivaluedness come from
+  `SchemaView`. A binding that doesn't resolve in a version switches that
+  part of the export off.
+- `check_ui_config` is alias-aware, checks bindings, takes
+  `--schema-version`, and now exits non-zero on drift. Names present in only
+  some versions go under `version_specific_slots` and are reported as notes.
+  The dead `slot_help_text.description` entry was removed.
+- Enum widgets store the permissible-value key: a fully typed label or key
+  resolves to the key on blur, and anything else reverts. The gold set's
+  `ecosystem_scope: "T4.5 Temperate subhumid grasslands"` turned out not to
+  be a widget bug. In 0.7.4 that slot is free text; 0.8.0 made it an enum,
+  and the migration maps the label to its key.
+
+**Step 2: the export (brief Part 2).**
+
+- `apps/export/serializer.py` was rewritten to be fully schema-driven:
+  - It emits each class's identifier slot (`id`, or `node_id` under 0.4.0)
+    instead of the DB UUID. `subject`/`object` are the referenced nodes'
+    identifiers.
+  - A non-inlined slot whose range has an identifier is emitted as a
+    reference, so 0.8.0 edge `source_document` becomes the `document_id`.
+  - It emits graph-level `source_documents` (`document_id` =
+    `doi:<DOI>` or `loom-document-<pk>`) and the graph `schema_version`.
+    No `schema_version_str` under 0.8.0.
+  - Output is closed-world. Keys resolve through aliases, and anything else
+    is dropped and reported in the export messages. Multivalued slots are
+    always lists, CURIEs come out in the declared spelling, and duplicate
+    identifiers are an export error.
+  - Span offsets are emitted only when `layer[start:end] == text`;
+    otherwise the span exports text only, with a warning. The text layer's
+    name and SHA-256 go into `provenance.source_corpus`.
+  - `build_export()` is now the single pipeline for the export page,
+    download, `export_graph`, `validate_graph` and submission.
+- Renderers: Rosetta and FCM read through bindings, and the predicate enum
+  is the range of the bound `relation` slot. The vis-network preview
+  adapter moved to `apps/export/graph_preview.py`. Its output keys are
+  vis-network's own, and its reads go through bindings.
+  `scripts/check_slot_literals.py` (run by `validate.sh` and CI) fails on
+  any CAMO slot name or alias used as a literal in `serializer.py` or
+  `renderers.py`.
+- Node ids: `_auto_node_id`, which returned `entity_term` as the id, was
+  removed. `create_node` generates `node:<doc-key>_<slug>`, unique within
+  the graph, and mirrors it in `Node.node_id`. An explicit duplicate raises
+  `DuplicateNodeIdError`, and `update_node` keeps the existing id.
+- Annotator: `orcid:<ORCID>`, else `camo_agent:loom-user-<username>`. LLM
+  proposals get `camo_agent:<model>`. Legacy values are normalised on
+  export, and the 0.8.0 node pattern is enforced by validation.
+- Promoted `Edge.predicate` / `Edge.claim_strength` columns are bound to
+  their slots in config. They were not renamed, and no migration was added.
+- Spans:
+  - `create_span` requires `layer[start:end] == text` for anchored spans.
+  - Editing an anchored span so that it no longer matches is refused.
+    Corrected wording goes in a free-text excerpt. This narrows 1.1.0's
+    inline correction for anchored spans.
+  - Unmatched markdown selections become free-text excerpts instead of
+    dummy `0..len` offsets. Those dummy offsets were the source of the
+    gold set's `start_char: 0` spans.
+  - `_search_canonical` returned offsets into the *normalised* text; it now
+    maps them back to the original.
+- The Source Document form hides and excludes the SourceDocument identifier
+  (derived at export). Its bibliographic pre-fill uses the same bindings as
+  the exporter.
+- Importer and Excel are keyed on identifier slots. Loom's `node_id` /
+  `edge_id` / `subject_node_id` / `object_node_id` columns are unchanged.
+- `apps/ontology/adhoc.py` and `validation.py` recognise Wikidata CURIEs
+  case-insensitively through one helper.
+
+**Step 3: `migrate_graph --apply` (brief 1.4).**
+
+- New `apps/export/migration.py`; `migrate_graph` gains `--dry-run`,
+  `--apply`, `--approve-id-rewrites` and `--actor`.
+- Applied automatically (mechanical, lossless), with the rules taken from
+  the target schema:
+  - alias renames
+  - list-wrapping for newly multivalued slots (`comparator`)
+  - enum label → key
+  - boolean `equals_expression` invariants (`negated: true` when
+    `causal_language: no_relationship`)
+  - legacy annotator spellings
+- Also applied, from `loom_ui.yaml` `migration:`:
+  - `null_enum_values` (`unspecified` → absent)
+  - `slot_merges` (`taxonomic_scope` → `applied_to`, adding
+    `entity_type: taxon` for `wd:` values)
+- Reported, never applied:
+  - data in removed slots (free-text `study_sample_size`)
+  - non-permissible values (`positively_regulates`)
+  - `negated: true` with other language
+  - edges whose object node is `unchanged`
+  - duplicate node ids (new ids are proposed and written only with
+    `--approve-id-rewrites`)
+  - every error the target validator reports, such as 0.8.0's
+    predicate/language rules
+
+  These go into the report and onto the graph's assignment, the reviewers'
+  ⚠ Flagged queue.
+- One `AuditEvent` per changed record (`node.migrate`, `edge.migrate`,
+  `graph.source_document.migrate`), keeping the stored annotator. The graph
+  re-pins only once it validates against the target with nothing left to
+  review. Re-running is idempotent, and `--dry-run` applies inside a
+  rolled-back transaction.
+- `document_id` is derived from the DOI at export rather than stored by the
+  migration.
+
+**Step 4: activation and docs (brief 1.5).**
+
+- New `manage.py activate_schema <version>`. It pins projects that have no
+  schema of their own to the current schema before switching, so only new
+  projects use 0.8.0. `--include-existing-projects` and `--dry-run` are
+  available.
+- `docs/operations.md` gained "Upgrading the CAMO schema"; README,
+  AGENTS.md, CLAUDE.md, `docs/core-functions.md` and `docs/architecture.md`
+  were updated.
+- The form builder resolves aliases when showing and importing config.
+
+**Step 5: tests.**
+
+- Golden export, parametrised over every bundled schema (0.4.0–0.8.0) from
+  a schema-synthesised fixture (`tests/export_fixtures.py`), validated with
+  the real LinkML validator.
+- Unit tests:
+  - distinct ids for nodes sharing an entity term
+  - annotator pattern
+  - alias read/write
+  - enum keys
+  - `document_id` references
+  - node spans using `text`
+  - closed-world drops reported
+  - span/layer agreement
+- Migration tests: apply, review items, idempotent re-run, audit events,
+  dry run.
+- Next-schema test (done-when 5): a copy of 0.8.0 renaming
+  `causal_language` again loads, migrates and exports with no Python change.
+- Stale fixtures asserting `node_id`, `claim_strength`, `span_text` or
+  `schema_version_str` under the latest schema were rewritten. Tests pinned
+  to 0.4.0 still check 0.4.0's own names.
+
+**Step 6: housekeeping.**
+
+- Root-directory markdown was tidied. Finished working notes and this brief
+  moved to `docs/archive/` (see its README), and a duplicate
+  `UPDATES.md.bak` was deleted.
+- `ARCHITECTURE_NOTES.md` and `DEV_TASKS.MD` moved into `docs/`.
+- `SCHEMA_CHANGES.md` and `SCHEMA-CHANGELOG.md` were merged into
+  `docs/camo-schema-notes.md`, which now opens with the schema issues found
+  in this work for the causalmosaic maintainers.
+
+**Deviations from the brief, and why:**
+
+- CURIE prefixes are normalised at every schema boundary (export,
+  validation), but stored values are not rewritten. The local ontology
+  index and autocomplete are case-sensitive and use `WD:`/`ELMO:`;
+  rewriting storage would make later edits treat `elmo:` terms as free text.
+- The gold set (`gold_set/`) and upstream
+  `helpers/migrate_0_7_9_to_0_8_0.py` were not available here, so the
+  gold-shape test (`gold_lint.py`) and exporting the four real graphs
+  (done-when 3) still need running where they live.
+- 0.7.4 graphs can't carry `exporter_version` / `export_sha256` /
+  `exported_at` in a valid export, because 0.7.4's `GraphProvenance` lacks
+  them. Closed-world output drops them with a warning.
+
+**Not done; needs a human:** activating 0.8.0 (`activate_schema`), and
+running `migrate_graph --apply` (especially `--approve-id-rewrites`) on real
+graphs.
+
 ## [1.1.0] — 2026-08-28
 
 ### Submission never blocked by validation errors

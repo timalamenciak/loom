@@ -188,8 +188,13 @@ python manage.py load_ontology --all
 python manage.py validate_graph <graph_id>
 python manage.py export_graph <graph_id> --format yaml --validate -o out.yaml
 
-# Schema migration assistant (move an existing graph to a newer schema)
-python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
+# Schema migration assistant (move an existing graph to a newer schema).
+# --report/--dry-run change nothing; --apply writes mechanical changes and
+# re-pins only once the graph validates. See docs/operations.md.
+python manage.py migrate_graph <graph_id> --to-version 0.8.0 --dry-run
+python manage.py migrate_graph <graph_id> --to-version 0.8.0 --apply --actor <admin>
+python manage.py activate_schema 0.8.0          # new projects only
+python manage.py check_ui_config --schema-version 0.8.0
 
 # Quality — single source of truth, mirrors .github/workflows/ci.yml
 ./validate.sh

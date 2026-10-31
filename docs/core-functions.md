@@ -47,10 +47,15 @@ Create a new node.
 **Parameters:**
 - `data`: Dict with CAMO fields (entity_term, measured_attribute, etc.)
 - `origin`: "human" or "llm_proposed"
-- `node_id`: explicit id to assign instead of the model's random-UUID default
-  — used by the bulk importer (`apps/export/graph_import.py`) so a created
-  row lands with the file's own id and re-imports resolve as updates, not
-  duplicate creates
+- `node_id`: explicit CAMO identifier to assign — used by the bulk importer
+  (`apps/export/graph_import.py`) so a created row lands with the file's own
+  id and re-imports resolve as updates, not duplicate creates. Without it,
+  an identifier already in `data` is used, else one is generated as
+  `node:<doc-key>_<slug>` (never from `entity_term`). It is stored in the
+  node class's identifier slot and mirrored in `Node.node_id`; an id already
+  used in the graph raises `DuplicateNodeIdError`.
+- `agent`: model id of an automated proposer; recorded as the annotator
+  (`camo_agent:<model>`) instead of the human's ORCID
 
 **Returns:** Node instance
 

@@ -1,18 +1,18 @@
 # Loom v1.0.0 Roadmap
 
-**Current:** v0.3.0 · **Target:** v1.0.0 · **Detailed plans:** [`docs/roadmap/`](docs/roadmap/)
+**Current:** v0.3.0 · **Target:** v1.0.0 · **Detailed plans:** [`docs/roadmap/`](../roadmap/)
 
 ## Milestones
 
 | Version | Name | Epic | Status |
 |---------|------|------|--------|
-| [v0.4.0](docs/roadmap/v0.4.0-schema-admin.md) | Schema Admin Foundation | E1: Schema | ⬜ Not started |
-| [v0.5.0](docs/roadmap/v0.5.0-form-builder.md) | Visual Form Builder | E1: Schema | ⬜ Not started |
-| [v0.6.0](docs/roadmap/v0.6.0-ontology-manager.md) | Ontology Manager | E2: Ontology | ⬜ Not started |
-| [v0.7.0](docs/roadmap/v0.7.0-update-manager.md) | Module Update Manager | E3: Updates | ⬜ Not started |
-| [v0.8.0](docs/roadmap/v0.8.0-llm-pipeline.md) | LLM Pipeline Core | E4: LLM | ⬜ Not started |
-| [v0.9.0](docs/roadmap/v0.9.0-few-shot-metrics.md) | Few-Shot & Metrics | E4: LLM | ⬜ Not started |
-| [v1.0.0](docs/roadmap/v1.0.0-release.md) | Release Hardening | All | ⬜ Not started |
+| [v0.4.0](../roadmap/v0.4.0-schema-admin.md) | Schema Admin Foundation | E1: Schema | ⬜ Not started |
+| [v0.5.0](../roadmap/v0.5.0-form-builder.md) | Visual Form Builder | E1: Schema | ⬜ Not started |
+| [v0.6.0](../roadmap/v0.6.0-ontology-manager.md) | Ontology Manager | E2: Ontology | ⬜ Not started |
+| [v0.7.0](../roadmap/v0.7.0-update-manager.md) | Module Update Manager | E3: Updates | ⬜ Not started |
+| [v0.8.0](../roadmap/v0.8.0-llm-pipeline.md) | LLM Pipeline Core | E4: LLM | ⬜ Not started |
+| [v0.9.0](../roadmap/v0.9.0-few-shot-metrics.md) | Few-Shot & Metrics | E4: LLM | ⬜ Not started |
+| [v1.0.0](../roadmap/v1.0.0-release.md) | Release Hardening | All | ⬜ Not started |
 
 ## Development Sequence
 
@@ -58,4 +58,4 @@ The following are already production-quality — do not reimplement them:
 
 ## Nightly Workflow
 
-See [`docs/roadmap/NIGHTLY_WORKFLOW.md`](docs/roadmap/NIGHTLY_WORKFLOW.md) for the evening/morning routine for running Claude Code autonomously overnight and reviewing results the next day.
+See [`docs/roadmap/NIGHTLY_WORKFLOW.md`](../roadmap/NIGHTLY_WORKFLOW.md) for the evening/morning routine for running Claude Code autonomously overnight and reviewing results the next day.

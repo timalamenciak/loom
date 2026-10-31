@@ -143,8 +143,11 @@ python manage.py import_nodes_edges <graph_id> template.xlsx           # dry-run
 python manage.py import_nodes_edges <graph_id> template.xlsx --apply   # commit
 python manage.py import_nodes_edges <graph_id> template.xlsx --apply --full-sync  # also delete rows missing from the file
 
-# Schema migration assistant (read-only report)
-python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
+# Schema upgrades (see docs/operations.md, "Upgrading the CAMO schema")
+python manage.py check_ui_config --schema-version 0.8.0
+python manage.py activate_schema 0.8.0                  # new projects only
+python manage.py migrate_graph <graph_id> --to-version 0.8.0 --dry-run
+python manage.py migrate_graph <graph_id> --to-version 0.8.0 --apply --actor <admin>
 ```
 
 ## Development workflow
