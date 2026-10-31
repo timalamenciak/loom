@@ -1,10 +1,13 @@
 """Service layer for annotation writes. All ORM mutations go through here."""
 
+import re
+import uuid
 from contextlib import nullcontext
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
+from django.utils.text import slugify
 
 from .models import CausalGraph, Edge, Node, WorkSession
 
@@ -86,6 +89,10 @@ def upgrade_graph_ontology_snapshot(graph: CausalGraph, snapshot, actor) -> Caus
 # ── Nodes ─────────────────────────────────────────────────────────────────────
 
 
+class DuplicateNodeIdError(ValueError):
+    """A node identifier is already used by another node in the graph."""
+
+
 @transaction.atomic
 def create_node(
     graph: CausalGraph,
@@ -93,31 +100,57 @@ def create_node(
     origin: str = Node.ORIGIN_HUMAN,
     actor=None,
     node_id: str | None = None,
+    agent: str | None = None,
 ) -> Node:
+    """Create a node. Its CAMO identifier (the node class's identifier slot,
+    stored in ``data`` and mirrored in ``Node.node_id``) is *node_id* or the
+    identifier already in *data*, else one generated from the graph and node
+    — never from entity_term, which many nodes legitimately share. Raises
+    DuplicateNodeIdError when the identifier is already used in *graph*.
+    *agent* (a model id) marks an automated proposer as the annotator."""
     pin_graph_ontology_snapshot(graph, actor)
+    bindings = _bindings(graph)
     name = data.get("name", "").strip() or _derive_name(data)
-    category = data.get("entity_type", "")
-    data = _annotate_with_orcid(data, actor or graph.annotator)
-    kwargs = dict(
+    category_slot = bindings.slot("node", "category")
+    category = data.get(category_slot, "") if category_slot else ""
+    id_slot = bindings.identifier("node")
+    identifier = str(node_id or (data.get(id_slot) if id_slot else "") or "").strip()
+    if identifier:
+        if Node.objects.filter(graph=graph, node_id=identifier).exists():
+            raise DuplicateNodeIdError(
+                f"Node id {identifier!r} is already used in this graph."
+            )
+    else:
+        identifier = generate_node_id(graph, name, bindings)
+    if id_slot:
+        data[id_slot] = identifier
+    data = _annotate_with_orcid(data, actor or graph.annotator, agent=agent)
+    node = Node.objects.create(
         graph=graph,
+        node_id=identifier,
         name=name,
         category=category,
         data=data,
         origin=origin,
         schema_version=graph.schema_version,
     )
-    if node_id:
-        kwargs["node_id"] = node_id
-    node = Node.objects.create(**kwargs)
     emit_audit(actor or graph.annotator, "node.create", "Node", node.pk, data)
     return node
 
 
 @transaction.atomic
 def update_node(node: Node, data: dict, actor=None) -> Node:
+    """Replace a node's data. Its identifier is kept as it was: an existing
+    id only changes through an explicit, audited rewrite (migrate_graph)."""
     pin_graph_ontology_snapshot(node.graph, actor)
+    bindings = _bindings(node.graph)
     node.name = data.get("name", "").strip() or _derive_name(data)
-    node.category = data.get("entity_type", node.category)
+    category_slot = bindings.slot("node", "category")
+    if category_slot:
+        node.category = data.get(category_slot, node.category)
+    id_slot = bindings.identifier("node")
+    if id_slot:
+        data[id_slot] = node.data.get(id_slot) or node.node_id
     data = _annotate_with_orcid(data, actor or node.graph.annotator)
     node.data = data
     node.save(update_fields=["name", "category", "data"])
@@ -148,12 +181,14 @@ def set_node_source_spans(node: Node, spans, actor) -> None:
 # ── Edges ─────────────────────────────────────────────────────────────────────
 
 
-def _annotate_with_orcid(data: dict, user) -> dict:
-    """Add ORCID to annotation data if available."""
-    if hasattr(user, "orcid") and user.orcid:
-        data["annotator"] = user.orcid
-    elif hasattr(user, "username"):
-        data["annotator"] = f"user:{user.username}"
+def _annotate_with_orcid(data: dict, user, *, agent: str | None = None) -> dict:
+    """Stamp the annotator slot (bindings node/edge ``annotator_id``) with
+    :func:`annotator_id` — ``orcid:<ORCID>``, or ``camo_agent:<id>`` for a
+    user without one or an automated proposer. The same key is used for nodes
+    and edges; a schema without the slot gets nothing written."""
+    value = annotator_id(user, agent=agent)
+    if value:
+        data[ANNOTATOR_KEY] = value
     return data
 
 
@@ -166,23 +201,31 @@ def create_edge(
     origin: str = Edge.ORIGIN_HUMAN,
     actor=None,
     edge_id: str | None = None,
+    agent: str | None = None,
 ) -> Edge:
     pin_graph_ontology_snapshot(graph, actor)
     if subject.graph_id != graph.pk or object_node.graph_id != graph.pk:
         raise ValueError("Edge endpoints must belong to the edge graph.")
-    data = _annotate_with_orcid(data, actor or graph.annotator)
+    bindings = _bindings(graph)
+    data = _annotate_with_orcid(data, actor or graph.annotator, agent=agent)
     kwargs = dict(
         graph=graph,
         subject=subject,
         object=object_node,
-        predicate=data.get("predicate", ""),
-        claim_strength=data.get("claim_strength", ""),
+        **_promoted_columns(data, bindings),
         data=data,
         origin=origin,
         schema_version=graph.schema_version,
     )
-    if edge_id:
-        kwargs["edge_id"] = edge_id
+    id_slot = bindings.identifier("edge")
+    edge_id = (
+        edge_id
+        or (data.get(id_slot) if id_slot else None)
+        or generate_edge_id(bindings)
+    )
+    if id_slot:
+        data[id_slot] = edge_id
+    kwargs["edge_id"] = edge_id
     edge = Edge.objects.create(**kwargs)
     emit_audit(actor or graph.annotator, "edge.create", "Edge", edge.pk, data)
     return edge
@@ -205,8 +248,12 @@ def update_edge(
         edge.subject = subject
     if object_node is not None:
         edge.object = object_node
-    edge.predicate = data.get("predicate", edge.predicate)
-    edge.claim_strength = data.get("claim_strength", edge.claim_strength)
+    bindings = _bindings(edge.graph)
+    for column, value in _promoted_columns(data, bindings, default=edge).items():
+        setattr(edge, column, value)
+    id_slot = bindings.identifier("edge")
+    if id_slot:
+        data[id_slot] = edge.data.get(id_slot) or edge.edge_id
     data = _annotate_with_orcid(data, actor or edge.graph.annotator)
     edge.data = data
     edge.save()
@@ -390,6 +437,124 @@ def emit_import_audit(
         graph.pk,
         {"format": format, "full_sync": full_sync, **counts},
     )
+
+
+# ── Identity ──────────────────────────────────────────────────────────────────
+
+# JSONB key the annotator identifier is stored under (Loom-managed; the
+# serializer maps it onto the schema's bound annotator slot on export).
+ANNOTATOR_KEY = "annotator"
+_AGENT_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+_ORCID_BARE = re.compile(r"(\d{4}-\d{4}-\d{4}-\d{3}[\dX])$")
+
+
+def _bindings(graph):
+    from apps.schemas.bindings import get_bindings
+
+    return get_bindings(graph.schema_version)
+
+
+def _annotator_config() -> dict:
+    from apps.schemas.bindings import load_ui_yaml
+
+    return dict((load_ui_yaml().get("bindings") or {}).get("agents") or {})
+
+
+def _agent_id(local: str) -> str:
+    cfg = _annotator_config()
+    prefix = cfg.get("agent_prefix", "camo_agent")
+    return f"{prefix}:{_AGENT_SAFE.sub('-', local).strip('-') or 'unknown'}"
+
+
+def annotator_id(user=None, *, agent: str | None = None) -> str | None:
+    """The CAMO annotator identifier for *user* (or for automated *agent*).
+
+    ``orcid:<ORCID>`` for a user with an ORCID, ``camo_agent:loom-user-<name>``
+    for one without, ``camo_agent:<model>`` for an LLM proposer. Prefixes and
+    templates come from loom_ui.yaml's ``bindings.agents``.
+    """
+    cfg = _annotator_config()
+    if agent:
+        template = cfg.get("llm_agent", "{model}")
+        return _agent_id(template.format(model=agent))
+    orcid = getattr(user, "orcid", None)
+    if orcid:
+        return f"{cfg.get('orcid_prefix', 'orcid')}:{orcid}"
+    username = getattr(user, "username", None)
+    if username:
+        template = cfg.get("user_agent", "loom-user-{username}")
+        return _agent_id(template.format(username=username))
+    return None
+
+
+def normalize_annotator(value):
+    """Rewrite a legacy stored annotator into the current form: a bare or
+    URL-form ORCID → ``orcid:<ORCID>``, Loom's old ``user:<name>`` →
+    ``camo_agent:loom-user-<name>``. Anything else is returned unchanged
+    (and left for schema validation to judge)."""
+    if not isinstance(value, str) or not value:
+        return value
+    cfg = _annotator_config()
+    orcid_prefix = cfg.get("orcid_prefix", "orcid")
+    agent_prefix = cfg.get("agent_prefix", "camo_agent")
+    if value.startswith((f"{orcid_prefix}:", f"{agent_prefix}:")):
+        return value
+    match = _ORCID_BARE.search(value)
+    if match and (value == match.group(1) or "orcid.org/" in value):
+        return f"{orcid_prefix}:{match.group(1)}"
+    if value.startswith("user:"):
+        template = cfg.get("user_agent", "loom-user-{username}")
+        return _agent_id(template.format(username=value[len("user:") :]))
+    return value
+
+
+def document_key(document) -> str:
+    """Short, stable per-document key for generated ids: first author's
+    surname + year (``stover2017``), else ``doc<pk>``."""
+    authors = list(document.authors or [])
+    surname = ""
+    if authors:
+        first = str(authors[0])
+        surname = first.split(",")[0] if "," in first else first.split()[-1]
+    key = slugify(f"{surname}{document.year or ''}").replace("-", "")
+    return key or f"doc{document.pk}"
+
+
+def generate_node_id(graph, name: str, bindings=None) -> str:
+    """``<node_prefix>:<doc-key>_<slug>``, unique within *graph* (a numeric
+    suffix is appended on collision). Never derived from entity_term."""
+    bindings = bindings or _bindings(graph)
+    prefix = bindings.section_config("ids").get("node_prefix", "node")
+    slug = slugify(name)[:40].replace("-", "_") or "node"
+    base = f"{prefix}:{document_key(graph.document)}_{slug}"
+    taken = set(
+        Node.objects.filter(graph=graph, node_id__startswith=base).values_list(
+            "node_id", flat=True
+        )
+    )
+    candidate, n = base, 1
+    while candidate in taken:
+        n += 1
+        candidate = f"{base}_{n}"
+    return candidate
+
+
+def generate_edge_id(bindings) -> str:
+    prefix = bindings.section_config("ids").get("edge_prefix", "causal_mosaic")
+    return f"{prefix}:edge_{uuid.uuid4().hex[:8]}"
+
+
+def _promoted_columns(data: dict, bindings, default=None) -> dict:
+    """Edge DB column values mirrored from *data* (loom_ui.yaml
+    ``bindings.promoted_slots``). With *default* (an Edge), an absent slot
+    keeps that edge's current column value; otherwise it is blank."""
+    out = {}
+    for column in bindings.roles.get("promoted", {}):
+        slot = bindings.promoted_slot(column)
+        fallback = getattr(default, column, "") if default is not None else ""
+        value = data.get(slot, fallback) if slot else fallback
+        out[column] = "" if value is None else str(value)
+    return out
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

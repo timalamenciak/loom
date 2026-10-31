@@ -557,12 +557,9 @@ def test_submit_flags_invalid_graph_but_still_submits(client, workspace):
     submit_url = reverse(
         "submit-annotation", args=[workspace.project.pk, workspace.document.pk]
     )
-    with (
-        patch("apps.annotation.views.serialize_graph", return_value={}),
-        patch(
-            "apps.annotation.views.validate_graph_data",
-            return_value=(False, ["missing predicate"]),
-        ),
+    with patch(
+        "apps.annotation.views.validate_graph",
+        return_value=(False, ["missing predicate"]),
     ):
         response = client.post(submit_url, follow=True)
     assert response.status_code == 200
@@ -582,12 +579,9 @@ def test_submit_records_no_issues_for_valid_graph(client, workspace):
     submit_url = reverse(
         "submit-annotation", args=[workspace.project.pk, workspace.document.pk]
     )
-    with (
-        patch("apps.annotation.views.serialize_graph", return_value={}),
-        patch(
-            "apps.annotation.views.validate_graph_data",
-            return_value=(True, []),
-        ),
+    with patch(
+        "apps.annotation.views.validate_graph",
+        return_value=(True, []),
     ):
         assert client.post(submit_url).status_code == 302
     workspace.assignment.refresh_from_db()

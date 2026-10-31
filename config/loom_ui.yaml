@@ -242,44 +242,48 @@ version_specific_slots:
 # inlining and multivaluedness are read from the schema, never configured.
 # A role that doesn't resolve in a schema version switches that part of the
 # export off for graphs pinned to it. Checked by `manage.py check_ui_config`.
+# Role names are deliberately not CAMO slot names: validate.sh fails if a
+# slot name appears as a string literal in apps/export/{serializer,renderers}.py.
 bindings:
-  graph:
-    nodes: nodes
-    edges: edges
-    schema_version: schema_version
-    provenance: provenance
-    source_documents: source_documents
+  graph:                            # CausalGraph (the schema's tree_root)
+    node_list: nodes
+    edge_list: edges
+    version_tag: schema_version
+    record: provenance
+    document_list: [source_documents, source_document]   # 0.7.8+ list; 0.4.0 single
   node:
-    label: name                     # Node.name
+    display_name: name              # Node.name
     category: entity_type           # promoted to Node.category
-    spans: source_spans             # filled from linked TextSpan rows
-    annotator: annotator
+    grounding: source_spans         # filled from linked TextSpan rows
+    annotator_id: annotator
   edge:
-    subject: subject
-    object: object
-    spans: source_spans
-    source_document: source_document
-    annotator: annotator
+    cause: subject
+    effect: object
+    relation: predicate
+    language: [causal_language, claim_strength]
     certainty: certainty_grade      # Rosetta hedging
-    negated: negated                # Rosetta / FCM null results
+    grounding: source_spans
+    document_ref: source_document
+    annotator_id: annotator
   span:
-    text: text
-    start: start_char
-    end: end_char
+    excerpt: [text, span_text]      # span_text: CAMO 0.4.0
+    offset_start: start_char
+    offset_end: end_char
   # Document bibliographic field → SourceDocument slot it pre-populates.
-  source_document:
-    doi: doi
-    title: title
-    authors: authors
-    year: year
-    journal: journal
+  document:                         # doc_*: CAMO 0.4.0
+    doi: [doi, doc_doi]
+    title: [title, doc_title]
+    authors: [authors, doc_authors]
+    year: [year, doc_year]
+    journal: [journal, doc_journal]
   # Value Loom computes at export → GraphProvenance slot it fills. Only slots
   # the pinned schema's GraphProvenance defines are written.
-  provenance:
-    exporter_version: exporter_version
-    export_sha256: export_sha256
-    exported_at: exported_at
-    ontology_snapshot_id: ontology_snapshot_id
+  record:
+    loom_version: exporter_version
+    output_sha256: export_sha256
+    export_time: exported_at
+    ontology_snapshot: ontology_snapshot_id
+    camo_version: [causal_mosaic_version, schema_version_str]   # 0.4.0: schema_version_str
     text_layers: source_corpus      # span text layer(s) + sha256; no dedicated slot yet
   # Promoted Edge DB columns are query indexes, not field names: each is
   # bound to the edge slot it mirrors.
@@ -290,7 +294,9 @@ bindings:
   ids:
     node_prefix: node               # node:<doc-key>_<slug>
     edge_prefix: causal_mosaic      # causal_mosaic:edge_<hex>
-  annotator:
+    document_prefix: doi            # SourceDocument id: doi:<DOI> ...
+    local_document: "loom-document-{pk}"   # ...or this when there is no DOI
+  agents:
     orcid_prefix: orcid             # orcid:0000-0002-1825-0097
     agent_prefix: camo_agent        # users with no ORCID, and LLM proposers
     user_agent: "loom-user-{username}"

@@ -341,62 +341,31 @@ def test_validate_graph_command_all_flag(graph, project, operator):
 
 
 def test_export_graph_command_stdout_file_invalid_and_missing(graph, tmp_path):
+    from apps.export.serializer import ExportResult
+
     with pytest.raises(CommandError, match="not found"):
         call_command("export_graph", 999999)
 
-    common = (
-        patch(
-            "apps.export.management.commands.export_graph.serialize_graph",
-            return_value={"id": "g"},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.build_provenance",
-            return_value={"export_sha256": "a" * 64},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.validate_graph_data",
-            return_value=(True, ["non-fatal warning"]),
-        ),
-    )
+    def result(yaml_text, valid, messages):
+        return ExportResult({}, yaml_text, "a" * 64, valid, messages)
+
+    target = "apps.export.management.commands.export_graph.build_export"
     output = StringIO()
     errors = StringIO()
-    with common[0], common[1], common[2]:
+    with patch(
+        target,
+        return_value=result("id: g\nprovenance: {}\n", True, ["non-fatal warning"]),
+    ):
         call_command("export_graph", graph.pk, stdout=output, stderr=errors)
     assert "provenance:" in output.getvalue()
     assert "non-fatal warning" in errors.getvalue()
 
     destination = tmp_path / "graph.yaml"
-    with (
-        patch(
-            "apps.export.management.commands.export_graph.serialize_graph",
-            return_value={"id": "g"},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.build_provenance",
-            return_value={"export_sha256": "b" * 64},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.validate_graph_data",
-            return_value=(True, []),
-        ),
-    ):
+    with patch(target, return_value=result("id: g\n", True, [])):
         call_command("export_graph", graph.pk, "-o", destination)
     assert destination.read_text(encoding="utf-8").startswith("id: g")
 
-    with (
-        patch(
-            "apps.export.management.commands.export_graph.serialize_graph",
-            return_value={},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.build_provenance",
-            return_value={"export_sha256": "c" * 64},
-        ),
-        patch(
-            "apps.export.management.commands.export_graph.validate_graph_data",
-            return_value=(False, ["schema error"]),
-        ),
-    ):
+    with patch(target, return_value=result("{}\n", False, ["schema error"])):
         with pytest.raises(CommandError, match="export aborted"):
             call_command("export_graph", graph.pk)
 

@@ -1,9 +1,7 @@
 """Phase 5 annotation views — full annotation surface, session timer, node/edge CRUD."""
 
-import hashlib
 import json
 import logging
-import uuid
 
 from django.conf import settings
 from django.contrib import messages
@@ -12,14 +10,13 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.safestring import mark_safe
-from django.utils.text import slugify
 from django.views import View
 
 from apps.documents.models import TextSpan
 from apps.documents.services import ensure_canonical_text, render_highlighted_text
 from apps.export.renderers import render_graph_preview
 from apps.export.serializer import serialize_graph
-from apps.export.validators import validate_graph_data
+from apps.export.validators import validate_graph
 from apps.ontology.adhoc import resolve_wd_curies_in_data
 from apps.ontology.validation import add_ontology_errors
 from apps.projects.models import Assignment, Document, Project, ProjectMembership
@@ -55,23 +52,6 @@ from .services import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _auto_node_id(data: dict) -> str:
-    """Generate a stable CURIE-style node id from entity_term or name."""
-    entity_term = (data.get("entity_term") or "").strip()
-    if entity_term and ":" in entity_term:
-        return entity_term
-    name = (data.get("name") or "").strip()
-    if name:
-        slug = slugify(name)[:40]
-        suffix = hashlib.md5(name.encode()).hexdigest()[:6]
-        return f"causal_mosaic:{slug}_{suffix}"
-    return f"causal_mosaic:node_{uuid.uuid4().hex[:8]}"
-
-
-def _auto_edge_id() -> str:
-    return f"causal_mosaic:edge_{uuid.uuid4().hex[:8]}"
 
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
@@ -526,7 +506,11 @@ class GraphPreviewView(LoginRequiredMixin, View):
         assignment = require_annotation_assignment(document, request.user)
         graph = _get_user_graph_or_404(document, request.user, assignment)
 
-        payload = render_graph_preview(serialize_graph(graph))
+        from apps.schemas.bindings import get_bindings
+
+        payload = render_graph_preview(
+            serialize_graph(graph), get_bindings(graph.schema_version)
+        )
 
         return render(
             request,
@@ -640,7 +624,7 @@ class NodeCreateView(LoginRequiredMixin, View):
             )
 
         resolve_wd_curies_in_data(project, bound.data, request.POST)
-        bound.data["id"] = _auto_node_id(bound.data)
+        # create_node generates a graph-unique identifier (never entity_term).
         node = create_node(graph, bound.data, actor=request.user)
         selected_spans = _selected_spans(
             document,
@@ -749,7 +733,6 @@ class NodeEditView(LoginRequiredMixin, View):
                 },
             )
         resolve_wd_curies_in_data(project, bound.data, request.POST)
-        bound.data["id"] = node.data.get("id") or _auto_node_id(bound.data)
         update_node(node, bound.data, actor=request.user)
         selected_spans = _selected_spans(
             document,
@@ -809,19 +792,43 @@ def _edge_form_spec(lsv, ui, project=None):
 
 
 def _source_doc_initial(document, graph) -> dict:
-    """Merge document bib fields (base) with any already-saved annotator data."""
+    """Merge document bib fields (base) with any already-saved annotator data.
+
+    Bibliographic fields map onto SourceDocument slots through the same
+    loom_ui.yaml ``bindings.document`` block the exporter uses.
+    """
+    from apps.schemas.bindings import get_bindings
+
+    b = get_bindings(graph.schema_version)
     bib: dict = {}
-    if document.doi:
-        bib["doi"] = document.doi
-    if document.title:
-        bib["title"] = document.title
-    if document.authors:
-        bib["authors"] = list(document.authors)
-    if document.year:
-        bib["year"] = document.year
-    if document.journal:
-        bib["journal"] = document.journal
+    for field_name in b.section_config("document"):
+        slot = b.slot("document", field_name)
+        value = getattr(document, field_name, None)
+        if slot and value:
+            bib[slot] = list(value) if isinstance(value, (list, tuple)) else value
     return {**bib, **(graph.source_document or {})}
+
+
+def _source_doc_managed(graph) -> set[str]:
+    """SourceDocument slots Loom fills itself: the identifier (0.8.0
+    ``document_id``), derived from the DOI at export."""
+    from apps.schemas.bindings import get_bindings
+
+    id_slot = get_bindings(graph.schema_version).identifier("document")
+    return {id_slot} if id_slot else set()
+
+
+def _source_doc_spec(lsv, ui, graph):
+    return lsv.form_spec(
+        "SourceDocument",
+        ui_layers=ui.get("source_document_layers"),
+        ontology_routing=ui.get("ontology_routing", {}),
+        widget_overrides=ui.get("widget_overrides", {}),
+        globally_hidden_slots=list(ui.get("globally_hidden_slots", []))
+        + sorted(_source_doc_managed(graph)),
+        geonames_autofill=ui.get("geonames_autofill", {}),
+        coordinate_list_fields=ui.get("coordinate_list_fields", {}),
+    )
 
 
 class SourceDocumentFormView(LoginRequiredMixin, View):
@@ -842,16 +849,7 @@ class SourceDocumentFormView(LoginRequiredMixin, View):
                 "No active schema — ask an administrator to load one.</p>",
                 content_type="text/html; charset=utf-8",
             )
-        ui = _load_ui_config()
-        sd_spec = lsv.form_spec(
-            "SourceDocument",
-            ui_layers=ui.get("source_document_layers"),
-            ontology_routing=ui.get("ontology_routing", {}),
-            widget_overrides=ui.get("widget_overrides", {}),
-            globally_hidden_slots=ui.get("globally_hidden_slots", []),
-            geonames_autofill=ui.get("geonames_autofill", {}),
-            coordinate_list_fields=ui.get("coordinate_list_fields", {}),
-        )
+        sd_spec = _source_doc_spec(lsv, _load_ui_config(), graph)
         initial = _source_doc_initial(document, graph)
         return render(
             request,
@@ -878,18 +876,10 @@ class SourceDocumentSaveView(LoginRequiredMixin, View):
         graph = _get_user_graph_or_404(document, request.user, assignment)
 
         lsv = get_schema_view(graph.schema_version, project=project)
-        payload, _ = _post_payload(request)
-        bound = lsv.bind_form_data("SourceDocument", payload)
-        ui = _load_ui_config()
-        sd_spec = lsv.form_spec(
-            "SourceDocument",
-            ui_layers=ui.get("source_document_layers"),
-            ontology_routing=ui.get("ontology_routing", {}),
-            widget_overrides=ui.get("widget_overrides", {}),
-            globally_hidden_slots=ui.get("globally_hidden_slots", []),
-            geonames_autofill=ui.get("geonames_autofill", {}),
-            coordinate_list_fields=ui.get("coordinate_list_fields", {}),
-        )
+        managed = _source_doc_managed(graph)
+        payload, _ = _post_payload(request, *sorted(managed))
+        bound = lsv.bind_form_data("SourceDocument", payload, excluded_slots=managed)
+        sd_spec = _source_doc_spec(lsv, _load_ui_config(), graph)
         if bound.is_valid:
             add_ontology_errors(
                 bound,
@@ -1049,7 +1039,6 @@ class EdgeCreateView(LoginRequiredMixin, View):
                     ),
                 },
             )
-        bound.data["id"] = _auto_edge_id()
         edge = create_edge(graph, subject, object_node, bound.data, actor=request.user)
         selected_spans = _selected_spans(
             document,
@@ -1192,7 +1181,6 @@ class EdgeEditView(LoginRequiredMixin, View):
                     ),
                 },
             )
-        bound.data["id"] = edge.data.get("id") or _auto_edge_id()
         update_edge(
             edge,
             bound.data,
@@ -1305,9 +1293,7 @@ class SubmitAnnotationView(LoginRequiredMixin, View):
         validation_messages = []
         if assignment.status in submittable:
             graph = _get_user_graph_or_404(document, request.user, assignment)
-            valid, validation_messages = validate_graph_data(
-                serialize_graph(graph), graph.schema_version.linkml_yaml
-            )
+            valid, validation_messages = validate_graph(graph)
 
         # Close all open sessions
         for s in WorkSession.objects.filter(

@@ -2,42 +2,46 @@
 Deterministic rendering from a serialized CAMO graph dict.
 
 Rosetta Statements — natural-language edge summaries derived from the
-  `rosetta_template` annotation on PredicateEnum permissible values.
+  `rosetta_template` annotation on the predicate enum's permissible values.
 
 FCM weights — signed numeric weights derived from the `fcm_sign` annotation
-  on PredicateEnum and the claim_strength value of each edge.
+  on the predicate enum and the causal-language value of each edge.
 
-Graph preview — a JSON-ready node/edge payload for the in-workbench vis-network
-  preview. A read-only visualization adapter (no provenance, no schema needed):
-  same category of deterministic computed output as the two renderers above.
+Graph preview — a JSON-ready node/edge payload for the in-workbench
+  vis-network preview; see apps/export/graph_preview.py (re-exported here).
 
 All operate on the plain-dict output of serialize_graph(), not Django models,
-so they work equally for the web views and the management commands.
+so they work equally for the web views and the management commands. They
+reach every CAMO slot through loom_ui.yaml ``bindings`` resolved against the
+graph's schema (apps/schemas/bindings.py) — the predicate enum itself is the
+range of the bound ``relation`` slot — so a graph renders under whichever
+schema version it is pinned to.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass
 
-from linkml_runtime.utils.schemaview import SchemaView
+from apps.schemas.bindings import Bindings, bindings_for_schema_yaml
+
+from .graph_preview import render_graph_preview  # noqa: F401 - public re-export
 
 
 @dataclass
 class RosettaStatement:
-    edge_id: str
+    edge_ref: str
     subject_name: str
     predicate: str
     object_name: str
     statement: str
-    certainty_grade: float | None
+    certainty: float | None
 
 
 @dataclass
 class FCMWeight:
-    edge_id: str
+    edge_ref: str
     predicate: str
-    claim_strength: str
+    language: str  # the edge's causal language (claim strength before 0.8.0)
     sign: int  # +1, -1, or 0
     strength: float
     weight: float  # sign * strength, rounded to 4 dp
@@ -81,18 +85,21 @@ def _normalize_fcm_sign(ann: dict[str, str]) -> str:
     return "?"
 
 
-def _predicate_annotations(schema_yaml: str) -> dict[str, dict[str, str]]:
-    """Extract per-predicate rosetta_template and a normalized fcm_sign from
-    the schema's predicate enum.
+def _predicate_annotations(b: Bindings) -> dict[str, dict[str, str]]:
+    """Per-predicate rosetta_template and a normalized fcm_sign, read from
+    the enum that is the range of the bound edge ``relation`` slot.
 
     A graph stays pinned to whichever schema version it was annotated under
-    (CausalGraph.schema_version), so this must keep rendering graphs
-    annotated under both the old PredicateEnum and the current
-    CausalPredicateEnum indefinitely, not just the latest schema.
+    (CausalGraph.schema_version), so this keeps rendering graphs annotated
+    under the old PredicateEnum and the current CausalPredicateEnum alike —
+    whichever enum that schema's predicate slot ranges over.
     """
-    sv = SchemaView(schema_yaml)
-    enum = sv.get_enum("CausalPredicateEnum") or sv.get_enum("PredicateEnum")
     out: dict[str, dict[str, str]] = {}
+    edge_class, relation = b.class_for("edge"), b.slot("edge", "relation")
+    if not edge_class or not relation:
+        return out
+    slot = b.lsv.induced_slots(edge_class)[relation]
+    enum = b.lsv.schema_view.get_enum(slot.range or "")
     if enum is None:
         return out
     for pv_name, pv in enum.permissible_values.items():
@@ -104,27 +111,52 @@ def _predicate_annotations(schema_yaml: str) -> dict[str, dict[str, str]]:
     return out
 
 
-def _node_names(data: dict) -> dict[str, str]:
-    return {n["node_id"]: n.get("name", n["node_id"]) for n in data.get("nodes", [])}
+def _records(data: dict, b: Bindings, section: str) -> list[dict]:
+    key = b.slot("graph", f"{section}_list")
+    items = data.get(key, []) if key else []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def _node_names(data: dict, b: Bindings) -> dict[str, str]:
+    id_slot, label = b.identifier("node"), b.slot("node", "display_name")
+    names: dict[str, str] = {}
+    for node in _records(data, b, "node"):
+        node_ref = node.get(id_slot) if id_slot else None
+        if node_ref is not None:
+            names[str(node_ref)] = str(node.get(label) or node_ref)
+    return names
+
+
+def _edge_ref(edge: dict, b: Bindings) -> str:
+    id_slot = b.identifier("edge")
+    return str(edge.get(id_slot, "")) if id_slot else ""
+
+
+def _get(record: dict, b: Bindings, section: str, role: str, default=None):
+    slot = b.slot(section, role)
+    return record.get(slot, default) if slot else default
 
 
 def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
     """Return a RosettaStatement for every edge with a rosetta_template."""
-    pred_anns = _predicate_annotations(schema_yaml)
-    names = _node_names(data)
+    b = bindings_for_schema_yaml(schema_yaml)
+    pred_anns = _predicate_annotations(b)
+    names = _node_names(data, b)
     out: list[RosettaStatement] = []
 
-    for edge in data.get("edges", []):
-        predicate = edge.get("predicate", "")
+    for edge in _records(data, b, "edge"):
+        predicate = _get(edge, b, "edge", "relation", "")
         template = pred_anns.get(predicate, {}).get("rosetta_template")
         if not template:
             continue
 
-        subject_name = names.get(edge.get("subject", ""), edge.get("subject", "?"))
-        object_name = names.get(edge.get("object", ""), edge.get("object", "?"))
+        cause = str(_get(edge, b, "edge", "cause", "?"))
+        effect = str(_get(edge, b, "edge", "effect", "?"))
+        subject_name = names.get(cause, cause)
+        object_name = names.get(effect, effect)
         stmt = template.format(subject=subject_name, object=object_name)
 
-        certainty = edge.get("certainty_grade")
+        certainty = _get(edge, b, "edge", "certainty")
         if certainty is not None:
             try:
                 if float(certainty) < 0.5:
@@ -134,12 +166,12 @@ def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
 
         out.append(
             RosettaStatement(
-                edge_id=edge.get("edge_id", ""),
+                edge_ref=_edge_ref(edge, b),
                 subject_name=subject_name,
                 predicate=predicate,
                 object_name=object_name,
                 statement=stmt,
-                certainty_grade=certainty,
+                certainty=certainty,
             )
         )
     return out
@@ -147,172 +179,26 @@ def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
 
 def render_fcm(data: dict, schema_yaml: str) -> list[FCMWeight]:
     """Return FCMWeight for every edge that has a predicate."""
-    pred_anns = _predicate_annotations(schema_yaml)
+    b = bindings_for_schema_yaml(schema_yaml)
+    pred_anns = _predicate_annotations(b)
     out: list[FCMWeight] = []
 
-    for edge in data.get("edges", []):
-        predicate = edge.get("predicate", "")
+    for edge in _records(data, b, "edge"):
+        predicate = _get(edge, b, "edge", "relation", "")
         if not predicate:
             continue
         fcm_sign_str = pred_anns.get(predicate, {}).get("fcm_sign", "?")
         sign = _FCM_SIGN_MAP.get(fcm_sign_str, 0)
-        claim_strength = edge.get("claim_strength", "")
-        strength = _STRENGTH_WEIGHT.get(claim_strength, _STRENGTH_DEFAULT)
+        language = _get(edge, b, "edge", "language", "") or ""
+        strength = _STRENGTH_WEIGHT.get(language, _STRENGTH_DEFAULT)
         out.append(
             FCMWeight(
-                edge_id=edge.get("edge_id", ""),
+                edge_ref=_edge_ref(edge, b),
                 predicate=predicate,
-                claim_strength=claim_strength,
+                language=language,
                 sign=sign,
                 strength=strength,
                 weight=round(sign * strength, 4),
             )
         )
     return out
-
-
-# ── Graph preview ────────────────────────────────────────────────────────────
-#
-# Turns serialize_graph() output into a vis-network payload for the workbench
-# preview pane. Schema-agnostic on purpose (CLAUDE.md principle 1): no CAMO slot
-# is required — node grouping and edge labelling fall back through ordered
-# key-probe lists to a generic "unspecified", so an in-progress graph with
-# half-filled nodes/edges still renders. Ported in structure from the standalone
-# linkml-graph-viewer tool, but written for Loom's real serialized shape: nodes
-# are keyed on `node_id` and edges link via `subject`/`object` == `node_id`
-# (never the CURIE `id` that also rides along inside node.data).
-
-_PREVIEW_NODE_GROUP_KEYS = ("entity_type", "category", "node_type", "type", "class")
-_PREVIEW_EDGE_LABEL_KEYS = ("predicate", "relation", "relationship", "edge_type")
-_PREVIEW_SUBJECT_KEYS = ("subject", "source", "from")
-_PREVIEW_OBJECT_KEYS = ("object", "target", "to")
-_PREVIEW_UNSPECIFIED = "unspecified"
-_PREVIEW_MISSING = "missing"
-
-
-def _first_present(record: dict, keys: tuple[str, ...]) -> str:
-    """First key in *keys* whose value is a non-empty scalar."""
-    for key in keys:
-        value = record.get(key)
-        if isinstance(value, (str, int, float)) and str(value).strip():
-            return str(value).strip()
-    return ""
-
-
-def _compact_id(value: str) -> str:
-    """Human-ish short form of a CURIE / URI / slug identifier."""
-    value = str(value)
-    if ":" in value:
-        value = value.rsplit(":", 1)[-1]
-    if "/" in value:
-        value = value.rstrip("/").rsplit("/", 1)[-1]
-    return value or str(value)
-
-
-def render_graph_preview(data: dict) -> dict:
-    """Adapt a serialize_graph() dict into a JSON-ready vis-network payload.
-
-    Returns nodes/edges lists plus group vocabularies + counts and a list of
-    human-readable warnings (dangling endpoints, empty graph, malformed
-    records). Never raises on a partial/in-progress graph.
-    """
-    warnings: list[str] = []
-    node_group_counts: Counter[str] = Counter()
-    edge_group_counts: Counter[str] = Counter()
-
-    nodes_out: list[dict] = []
-    node_index: dict[str, int] = {}
-
-    for raw in data.get("nodes", []):
-        if not isinstance(raw, dict):
-            warnings.append("Skipped a node that was not a mapping.")
-            continue
-        nid = raw.get("node_id") or raw.get("id") or raw.get("name")
-        if not nid:
-            warnings.append("Skipped a node with no identifier.")
-            continue
-        nid = str(nid)
-        group = _first_present(raw, _PREVIEW_NODE_GROUP_KEYS) or _PREVIEW_UNSPECIFIED
-        label = raw.get("name") or _compact_id(nid)
-        node = {
-            "id": nid,
-            "label": str(label),
-            "group": group,
-            "properties": raw,
-            "placeholder": False,
-        }
-        if nid in node_index:
-            warnings.append(f"Duplicate node id '{nid}' — showing the last one.")
-            prev = nodes_out[node_index[nid]]
-            node_group_counts[prev["group"]] -= 1
-            nodes_out[node_index[nid]] = node
-        else:
-            node_index[nid] = len(nodes_out)
-            nodes_out.append(node)
-        node_group_counts[group] += 1
-
-    edges_out: list[dict] = []
-
-    for i, raw in enumerate(data.get("edges", [])):
-        if not isinstance(raw, dict):
-            warnings.append("Skipped an edge that was not a mapping.")
-            continue
-        edge_ref = raw.get("edge_id") or f"#{i + 1}"
-        subject = _first_present(raw, _PREVIEW_SUBJECT_KEYS)
-        obj = _first_present(raw, _PREVIEW_OBJECT_KEYS)
-        if not subject or not obj:
-            warnings.append(f"Skipped edge {edge_ref}: missing subject or object.")
-            continue
-
-        for endpoint in (subject, obj):
-            if endpoint not in node_index:
-                node_index[endpoint] = len(nodes_out)
-                nodes_out.append(
-                    {
-                        "id": endpoint,
-                        "label": _compact_id(endpoint),
-                        "group": _PREVIEW_MISSING,
-                        "properties": {
-                            "id": endpoint,
-                            "note": "Referenced by an edge but not defined as a node.",
-                        },
-                        "placeholder": True,
-                    }
-                )
-                node_group_counts[_PREVIEW_MISSING] += 1
-                warnings.append(
-                    f"Edge {edge_ref} references undefined node '{endpoint}'."
-                )
-
-        predicate = (
-            _first_present(raw, _PREVIEW_EDGE_LABEL_KEYS) or _PREVIEW_UNSPECIFIED
-        )
-        edges_out.append(
-            {
-                "id": str(raw.get("edge_id") or f"edge-{i + 1}"),
-                "from": subject,
-                "to": obj,
-                "label": predicate,
-                "group": predicate,
-                "properties": raw,
-            }
-        )
-        edge_group_counts[predicate] += 1
-
-    if not nodes_out and not edges_out:
-        warnings.append("This graph is empty — add nodes and edges to see a preview.")
-
-    return {
-        "graph_id": data.get("graph_id"),
-        "source_document": data.get("source_document") or {},
-        "nodes": nodes_out,
-        "edges": edges_out,
-        "node_groups": sorted(g for g, c in node_group_counts.items() if c > 0),
-        "edge_groups": sorted(edge_group_counts),
-        "node_group_counts": {
-            g: c for g, c in sorted(node_group_counts.items()) if c > 0
-        },
-        "edge_group_counts": dict(sorted(edge_group_counts.items())),
-        "counts": {"nodes": len(nodes_out), "edges": len(edges_out)},
-        "warnings": warnings,
-    }

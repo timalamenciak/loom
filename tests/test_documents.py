@@ -227,19 +227,33 @@ class TestCreateSpan:
 
 
 class TestUpdateSpan:
-    def test_edits_text_and_emits_audit(self, document, user):
-        from apps.audit.models import AuditEvent
+    def test_rejects_anchored_edit_that_breaks_offsets(self, document, user):
+        """An anchored span's text is its layer's [start:end] slice, so an
+        edit (even a same-length one, like fixing an extraction typo) that
+        would make exported offsets stop pointing at the exported text is
+        refused. Corrected wording belongs in a free-text excerpt."""
         from apps.documents.services import update_span
 
         document.canonical_text = "The quikc brown fox."
         document.save(update_fields=["canonical_text"])
         span = create_span(document, 4, 9, created_by=user)
 
+        with pytest.raises(ValueError, match="anchored"):
+            update_span(span, "quick", user)
+        span.refresh_from_db()
+        assert span.text == "quikc"
+        assert (span.start_char, span.end_char) == (4, 9)
+
+    def test_free_text_edit_emits_audit(self, document, user):
+        from apps.audit.models import AuditEvent
+        from apps.documents.services import update_span
+
+        span = create_span(
+            document, 0, 5, created_by=user, text_source="free_text", text="quikc"
+        )
         update_span(span, "quick", user)
         span.refresh_from_db()
         assert span.text == "quick"
-        # Offsets and highlight anchor are untouched.
-        assert (span.start_char, span.end_char) == (4, 9)
         assert AuditEvent.objects.filter(
             action="span.update", target_type="TextSpan", target_id=str(span.pk)
         ).exists()
@@ -494,7 +508,7 @@ class TestDocumentReaderView:
         assert response.status_code == 400
         assert not TextSpan.objects.filter(document=document).exists()
 
-    def test_span_edit_updates_text(self, db, user, document):
+    def test_span_edit_refuses_to_detach_an_anchored_span(self, db, user, document):
         from django.test import Client
 
         self._assign(user, document)
@@ -510,10 +524,32 @@ class TestDocumentReaderView:
             HTTP_HX_REQUEST="true",
         )
 
+        assert response.status_code == 400
+        assert b"anchored" in response.content
+        span.refresh_from_db()
+        assert span.text == "quikc"
+        assert (span.start_char, span.end_char) == (4, 9)
+
+    def test_span_edit_updates_free_text(self, db, user, document):
+        from django.test import Client
+
+        self._assign(user, document)
+        span = create_span(
+            document, 0, 5, created_by=user, text_source="free_text", text="quikc"
+        )
+
+        client = Client()
+        client.force_login(user)
+        response = client.post(
+            f"/reader/{document.pk}/spans/{span.pk}/edit/?surface=excerpt-bin",
+            {"text": "quick brown"},
+            HTTP_HX_REQUEST="true",
+        )
+
         assert response.status_code == 200
         span.refresh_from_db()
-        assert span.text == "quick"
-        assert (span.start_char, span.end_char) == (4, 9)
+        assert span.text == "quick brown"
+        assert (span.start_char, span.end_char) == (0, 11)
 
     def test_span_edit_rejects_empty(self, db, user, document):
         from django.test import Client

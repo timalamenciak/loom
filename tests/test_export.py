@@ -118,7 +118,9 @@ class TestCleanDict:
         }
 
     def test_casts_new_schema_slots_without_python_changes(self):
-        from apps.export.serializer import _clean, _schema_info
+        from linkml_runtime.utils.schemaview import SchemaView
+
+        from apps.export.serializer import _clean
 
         schema = """
 id: https://example.org/test
@@ -132,7 +134,10 @@ slots:
   future_count: {range: integer}
   future_flag: {range: boolean}
 """
-        ranges, _ = _schema_info(schema)
+        ranges = {
+            name: (slot.range or "string").lower()
+            for name, slot in SchemaView(schema).all_slots().items()
+        }
         assert _clean({"future_count": "7", "future_flag": "on"}, ranges) == {
             "future_count": 7,
             "future_flag": True,
@@ -279,16 +284,11 @@ class TestRosettaRenderer:
 
         data = {
             "nodes": [
-                {"node_id": "n1", "name": "Buckthorn"},
-                {"node_id": "n2", "name": "Soil N"},
+                {"id": "n1", "name": "Buckthorn"},
+                {"id": "n2", "name": "Soil N"},
             ],
             "edges": [
-                {
-                    "edge_id": "e1",
-                    "subject": "n1",
-                    "object": "n2",
-                    "predicate": "positively_regulates",
-                },
+                {"id": "e1", "subject": "n1", "object": "n2", "predicate": "causes"},
             ],
         }
         results = render_rosetta(data, latest_schema_yaml)
@@ -357,15 +357,15 @@ class TestFCMRenderer:
         from apps.export.renderers import render_fcm
 
         positive = render_fcm(
-            {"edges": [{"edge_id": "e1", "predicate": "positively_regulates"}]},
+            {"edges": [{"id": "e1", "predicate": "causes"}]},
             latest_schema_yaml,
         )
         negative = render_fcm(
-            {"edges": [{"edge_id": "e2", "predicate": "negatively_regulates"}]},
+            {"edges": [{"id": "e2", "predicate": "prevents"}]},
             latest_schema_yaml,
         )
         variable = render_fcm(
-            {"edges": [{"edge_id": "e3", "predicate": "regulates"}]},
+            {"edges": [{"id": "e3", "predicate": "regulates"}]},
             latest_schema_yaml,
         )
 
@@ -493,11 +493,12 @@ class TestSerializeGraph:
         )
         span.nodes.add(node_a)
 
+        # CAMO 0.4.0's CausalNode has no span slot, so closed-world output
+        # leaves the node without one (0.7+/0.8.0 node spans: see
+        # tests/test_export_camo080.py).
         data = serialize_graph(populated_graph)
         node = next(n for n in data["nodes"] if n["node_id"] == "node-a")
-        assert node["source_spans"] == [
-            {"start_char": 0, "end_char": 7, "span_text": "Rhamnus"}
-        ]
+        assert "source_spans" not in node
 
     def test_edge_subject_object_are_node_ids(self, populated_graph):
         from apps.export.serializer import serialize_graph
@@ -554,6 +555,8 @@ class TestBuildProvenance:
         data = serialize_graph(populated_graph)
         pre_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=True)
         prov = build_provenance(populated_graph, pre_yaml.encode())
+        # 0.4.0 calls the schema-version slot schema_version_str; the
+        # bindings pick whichever name the pinned schema defines.
         assert prov["schema_version_str"] == populated_graph.schema_version.version
         from loom import __version__
 

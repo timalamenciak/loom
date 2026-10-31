@@ -21,11 +21,37 @@ from apps.export.renderers import (
 
 @pytest.fixture
 def minimal_schema_yaml():
-    """Minimal schema with PredicateEnum."""
+    """Minimal schema with PredicateEnum. Renderers read the graph through
+    the schema's structure (loom_ui.yaml bindings), so it declares the
+    classes the sample data uses, 0.4.x-style (node_id/edge_id identifiers,
+    claim_strength)."""
     return """
 id: https://example.org/camo
 name: camo
+prefixes:
+  linkml: https://w3id.org/linkml/
 imports: [linkml:types]
+default_range: string
+
+classes:
+  CausalGraph:
+    tree_root: true
+    attributes:
+      graph_id: {identifier: true}
+      nodes: {range: CausalNode, multivalued: true, inlined_as_list: true}
+      edges: {range: CausalEdge, multivalued: true, inlined_as_list: true}
+  CausalNode:
+    attributes:
+      node_id: {identifier: true}
+      name: {}
+  CausalEdge:
+    attributes:
+      edge_id: {identifier: true}
+      subject: {range: CausalNode}
+      object: {range: CausalNode}
+      predicate: {range: PredicateEnum}
+      claim_strength: {}
+      certainty_grade: {range: float}
 
 enums:
   PredicateEnum:

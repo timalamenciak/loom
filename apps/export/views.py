@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 
-import yaml
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
@@ -29,12 +28,12 @@ from apps.export.import_excel import parse_xlsx_import, write_graph_xlsx
 from apps.export.import_store import discard_plan, load_plan, stash_plan
 from apps.export.import_yaml import parse_yaml_import
 from apps.export.renderers import render_fcm, render_rosetta
-from apps.export.serializer import build_provenance, serialize_graph
-from apps.export.validators import validate_graph_data
+from apps.export.serializer import build_export
 from apps.projects.upload_validation import (
     UploadValidationError,
     validate_graph_import_upload,
 )
+from apps.schemas.bindings import get_bindings
 from apps.schemas.schema_engine import get_schema_view
 
 
@@ -67,16 +66,6 @@ def _parse_import_upload(upload) -> tuple[list[dict], list[dict], str]:
     raise ImportParseError("Import files must be .xlsx, .yaml, or .yml.")
 
 
-def _export_data(graph) -> tuple[dict, str, str]:
-    """Return (data_dict, final_yaml, sha256) for a graph."""
-    data = serialize_graph(graph)
-    pre_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=True)
-    prov = build_provenance(graph, pre_yaml.encode())
-    data["provenance"] = prov
-    final_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
-    return data, final_yaml, prov["export_sha256"]
-
-
 class ExportGraphView(LoginRequiredMixin, View):
     """Show export detail page or download the YAML file."""
 
@@ -89,11 +78,9 @@ class ExportGraphView(LoginRequiredMixin, View):
         )
         _require_access(request, graph)
 
-        data, final_yaml, sha256 = _export_data(graph)
-
-        is_valid, validation_messages = validate_graph_data(
-            data, graph.schema_version.linkml_yaml
-        )
+        export = build_export(graph)
+        data, final_yaml, sha256 = export.data, export.yaml, export.sha256
+        is_valid, validation_messages = export.is_valid, export.messages
 
         if request.GET.get("download"):
             resp = HttpResponse(final_yaml, content_type="application/x-yaml")
@@ -104,6 +91,7 @@ class ExportGraphView(LoginRequiredMixin, View):
         schema_yaml = graph.schema_version.linkml_yaml
         rosetta = render_rosetta(data, schema_yaml)
         fcm = render_fcm(data, schema_yaml)
+        language_slot = get_bindings(graph.schema_version).slot("edge", "language")
 
         return render(
             request,
@@ -121,6 +109,7 @@ class ExportGraphView(LoginRequiredMixin, View):
                 "sha256": sha256,
                 "is_valid": is_valid,
                 "validation_messages": validation_messages,
+                "language_label": (language_slot or "").replace("_", " ").capitalize(),
             },
         )
 
@@ -137,8 +126,8 @@ class ValidateGraphView(LoginRequiredMixin, View):
         )
         _require_access(request, graph)
 
-        data, _yaml, _sha = _export_data(graph)
-        is_valid, messages = validate_graph_data(data, graph.schema_version.linkml_yaml)
+        export = build_export(graph)
+        is_valid, messages = export.is_valid, export.messages
 
         return render(
             request,

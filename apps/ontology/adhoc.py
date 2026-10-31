@@ -37,6 +37,30 @@ from django.db import IntegrityError, transaction
 from .models import OntologyRelease, OntologyTerm
 from .wikidata_search import _TIMEOUT, _USER_AGENT, _WIKIDATA_API
 
+# Spelling of the Wikidata prefix in Loom's local ontology index (OntologyTerm
+# curie/prefix, autocomplete results). Matching is case-insensitive, so a
+# schema-spelled ``wd:Q…`` value (CAMO 0.8.0 declares ``wd``) is recognised
+# too; exports re-spell it via apps.schemas.schema_engine.normalize_curie.
+WIKIDATA_PREFIX = "WD"
+
+
+def wikidata_qid(value) -> str | None:
+    """``Q<n>`` when *value* is a Wikidata item CURIE in any prefix case."""
+    if not isinstance(value, str) or ":" not in value:
+        return None
+    prefix, _, local = value.partition(":")
+    if prefix.lower() == WIKIDATA_PREFIX.lower() and local[:1] in ("Q", "q"):
+        return "Q" + local[1:]
+    return None
+
+
+def index_curie(value: str) -> str:
+    """*value* in the local index's spelling (``WD:Q…``) if it is a
+    Wikidata CURIE, else unchanged."""
+    qid = wikidata_qid(value)
+    return f"{WIKIDATA_PREFIX}:{qid}" if qid else value
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 
@@ -71,9 +95,10 @@ def get_or_create_adhoc_wikidata_term(
     Returns the ``OntologyTerm``, or ``None`` if neither the network nor the
     hint could supply a label (the node save still proceeds without a backing row).
     """
-    if not curie.startswith("WD:Q"):
+    qid = wikidata_qid(curie)
+    if qid is None:
         return None
-    qid = curie[len("WD:") :]
+    curie = index_curie(curie)
 
     # Fast path: term already exists — skip network call entirely.
     with transaction.atomic():
@@ -99,7 +124,7 @@ def get_or_create_adhoc_wikidata_term(
                 release=release,
                 curie=curie,
                 defaults={
-                    "prefix": "WD",
+                    "prefix": WIKIDATA_PREFIX,
                     "label": label,
                     "synonyms": [],
                     "synonym_labels": "",
@@ -123,7 +148,7 @@ def get_or_create_adhoc_wikidata_term(
 def _scan_dict(project, data: dict, post, prefix: str) -> None:
     for key, value in data.items():
         full_key = f"{prefix}{key}" if prefix else key
-        if isinstance(value, str) and value.startswith("WD:Q"):
+        if wikidata_qid(value):
             hint_label = post.get(f"{full_key}_wd_label", "")
             hint_def = post.get(f"{full_key}_wd_def", "")
             get_or_create_adhoc_wikidata_term(
@@ -136,7 +161,7 @@ def _scan_dict(project, data: dict, post, prefix: str) -> None:
             _scan_dict(project, value, post, prefix=f"{full_key}__")
         elif isinstance(value, list):
             for i, item in enumerate(value):
-                if isinstance(item, str) and item.startswith("WD:Q"):
+                if wikidata_qid(item):
                     hint_label = post.get(f"{full_key}_wd_label", "")
                     hint_def = post.get(f"{full_key}_wd_def", "")
                     get_or_create_adhoc_wikidata_term(
@@ -153,7 +178,7 @@ def _get_or_create_adhoc_release(project) -> OntologyRelease:
     """Return (finding or creating) the per-project adhoc WD release."""
     release, _ = OntologyRelease.objects.get_or_create(
         project=project,
-        prefix="WD",
+        prefix=WIKIDATA_PREFIX,
         source_kind=OntologyRelease.SOURCE_KIND_WIKIDATA_ADHOC,
         defaults={
             "name": f"Wikidata ad hoc picks — {project.name}",

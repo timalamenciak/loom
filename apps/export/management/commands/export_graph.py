@@ -1,11 +1,9 @@
 """Export a graph after mandatory LinkML validation."""
 
-import yaml
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.annotation.models import CausalGraph
-from apps.export.serializer import build_provenance, serialize_graph
-from apps.export.validators import validate_graph_data
+from apps.export.serializer import build_export
 
 
 class Command(BaseCommand):
@@ -33,13 +31,8 @@ class Command(BaseCommand):
         except CausalGraph.DoesNotExist:
             raise CommandError(f"Graph {options['graph_pk']} not found")
 
-        data = serialize_graph(graph)
-        pre_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=True)
-        prov = build_provenance(graph, pre_yaml.encode())
-        data["provenance"] = prov
-        final_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
-
-        is_valid, messages = validate_graph_data(data, graph.schema_version.linkml_yaml)
+        export = build_export(graph)
+        final_yaml, is_valid, messages = export.yaml, export.is_valid, export.messages
         if not is_valid:
             for msg in messages:
                 self.stderr.write(msg)
@@ -53,7 +46,7 @@ class Command(BaseCommand):
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Graph {graph.pk} exported to {options['output']} "
-                    f"(SHA-256: {prov['export_sha256'][:16]}...)"
+                    f"(SHA-256: {export.sha256[:16]}...)"
                 )
             )
         else:

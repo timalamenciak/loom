@@ -91,14 +91,14 @@ class TestSchemaDiff:
         sv = self._sv_stub(latest_schema_path().read_text(encoding="utf-8"))
         slots = self._slot_names(sv)
         assert "predicate" in slots
-        assert "claim_strength" in slots
+        assert "negated" in slots
         assert "entity_type" in slots
 
     def test_enum_values_from_real_schema(self):
         sv = self._sv_stub(latest_schema_path().read_text(encoding="utf-8"))
         enums = self._enum_values(sv)
         assert "CausalPredicateEnum" in enums
-        assert "positively_regulates" in enums["CausalPredicateEnum"]
+        assert "causes" in enums["CausalPredicateEnum"]
 
     def test_has_value_flat(self):
         from apps.export.management.commands.migrate_graph import _has_value

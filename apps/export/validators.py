@@ -20,12 +20,10 @@ def validate_graph(graph) -> tuple[bool, list[str]]:
     and ``scripts/check_migration_readiness.py`` so the export+validate
     pipeline for "is this graph exportable" only lives in one place.
     """
-    from apps.export.serializer import build_provenance, serialize_graph
+    from apps.export.serializer import build_export
 
-    data = serialize_graph(graph)
-    pre_yaml = yaml.safe_dump(data, allow_unicode=True, sort_keys=True)
-    data["provenance"] = build_provenance(graph, pre_yaml.encode())
-    return validate_graph_data(data, graph.schema_version.linkml_yaml)
+    export = build_export(graph)
+    return export.is_valid, export.messages
 
 
 def validate_instance_data(

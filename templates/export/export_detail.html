@@ -62,7 +62,7 @@
       </div>
       <div>
         <div class="muted" style="font-size:.75rem;margin-bottom:.15rem">Schema</div>
-        <strong>{{ data.provenance.schema_version_str }}</strong>
+        <strong>{{ graph.schema_version.version }}</strong>
       </div>
       <div>
         <div class="muted" style="font-size:.75rem;margin-bottom:.15rem">SHA-256</div>
@@ -79,8 +79,8 @@
       {% for r in rosetta %}
       <li style="margin-bottom:.25rem">
         {{ r.statement }}
-        {% if r.certainty_grade is not None %}
-        <span class="muted" style="font-size:.78rem">&nbsp;(certainty: {{ r.certainty_grade }})</span>
+        {% if r.certainty is not None %}
+        <span class="muted" style="font-size:.78rem">&nbsp;(certainty: {{ r.certainty }})</span>
         {% endif %}
       </li>
       {% endfor %}
@@ -97,16 +97,16 @@
         <tr style="border-bottom:2px solid #e5e7eb;text-align:left">
           <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Edge</th>
           <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Predicate</th>
-          <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Claim strength</th>
+          <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">{{ language_label|default:"Causal language" }}</th>
           <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600;text-align:right">Weight</th>
         </tr>
       </thead>
       <tbody>
         {% for w in fcm %}
         <tr style="border-bottom:1px solid #f3f4f6">
-          <td style="padding:.3rem .5rem;font-size:.75rem;color:#9ca3af">{{ w.edge_id|slice:":8" }}…</td>
+          <td style="padding:.3rem .5rem;font-size:.75rem;color:#9ca3af">{{ w.edge_ref }}</td>
           <td style="padding:.3rem .5rem">{{ w.predicate }}</td>
-          <td style="padding:.3rem .5rem">{{ w.claim_strength|default:"—" }}</td>
+          <td style="padding:.3rem .5rem">{{ w.language|default:"—" }}</td>
           <td style="padding:.3rem .5rem;text-align:right;font-family:monospace;font-weight:600;
             color:{% if w.weight > 0 %}#065f46{% elif w.weight < 0 %}#991b1b{% else %}#6b7280{% endif %}">
             {% if w.weight >= 0 %}+{% endif %}{{ w.weight }}

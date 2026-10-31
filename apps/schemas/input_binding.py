@@ -51,6 +51,7 @@ def bind_form_data(
         result.add_error("_form", f"Schema class {class_name!r} does not exist.")
         return result
 
+    raw = _canonical_keys(schema_view, class_name, raw)
     for key in raw:
         _validate_path(schema_view, class_name, key, excluded, result)
 
@@ -75,6 +76,45 @@ def _normalise_form_data(form_data: Mapping[str, Any]) -> dict[str, list[Any]]:
         else:
             normalised[str(key)] = [value]
     return normalised
+
+
+def _canonical_keys(
+    schema_view: SchemaView, class_name: str, raw: dict[str, list[Any]]
+) -> dict[str, list[Any]]:
+    """Rename any path segment that is an alias of a slot to that slot.
+
+    A schema rename that keeps the old name in ``aliases`` (CAMO 0.8.0's
+    causal_language aka claim_strength) means an old name posted by a form,
+    import row or older export still binds. When both names are posted, the
+    real slot name wins.
+    """
+    from .schema_engine import LoomSchemaView, _RawViewAdapter
+
+    index = (
+        schema_view
+        if isinstance(schema_view, LoomSchemaView)
+        else _RawViewAdapter.of(schema_view)
+    )
+    out: dict[str, list[Any]] = {}
+    renamed: dict[str, list[Any]] = {}
+    for key, values in raw.items():
+        parts = key.split("__")
+        current_class = class_name
+        canonical: list[str] = []
+        for part in parts:
+            if current_class is None or part.isdigit():
+                canonical.append(part)
+                continue
+            name = index.resolve_slot(current_class, part) or part
+            canonical.append(name)
+            slot = index.induced_slots(current_class).get(name)
+            nested = schema_view.get_class(slot.range or "") if slot else None
+            current_class = nested.name if nested is not None else None
+        new_key = "__".join(canonical)
+        (out if new_key == key else renamed)[new_key] = values
+    for key, values in renamed.items():
+        out.setdefault(key, values)
+    return out
 
 
 def _slot_map(schema_view: SchemaView, class_name: str):

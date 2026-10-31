@@ -222,6 +222,64 @@ def ensure_canonical_text(document) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# Span text sources whose offsets index into a stored document text layer.
+# A ``free_text`` excerpt has no position in the document at all.
+ANCHORED_TEXT_SOURCES = ("canonical_text", "canonical_markdown")
+
+
+def markdown_plain_text(raw_markdown: str) -> str:
+    """Convert markdown to approximate plain text matching what the browser renders.
+
+    This is the text layer ``canonical_markdown`` span offsets index into:
+    text selected in the rendered markdown view is located in this string,
+    not in the raw markdown (which carries ``**``/``##``/... markers).
+    """
+    import re as _re
+
+    try:
+        import html as _html_std
+
+        import markdown as _md
+
+        html_str = _md.markdown(raw_markdown, extensions=["tables", "fenced_code"])
+        # Replace each tag with a space so word boundaries between adjacent block
+        # elements (e.g. </h2><p>) are preserved in the resulting plain text.
+        plain = _re.sub(r"<[^>]+>", " ", html_str)
+        return _html_std.unescape(plain)
+    except Exception:
+        # Fallback: strip the most common inline markers without the markdown lib
+        text = _re.sub(r"\*{1,3}(.*?)\*{1,3}", r"\1", raw_markdown, flags=_re.DOTALL)
+        text = _re.sub(r"_{1,2}(.*?)_{1,2}", r"\1", text, flags=_re.DOTALL)
+        text = _re.sub(r"^#+\s+", "", text, flags=_re.MULTILINE)
+        return text
+
+
+def span_text_layer(document, text_source: str) -> str | None:
+    """The exact string a span's ``start_char``/``end_char`` index into for
+    *text_source*, or None for a source with no position (``free_text``)."""
+    if text_source == "canonical_text":
+        return document.canonical_text or ""
+    if text_source == "canonical_markdown":
+        return markdown_plain_text(document.canonical_markdown or "")
+    return None
+
+
+def text_layer_sha256(layer: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(layer.encode("utf-8")).hexdigest()
+
+
+def span_matches_layer(span, layer: str | None) -> bool:
+    """True when *span* is anchored and ``layer[start:end] == span.text``."""
+    if layer is None:
+        return False
+    return (
+        0 <= span.start_char < span.end_char <= len(layer)
+        and layer[span.start_char : span.end_char] == span.text
+    )
+
+
 @transaction.atomic
 def create_span(
     document,
@@ -231,19 +289,30 @@ def create_span(
     text_source: str = "canonical_text",
     text: str | None = None,
 ) -> TextSpan:
-    """Create a TextSpan; snaps the text snippet from the specified text source.
+    """Create a TextSpan.
 
-    Pass ``text`` explicitly when the offsets are into a derived representation
-    (e.g. plain text extracted from markdown) rather than the raw text source.
+    An anchored span (``canonical_text`` / ``canonical_markdown``) must point
+    at real text: its offsets must lie inside that source's text layer
+    (:func:`span_text_layer`), and its text is that layer's ``[start:end]``
+    slice — taken from the layer when *text* is omitted, and refused with
+    ValueError when a passed *text* differs. That keeps every exported span
+    reproducible (``layer[start:end] == text``). A ``free_text`` excerpt has
+    no position: *text* is required and its offsets are placeholders that
+    the exporter never emits.
     """
-    if text is None:
-        if text_source == "canonical_markdown":
-            canonical = document.canonical_markdown or ""
-        else:
-            canonical = document.canonical_text or ""
-        if not (0 <= start_char < end_char <= len(canonical)):
+    if text_source in ANCHORED_TEXT_SOURCES:
+        layer = span_text_layer(document, text_source) or ""
+        if not (0 <= start_char < end_char <= len(layer)):
             raise ValueError(f"Span offsets must identify text within {text_source}.")
-        text = canonical[start_char:end_char]
+        snapped = layer[start_char:end_char]
+        if text is not None and text != snapped:
+            raise ValueError(
+                f"Span text does not match {text_source} at "
+                f"[{start_char}:{end_char}]."
+            )
+        text = snapped
+    elif not text:
+        raise ValueError("A free-text excerpt needs its text.")
     span = TextSpan.objects.create(
         document=document,
         start_char=start_char,
@@ -273,21 +342,23 @@ def create_span(
 def update_span(span: TextSpan, text: str, actor) -> TextSpan:
     """Edit a span's snippet text through the audited service boundary.
 
-    A free-text excerpt has no position in the document — its dummy offsets
-    (``0..len(text)``) are recomputed to match the new length. A span anchored
-    to canonical text keeps ``start_char``/``end_char`` fixed so the in-text
-    highlight doesn't move; that only stays consistent if the edit preserves
-    the highlighted length, so a length-changing edit is rejected rather than
-    silently letting offsets and text drift apart (offsets are exported
-    verbatim as the span's position — see CAMO's ``TextSpan`` slots).
+    A free-text excerpt has no position in the document — its placeholder
+    offsets (``0..len(text)``) are recomputed to match the new length. An
+    anchored span's text *is* its layer's ``[start:end]`` slice (see
+    :func:`create_span`), so an edit that would make them disagree is
+    refused with ValueError rather than letting exported offsets stop
+    pointing at the exported text.
     """
-    if span.text_source == "free_text":
+    if span.text_source in ANCHORED_TEXT_SOURCES:
+        layer = span_text_layer(span.document, span.text_source)
+        if layer is None or layer[span.start_char : span.end_char] != text:
+            raise ValueError(
+                "This excerpt is anchored to the document text, so its wording "
+                "must match the document exactly. Delete it and re-select the "
+                "passage, or add the corrected wording as a free-text excerpt."
+            )
+    else:
         span.end_char = span.start_char + len(text)
-    elif len(text) != span.end_char - span.start_char:
-        raise ValueError(
-            "Edited text must be the same length as the original highlight "
-            f"({span.end_char - span.start_char} characters)."
-        )
     span.text = text
     span.save(update_fields=["text", "start_char", "end_char"])
     from apps.annotation.services import emit_audit

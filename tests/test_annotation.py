@@ -867,13 +867,16 @@ class TestStudyCoordinatesWidget:
 
         assert response.status_code == 200, response.content.decode()
         graph.refresh_from_db()
-        assert graph.source_document["study_coordinates"] == [
-            {
-                "latitude": 43.466752,
-                "longitude": -80.5371904,
-                "coordinate_location_basis": ["exact_site"],
-            }
-        ]
+        # Later schemas may add defaulted StudyCoordinates slots (0.7.8 added
+        # geodetic_datum, ifabsent WGS84); the posted values must round-trip.
+        (saved,) = graph.source_document["study_coordinates"]
+        assert {
+            k: saved[k] for k in ("latitude", "longitude", "coordinate_location_basis")
+        } == {
+            "latitude": 43.466752,
+            "longitude": -80.5371904,
+            "coordinate_location_basis": ["exact_site"],
+        }
         assert graph.source_document["study_country"] == "Canada"
 
     def test_flat_string_posted_to_bare_slot_is_rejected(

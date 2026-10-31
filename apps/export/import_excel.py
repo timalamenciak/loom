@@ -25,21 +25,35 @@ EDGE_ID_COLUMNS = ["edge_id", "subject_node_id", "object_node_id", "predicate"]
 def write_graph_xlsx(graph, *, blank: bool = False) -> bytes:
     """Two-sheet workbook. Columns from slot_names(); data rows from
     serialize_graph(graph) unless blank=True (headers only, i.e. the
-    importable template)."""
+    importable template). The Loom identity columns (NODE_ID_COLUMNS /
+    EDGE_ID_COLUMNS) are filled from the schema's identifier and endpoint
+    slots, which are therefore not repeated as their own columns."""
     from apps.export.serializer import serialize_graph
+    from apps.schemas.bindings import get_bindings
     from apps.schemas.schema_engine import get_schema_view
 
     schema_view = get_schema_view(graph.schema_version, graph.document.project)
+    b = get_bindings(graph.schema_version)
+    node_id_slot = b.identifier("node")
+    edge_id_slot = b.identifier("edge")
+    subject_slot = b.slot("edge", "cause")
+    object_slot = b.slot("edge", "effect")
+    node_skip = set(NODE_ID_COLUMNS) | {node_id_slot}
+    edge_skip = set(EDGE_ID_COLUMNS) | {edge_id_slot, subject_slot, object_slot}
     node_slots = [
-        s for s in schema_view.slot_names("CausalNode") if s not in NODE_ID_COLUMNS
+        s for s in schema_view.slot_names(b.class_for("node")) if s not in node_skip
     ]
     edge_slots = [
-        s
-        for s in schema_view.slot_names("CausalEdge")
-        if s not in ("edge_id", "subject", "object", "predicate")
+        s for s in schema_view.slot_names(b.class_for("edge")) if s not in edge_skip
     ]
 
     data = None if blank else serialize_graph(graph)
+    column_source = {
+        "node_id": node_id_slot,
+        "edge_id": edge_id_slot,
+        "subject_node_id": subject_slot,
+        "object_node_id": object_slot,
+    }
 
     workbook = openpyxl.Workbook()
     nodes_ws = workbook.active
@@ -47,23 +61,25 @@ def write_graph_xlsx(graph, *, blank: bool = False) -> bytes:
     node_header = NODE_ID_COLUMNS + node_slots
     nodes_ws.append(node_header)
     if data:
-        for node in data["nodes"]:
-            nodes_ws.append([_cell_value(node.get(col)) for col in node_header])
+        for node in data[b.slot("graph", "node_list")]:
+            nodes_ws.append(
+                [
+                    _cell_value(node.get(column_source.get(col) or col))
+                    for col in node_header
+                ]
+            )
 
     edges_ws = workbook.create_sheet("Edges")
     edge_header = EDGE_ID_COLUMNS + edge_slots
     edges_ws.append(edge_header)
     if data:
-        for edge in data["edges"]:
-            row = []
-            for col in edge_header:
-                if col == "subject_node_id":
-                    row.append(edge.get("subject", ""))
-                elif col == "object_node_id":
-                    row.append(edge.get("object", ""))
-                else:
-                    row.append(_cell_value(edge.get(col)))
-            edges_ws.append(row)
+        for edge in data[b.slot("graph", "edge_list")]:
+            edges_ws.append(
+                [
+                    _cell_value(edge.get(column_source.get(col) or col))
+                    for col in edge_header
+                ]
+            )
 
     buffer = io.BytesIO()
     workbook.save(buffer)

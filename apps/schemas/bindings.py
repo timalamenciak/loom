@@ -29,10 +29,10 @@ _raw_cache: dict[str, tuple[float, dict]] = {}
 
 # Roles that must resolve for Loom to export a graph at all.
 CORE_ROLES = (
-    ("graph", "nodes"),
-    ("graph", "edges"),
-    ("edge", "subject"),
-    ("edge", "object"),
+    ("graph", "node_list"),
+    ("graph", "edge_list"),
+    ("edge", "cause"),
+    ("edge", "effect"),
 )
 
 
@@ -74,8 +74,8 @@ class Bindings:
         return self.roles.get(section, {}).get(role)
 
     def class_for(self, section: str) -> str | None:
-        """Class name for a section: graph, node, edge, span,
-        source_document, provenance."""
+        """Class name for a section: graph, node, edge, span, document
+        (SourceDocument), record (GraphProvenance)."""
         if section == "graph":
             return self.graph_class
         return self.classes.get(section)
@@ -131,22 +131,22 @@ def build_bindings(lsv, config: dict | None = None) -> Bindings:
 
     for role in config.get("graph") or {}:
         resolve_in("graph", role, b.graph_class)
-    b.classes["node"] = range_of(b.graph_class, b.slot("graph", "nodes"))
-    b.classes["edge"] = range_of(b.graph_class, b.slot("graph", "edges"))
-    b.classes["provenance"] = range_of(b.graph_class, b.slot("graph", "provenance"))
+    b.classes["node"] = range_of(b.graph_class, b.slot("graph", "node_list"))
+    b.classes["edge"] = range_of(b.graph_class, b.slot("graph", "edge_list"))
+    b.classes["record"] = range_of(b.graph_class, b.slot("graph", "record"))
 
     for section in ("node", "edge"):
         for role in config.get(section) or {}:
             resolve_in(section, role, b.classes[section])
 
-    b.classes["span"] = range_of(b.classes["node"], b.slot("node", "spans")) or (
-        range_of(b.classes["edge"], b.slot("edge", "spans"))
+    b.classes["span"] = range_of(b.classes["node"], b.slot("node", "grounding")) or (
+        range_of(b.classes["edge"], b.slot("edge", "grounding"))
     )
-    b.classes["source_document"] = range_of(
-        b.graph_class, b.slot("graph", "source_documents")
-    ) or range_of(b.classes["edge"], b.slot("edge", "source_document"))
+    b.classes["document"] = range_of(
+        b.graph_class, b.slot("graph", "document_list")
+    ) or range_of(b.classes["edge"], b.slot("edge", "document_ref"))
 
-    for section in ("span", "source_document", "provenance"):
+    for section in ("span", "document", "record"):
         for role in config.get(section) or {}:
             resolve_in(section, role, b.classes[section])
 
@@ -183,6 +183,34 @@ def get_bindings(schema_version) -> Bindings:
     return cached[1]
 
 
+_yaml_cache: dict[str, Bindings] = {}
+
+
+def bindings_for_schema_yaml(schema_yaml: str, version: str = "") -> Bindings:
+    """Bindings for raw schema YAML (renderers receive YAML, not a
+    SchemaVersion). Cached by content hash."""
+    import hashlib
+
+    from .schema_engine import LoomSchemaView
+
+    key = hashlib.sha256(schema_yaml.encode("utf-8")).hexdigest()
+    cached = _yaml_cache.get(key)
+    if cached is None:
+        if len(_yaml_cache) > 16:
+            _yaml_cache.clear()
+
+        class _Version:
+            linkml_yaml = schema_yaml
+            pk = None
+            sha256 = key
+
+        _Version.version = version or str(
+            (yaml.safe_load(schema_yaml) or {}).get("version", "")
+        )
+        cached = _yaml_cache[key] = build_bindings(LoomSchemaView(_Version()))
+    return cached
+
+
 def check_bindings(bindings: Bindings) -> tuple[list[str], list[str]]:
     """Return (errors, notes) for the bindings against their schema.
 
@@ -205,7 +233,7 @@ def check_bindings(bindings: Bindings) -> tuple[list[str], list[str]]:
                 f"{bindings.version}; that part of the export is skipped."
             )
     declared = bindings.lsv.declared_prefixes()
-    for section in ("ids", "annotator"):
+    for section in ("ids", "agents"):
         # Generated node/edge ids must use a declared prefix; an annotator
         # prefix only matters where the schema constrains the slot (a
         # pattern check catches that at validation), so it's a note.

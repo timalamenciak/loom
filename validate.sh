@@ -63,6 +63,10 @@ run "ruff check" ruff check .
 # 3. Format check (black — NOT ruff format)
 run "black --check" black --check .
 
+# 3b. Schema-driven export: no CAMO slot names as literals in the serializer
+#     or renderers (they must go through config/loom_ui.yaml bindings)
+run "no CAMO slot literals" python scripts/check_slot_literals.py
+
 # 4. Migration drift
 run "migration drift" python manage.py makemigrations --check --dry-run
 

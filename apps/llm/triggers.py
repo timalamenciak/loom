@@ -52,7 +52,13 @@ def propose_for_document(document, project) -> None:
         return
 
     _materialize_proposals(
-        graph, document, project, nodes, edges, config.max_proposals_per_document
+        graph,
+        document,
+        project,
+        nodes,
+        edges,
+        config.max_proposals_per_document,
+        agent=config.model,
     )
 
 
@@ -80,8 +86,11 @@ def _get_or_create_graph(document, assignment, schema_version, project):
 
 
 def _materialize_proposals(
-    graph, document, project, proposed_nodes, proposed_edges, limit
+    graph, document, project, proposed_nodes, proposed_edges, limit, agent=None
 ) -> None:
+    """Create draft nodes/edges for proposals. *agent* (the proposer's model
+    id) is recorded as their annotator — ``camo_agent:<model>`` — until a
+    human edits them."""
     from apps.annotation import services as annotation_services
     from apps.annotation.models import Edge, Node
     from apps.llm.models import ProposalOutcome
@@ -99,6 +108,7 @@ def _materialize_proposals(
             graph,
             dict(proposed.data, name=proposed.name),
             origin=Node.ORIGIN_LLM_PROPOSED,
+            agent=agent,
         )
 
     for proposed in capped_edges:
@@ -112,6 +122,7 @@ def _materialize_proposals(
             object_node,
             proposed.data,
             origin=Edge.ORIGIN_LLM_PROPOSED,
+            agent=agent,
         )
         ProposalOutcome.objects.create(
             project=project,

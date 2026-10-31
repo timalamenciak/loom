@@ -184,9 +184,41 @@ def build_import_plan(
     format: str,  # noqa: A002 - matches the plan's public signature
     uploaded_by_id: int,
 ) -> ImportPlan:
+    from apps.schemas.bindings import get_bindings
+
+    bindings = get_bindings(graph.schema_version)
+    node_id_slot = bindings.identifier("node") or "node_id"
+    edge_id_slot = bindings.identifier("edge") or "edge_id"
+    subject_slot = bindings.slot("edge", "cause") or "subject"
+    object_slot = bindings.slot("edge", "effect") or "object"
+    # Slots the graph manages itself (identifiers, grounding spans, the
+    # edge's source-document reference) are never bound from a row — a
+    # re-imported export carries them, and they'd otherwise fail binding.
+    graph_managed = frozenset(
+        s
+        for s in (
+            node_id_slot,
+            edge_id_slot,
+            bindings.slot("node", "grounding"),
+            bindings.slot("edge", "grounding"),
+            bindings.slot("edge", "document_ref"),
+        )
+        if s
+    )
+    node_managed = NODE_MANAGED_SLOTS | graph_managed
+    edge_managed = EDGE_MANAGED_SLOTS | graph_managed | {subject_slot, object_slot}
+
     baseline = serialize_graph(graph)
-    baseline_nodes = {n["node_id"]: n for n in baseline["nodes"]}
-    baseline_edges = {e["edge_id"]: e for e in baseline["edges"]}
+    baseline_nodes = {
+        n[node_id_slot]: n
+        for n in baseline[bindings.slot("graph", "node_list")]
+        if node_id_slot in n
+    }
+    baseline_edges = {
+        e[edge_id_slot]: e
+        for e in baseline[bindings.slot("graph", "edge_list")]
+        if edge_id_slot in e
+    }
 
     plan = ImportPlan(
         graph_id=graph.pk,
@@ -212,7 +244,8 @@ def build_import_plan(
     seen_node_ids: set[str] = set()
 
     for row_number, row in enumerate(node_rows, start=1):
-        node_id = str(row.get("node_id") or "").strip()
+        # Loom's import column, or the schema identifier a YAML export carries
+        node_id = str(row.get("node_id") or row.get(node_id_slot) or "").strip()
         if not node_id:
             plan.node_results.append(
                 RowResult(
@@ -245,11 +278,11 @@ def build_import_plan(
         payload = {
             k: v
             for k, v in row.items()
-            if k not in NODE_MANAGED_SLOTS and k not in _DIFF_IGNORED_KEYS
+            if k not in node_managed and k not in _DIFF_IGNORED_KEYS
         }
         flat_payload = _flatten_row(payload)
         binding = schema_view.bind_form_data(
-            "CausalNode", flat_payload, excluded_slots=NODE_MANAGED_SLOTS
+            bindings.class_for("node"), flat_payload, excluded_slots=node_managed
         )
         if not binding.is_valid:
             plan.node_results.append(
@@ -267,7 +300,7 @@ def build_import_plan(
         verdict, changed = _diff(
             bound_data,
             baseline_nodes.get(node_id),
-            ignored=NODE_MANAGED_SLOTS | _DIFF_IGNORED_KEYS,
+            ignored=node_managed | _DIFF_IGNORED_KEYS,
         )
         plan.node_results.append(
             RowResult(
@@ -284,9 +317,11 @@ def build_import_plan(
     seen_edge_ids: set[str] = set()
 
     for row_number, row in enumerate(edge_rows, start=1):
-        edge_id = str(row.get("edge_id") or "").strip()
-        subject_id = str(row.get("subject_node_id") or row.get("subject") or "").strip()
-        object_id = str(row.get("object_node_id") or row.get("object") or "").strip()
+        edge_id = str(row.get("edge_id") or row.get(edge_id_slot) or "").strip()
+        subject_id = str(
+            row.get("subject_node_id") or row.get(subject_slot) or ""
+        ).strip()
+        object_id = str(row.get("object_node_id") or row.get(object_slot) or "").strip()
 
         if edge_id and edge_id in seen_edge_ids:
             plan.edge_results.append(
@@ -339,13 +374,13 @@ def build_import_plan(
         payload = {
             k: v
             for k, v in row.items()
-            if k not in EDGE_MANAGED_SLOTS
+            if k not in edge_managed
             and k not in _EDGE_REF_KEYS
             and k not in _DIFF_IGNORED_KEYS
         }
         flat_payload = _flatten_row(payload)
         binding = schema_view.bind_form_data(
-            "CausalEdge", flat_payload, excluded_slots=EDGE_MANAGED_SLOTS
+            bindings.class_for("edge"), flat_payload, excluded_slots=edge_managed
         )
         if not binding.is_valid:
             plan.edge_results.append(
@@ -365,7 +400,7 @@ def build_import_plan(
         verdict, changed = _diff(
             bound_data,
             baseline_edges.get(edge_id),
-            ignored=EDGE_MANAGED_SLOTS | _DIFF_IGNORED_KEYS,
+            ignored=edge_managed | _DIFF_IGNORED_KEYS,
         )
         # subject_node_id/object_node_id never reach bind_form_data (they're
         # resolved separately above, not schema slots on CausalEdge), so
@@ -375,10 +410,13 @@ def build_import_plan(
         # apply_import_plan() silently skips.
         baseline_edge = baseline_edges.get(edge_id)
         if baseline_edge is not None:
-            if baseline_edge.get("subject") != subject_id:
-                changed["subject_node_id"] = (baseline_edge.get("subject"), subject_id)
-            if baseline_edge.get("object") != object_id:
-                changed["object_node_id"] = (baseline_edge.get("object"), object_id)
+            if baseline_edge.get(subject_slot) != subject_id:
+                changed["subject_node_id"] = (
+                    baseline_edge.get(subject_slot),
+                    subject_id,
+                )
+            if baseline_edge.get(object_slot) != object_id:
+                changed["object_node_id"] = (baseline_edge.get(object_slot), object_id)
             if changed and verdict == VERDICT_NOOP:
                 verdict = VERDICT_UPDATE
         plan.edge_results.append(
@@ -396,7 +434,11 @@ def build_import_plan(
 
     if full_sync:
         _mark_full_sync_deletions(
-            plan, baseline_nodes, baseline_edges, touched_node_ids
+            plan,
+            baseline_nodes,
+            baseline_edges,
+            touched_node_ids,
+            endpoint_slots=(subject_slot, object_slot),
         )
 
     return plan
@@ -407,6 +449,7 @@ def _mark_full_sync_deletions(
     baseline_nodes: dict[str, dict],
     baseline_edges: dict[str, dict],
     touched_node_ids: set[str],
+    endpoint_slots: tuple[str, str] = ("subject", "object"),
 ) -> None:
     for node_id in baseline_nodes:
         if node_id not in touched_node_ids:
@@ -431,8 +474,8 @@ def _mark_full_sync_deletions(
                     row_number=0,
                     id_value=edge_id,
                     verdict=VERDICT_WOULD_DELETE,
-                    subject_node_id=edge_data.get("subject"),
-                    object_node_id=edge_data.get("object"),
+                    subject_node_id=edge_data.get(endpoint_slots[0]),
+                    object_node_id=edge_data.get(endpoint_slots[1]),
                 )
             )
 
@@ -470,8 +513,17 @@ def apply_import_plan(plan: ImportPlan, actor) -> dict[str, int]:
         pk=plan.graph_id
     )
 
+    from apps.schemas.bindings import get_bindings
+
+    node_id_slot = get_bindings(graph.schema_version).identifier("node")
     with transaction.atomic():
-        nodes_by_id = {n.node_id: n for n in Node.objects.filter(graph=graph)}
+        nodes_by_id = {}
+        for n in Node.objects.filter(graph=graph):
+            # A row may name a node by its schema identifier or by its Loom
+            # key; they're the same value for nodes created since 0.8.0.
+            if node_id_slot and n.data.get(node_id_slot):
+                nodes_by_id.setdefault(n.data[node_id_slot], n)
+            nodes_by_id[n.node_id] = n
         for row in plan.node_results:
             if row.verdict in (VERDICT_ERROR, VERDICT_WOULD_DELETE):
                 continue

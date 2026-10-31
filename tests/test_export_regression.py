@@ -22,14 +22,19 @@ def schema_074(db):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Gold-set export bugs: node_id/edge_id/span_text/source_document/"
-    "schema_version_str keys the schema doesn't define (fixed in Part 2).",
-)
 def test_export_validates_against_pinned_schema(schema_074):
     from apps.export.validators import validate_graph
 
     graph = build_regression_graph(schema_074)
     is_valid, messages = validate_graph(graph)
     assert is_valid, messages
+
+
+def test_regression_graph_ids_are_unique_and_not_the_entity_term(schema_074):
+    from apps.export.serializer import serialize_graph
+    from tests.regression_fixtures import SHARED_QID
+
+    data = serialize_graph(build_regression_graph(schema_074))
+    ids = [n["id"] for n in data["nodes"]]
+    assert len(set(ids)) == 2
+    assert SHARED_QID not in ids

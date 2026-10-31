@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from .adhoc import WIKIDATA_PREFIX
 from .services import terms_by_curies
+
+
+def _is_wikidata(value: str) -> bool:
+    """Live-Wikidata values aren't in the local snapshot (any prefix case)."""
+    prefix, sep, _ = value.partition(":")
+    return bool(sep) and prefix.lower() == WIKIDATA_PREFIX.lower()
 
 
 def add_ontology_errors(binding, form_spec: list[dict], snapshot) -> None:
@@ -18,7 +25,7 @@ def add_ontology_errors(binding, form_spec: list[dict], snapshot) -> None:
             value
             for field in fields
             for value in field[1]
-            if field[2] and not value.startswith("WD:")
+            if field[2] and not _is_wikidata(value)
         }
     )
     known = {
@@ -28,7 +35,7 @@ def add_ontology_errors(binding, form_spec: list[dict], snapshot) -> None:
         if not prefixes:
             continue
         for value in values:
-            if value.startswith("WD:"):
+            if _is_wikidata(value):
                 continue
             prefix = value.split(":", 1)[0] if ":" in value else ""
             # A slot with allow_free_text (e.g. entity_term, measured_attribute)

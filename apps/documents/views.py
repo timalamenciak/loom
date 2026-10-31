@@ -30,6 +30,7 @@ from .services import (
     create_span,
     delete_span,
     ensure_canonical_text,
+    markdown_plain_text,
     render_highlighted_text,
     update_span,
 )
@@ -124,29 +125,29 @@ class DocumentPdfView(LoginRequiredMixin, View):
         return response
 
 
-def _markdown_plain_text(raw_markdown: str) -> str:
-    """Convert markdown to approximate plain text matching what the browser renders.
+_markdown_plain_text = markdown_plain_text
 
-    Used so that text selected in the rendered markdown view can be found even
-    when the raw markdown contains inline formatting markers (**, *, ``, etc.)
-    that are invisible in the rendered HTML.
-    """
-    try:
-        import html as _html_std
 
-        import markdown as _md
-
-        html_str = _md.markdown(raw_markdown, extensions=["tables", "fenced_code"])
-        # Replace each tag with a space so word boundaries between adjacent block
-        # elements (e.g. </h2><p>) are preserved in the resulting plain text.
-        plain = re.sub(r"<[^>]+>", " ", html_str)
-        return _html_std.unescape(plain)
-    except Exception:
-        # Fallback: strip the most common inline markers without the markdown lib
-        text = re.sub(r"\*{1,3}(.*?)\*{1,3}", r"\1", raw_markdown, flags=re.DOTALL)
-        text = re.sub(r"_{1,2}(.*?)_{1,2}", r"\1", text, flags=re.DOTALL)
-        text = re.sub(r"^#+\s+", "", text, flags=re.MULTILINE)
-        return text
+def _normalise_with_map(s: str, collapse: bool) -> tuple[str, list[int]]:
+    """Typography-normalise *s*, returning the result and, for each output
+    character, the index of the input character it came from — so a match
+    found in the normalised string maps back to offsets in the original."""
+    out: list[str] = []
+    origin: list[int] = []
+    for index, char in enumerate(s):
+        norm = unicodedata.normalize("NFKC", char)
+        norm = norm.replace("‘", "'").replace("’", "'")
+        norm = norm.replace("“", '"').replace("”", '"')
+        norm = norm.replace("–", "-").replace("—", "-").replace("−", "-")
+        norm = norm.replace("\u00a0", " ")
+        for piece in norm:
+            if collapse and piece.isspace():
+                if out and out[-1] == " ":
+                    continue
+                piece = " "
+            out.append(piece)
+            origin.append(index)
+    return "".join(out), origin
 
 
 def _search_canonical(
@@ -157,31 +158,26 @@ def _search_canonical(
     Handles typography differences between Marker (LLM-assisted) and pdfplumber:
     ligatures (ﬁ→fi), curly quotes, en/em-dashes, non-breaking spaces, and
     whitespace collapsing.  Returns (start, end) character offsets into the
-    ORIGINAL haystack, or (None, None) when no match is found.
+    ORIGINAL haystack, or (None, None) when no match is found. (A match in the
+    normalised haystack is mapped back through _normalise_with_map; earlier
+    versions returned offsets into the normalised string, which pointed at
+    the wrong text.)
     """
+    for n in (needle.strip(), re.sub(r"\s+", " ", needle).strip()):
+        if n:
+            idx = haystack.find(n)
+            if idx != -1:
+                return idx, idx + len(n)
 
-    def _norm(s: str) -> str:
-        s = unicodedata.normalize("NFKC", s)
-        s = s.replace("‘", "'").replace("’", "'")
-        s = s.replace("“", '"').replace("”", '"')
-        s = s.replace("–", "-").replace("—", "-").replace("−", "-")
-        s = s.replace(" ", " ")
-        s = re.sub(r"\s+", " ", s).strip()
-        return s
-
-    for n, h in [
-        (needle.strip(), haystack),
-        (re.sub(r"\s+", " ", needle).strip(), haystack),
-        (_norm(needle), haystack),
-        (_norm(needle), _norm(haystack)),
-    ]:
-        if not n:
-            continue
-        idx = h.find(n)
-        if idx != -1:
-            return idx, idx + len(n)
-
-    return None, None
+    norm_needle, _ = _normalise_with_map(needle, collapse=True)
+    norm_needle = norm_needle.strip()
+    if not norm_needle:
+        return None, None
+    norm_haystack, origin = _normalise_with_map(haystack, collapse=True)
+    idx = norm_haystack.find(norm_needle)
+    if idx == -1:
+        return None, None
+    return origin[idx], origin[idx + len(norm_needle) - 1] + 1
 
 
 class SpanCreateView(LoginRequiredMixin, View):
@@ -218,17 +214,28 @@ class SpanCreateView(LoginRequiredMixin, View):
             plain = _markdown_plain_text(document.canonical_markdown or "")
             start, end = _search_canonical(source_text, plain)
             if start is None:
-                # Position unknown; dummy offsets satisfy the DB constraint
-                # (start >= 0, end > start).  span.text is still correct.
+                # No position found: keep the excerpt, but honestly as a
+                # free-text one (no offsets exported) rather than with dummy
+                # 0..len offsets that point at unrelated text.
+                text_source = "free_text"
                 start, end = 0, len(source_text)
-            span = create_span(
-                document,
-                start,
-                end,
-                created_by=request.user,
-                text_source=text_source,
-                text=source_text,
-            )
+                span = create_span(
+                    document,
+                    start,
+                    end,
+                    created_by=request.user,
+                    text_source=text_source,
+                    text=source_text,
+                )
+            else:
+                # Anchored: the span's text is the layer's own [start:end].
+                span = create_span(
+                    document,
+                    start,
+                    end,
+                    created_by=request.user,
+                    text_source=text_source,
+                )
         elif source_text:
             # Text-search path for canonical_text (used by document-reader view).
             start, end = _search_canonical(source_text, document.canonical_text or "")
@@ -330,21 +337,13 @@ class SpanUpdateView(LoginRequiredMixin, View):
             messages.error(request, "Excerpt text is required.")
             return redirect("document-read", doc_pk=doc_pk)
 
-        if (
-            span.text_source != "free_text"
-            and len(text) != span.end_char - span.start_char
-        ):
-            error = (
-                "Edited text must be the same length as the original highlight "
-                f"({span.end_char - span.start_char} characters). Delete this "
-                "excerpt and re-select the passage if you need different text."
-            )
+        try:
+            update_span(span, text, request.user)
+        except ValueError as exc:
             if request.headers.get("HX-Request"):
-                return HttpResponseBadRequest(error)
-            messages.error(request, error)
+                return HttpResponseBadRequest(str(exc))
+            messages.error(request, str(exc))
             return redirect("document-read", doc_pk=doc_pk)
-
-        update_span(span, text, request.user)
         spans = _user_spans(document, request.user)
 
         if request.headers.get("HX-Request"):

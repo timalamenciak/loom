@@ -42,6 +42,9 @@ jobs:
       - name: Format check (black)
         run: black --check .
 
+      - name: No CAMO slot literals in serializer/renderers
+        run: python scripts/check_slot_literals.py
+
       - name: Migration drift check
         env:
           SECRET_KEY: ci-test-key

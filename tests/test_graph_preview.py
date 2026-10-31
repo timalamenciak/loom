@@ -47,20 +47,43 @@ def test_happy_path():
     assert out["warnings"] == []
 
 
-def test_edges_keyed_on_node_id_not_curie():
-    """Edge endpoints reference node_id, even when a CURIE `id` is also present."""
+def test_edges_reference_the_schema_identifier():
+    """Serialized edges reference nodes by the node class's identifier slot
+    (``id`` under CAMO 0.8.0); with the graph's bindings the preview links
+    them without placeholder nodes."""
+    from apps.schemas.bindings import build_bindings
+    from apps.schemas.schema_engine import LoomSchemaView
+    from tests.schema_fixtures import frozen_schema_path
+
+    stub = type(
+        "V",
+        (),
+        {
+            "linkml_yaml": frozen_schema_path("0.8.0").read_text(encoding="utf-8"),
+            "version": "0.8.0",
+        },
+    )()
+    bindings = build_bindings(LoomSchemaView(stub))
     data = {
         "nodes": [
-            {"node_id": "n-a", "id": "causal_mosaic:seed_addition", "name": "A"},
-            {"node_id": "n-b", "id": "causal_mosaic:richness", "name": "B"},
+            {"id": "node:smith2023_seed_addition", "name": "A"},
+            {"id": "node:smith2023_richness", "name": "B"},
         ],
-        "edges": [_edge("e-1", "n-a", "n-b", "causes")],
+        "edges": [
+            {
+                "id": "causal_mosaic:edge_1",
+                "subject": "node:smith2023_seed_addition",
+                "object": "node:smith2023_richness",
+                "predicate": "causes",
+            }
+        ],
     }
-    out = render_graph_preview(data)
+    out = render_graph_preview(data, bindings)
 
     assert out["counts"] == {"nodes": 2, "edges": 1}
     assert all(not n["placeholder"] for n in out["nodes"])
     assert not any("undefined node" in w for w in out["warnings"])
+    assert out["edges"][0]["id"] == "causal_mosaic:edge_1"
 
 
 def test_empty_graph():
