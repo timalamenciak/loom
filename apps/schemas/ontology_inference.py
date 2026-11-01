@@ -40,26 +40,30 @@ def _ontology_prefixes(value) -> list[str]:
     ]
 
 
-def _walk(value, evidence: dict[str, set[str]]):
+def _walk(value, evidence: dict[str, set[str]], spelling: dict[str, str] | None = None):
+    spelling = {} if spelling is None else spelling
     if isinstance(value, dict):
         for key, child in value.items():
+            found = []
             if key in _MAPPING_KEYS:
                 values = child if isinstance(child, list) else [child]
-                for item in values:
-                    prefix = _curie_prefix(item)
-                    if prefix:
-                        evidence[prefix.lower()].add(key)
+                found = [p for p in map(_curie_prefix, values) if p]
             if key in _ONTOLOGY_PREFIX_KEYS:
-                for prefix in _ontology_prefixes(child):
-                    evidence[prefix.lower()].add(key)
-            _walk(child, evidence)
+                found = _ontology_prefixes(child)
+            for prefix in found:
+                evidence[prefix.lower()].add(key)
+                spelling.setdefault(prefix.lower(), prefix)
+            _walk(child, evidence, spelling)
     elif isinstance(value, list):
         for child in value:
-            _walk(child, evidence)
+            _walk(child, evidence, spelling)
 
 
 def infer_ontologies(schema_version) -> dict:
-    """Return matched registry entries and unresolved prefixes with evidence."""
+    """Return matched registry entries and unresolved prefixes with evidence.
+
+    Each unresolved item carries ``prefix`` (lowercased), ``schema_prefix``
+    (as the schema spells it) and ``namespace`` (its declared IRI, or "")."""
     document = yaml.safe_load(schema_version.linkml_yaml) or {}
     registry = ontology_entries()
     aliases = {}
@@ -69,12 +73,20 @@ def infer_ontologies(schema_version) -> dict:
 
     evidence: dict[str, set[str]] = defaultdict(set)
     declared_external = set()
+    spelling: dict[str, str] = {}
+    namespaces: dict[str, str] = {}
     for prefix, namespace in (document.get("prefixes") or {}).items():
         evidence[prefix.lower()].add("declared namespace")
-        namespace_text = str(namespace)
+        spelling[prefix.lower()] = prefix
+        namespace_text = str(
+            namespace.get("prefix_reference", "")
+            if isinstance(namespace, dict)
+            else namespace
+        )
+        namespaces[prefix.lower()] = namespace_text
         if "purl.obolibrary.org/obo" in namespace_text:
             declared_external.add(prefix.lower())
-    _walk(document, evidence)
+    _walk(document, evidence, spelling)
 
     try:
         ui = yaml.safe_load(_UI_CONFIG.read_text(encoding="utf-8")) or {}
@@ -85,6 +97,7 @@ def infer_ontologies(schema_version) -> dict:
                 prefixes = routing or []
             for prefix in prefixes:
                 evidence[str(prefix).lower()].add("UI ontology routing")
+                spelling.setdefault(str(prefix).lower(), str(prefix))
     except FileNotFoundError:
         pass
 
@@ -101,7 +114,14 @@ def infer_ontologies(schema_version) -> dict:
                 ),
             }
         elif reasons - {"declared namespace"} or alias in declared_external:
-            unresolved.append({"prefix": alias, "reasons": sorted(reasons)})
+            unresolved.append(
+                {
+                    "prefix": alias,
+                    "schema_prefix": spelling.get(alias, alias),
+                    "namespace": namespaces.get(alias, ""),
+                    "reasons": sorted(reasons),
+                }
+            )
 
     return {
         "matched": sorted(matched.values(), key=lambda item: item["name"]),

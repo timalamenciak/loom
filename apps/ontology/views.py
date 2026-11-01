@@ -16,9 +16,10 @@ from django.views.generic import ListView
 from apps.annotation.models import CausalGraph
 from apps.projects.models import Project, ProjectMembership
 
-from .loaders import load_ontology, ontology_entries
+from .adhoc import picked_terms
+from .loaders import RemoteOntology, load_ontology, ontology_entries
 from .models import AdHocOntologySource, OntologyRelease, OntologyTermSuggestion
-from .services import search_terms, terms_by_curies
+from .services import search_sources, search_terms, term_json, terms_by_curies
 from .wikidata_search import WikidataUnavailable
 from .wikidata_search import search as wikidata_search
 
@@ -31,16 +32,6 @@ def _snapshot_prefixes(snapshot) -> set[str]:
     if not prefixes:
         prefixes.update(snapshot.terms.values_list("prefix", flat=True).distinct())
     return prefixes
-
-
-def _term_json(term) -> dict:
-    return {
-        "curie": term.curie,
-        "prefix": term.prefix,
-        "label": term.label,
-        "definition": (term.definition or "")[:200],
-        "synonyms": (term.synonyms or [])[:4],
-    }
 
 
 def _merge_wikidata(
@@ -101,8 +92,7 @@ class OntologySearchView(LoginRequiredMixin, View):
         if len(q) < 2:
             return JsonResponse({"results": []})
 
-        terms = search_terms(q, prefixes=prefixes, limit=limit)
-        results = [_term_json(term) for term in terms]
+        results, _remote_unavailable = search_sources(q, prefixes=prefixes, limit=limit)
         results, _wikidata_unavailable = _merge_wikidata(request, results, q, limit)
         return JsonResponse({"results": results})
 
@@ -175,8 +165,16 @@ class ProjectOntologySearchView(LoginRequiredMixin, View):
         if raw_curies:
             curies = [value.strip() for value in raw_curies.split(",") if value.strip()]
             terms = terms_by_curies(curies[:50], snapshot=snapshot)
+            # Remote (TS4NFDI) and Wikidata values resolve from this
+            # project's persisted picks — they are never in the snapshot.
+            found = {term.curie for term in terms}
+            terms += [
+                term
+                for term in picked_terms(project, curies[:50])
+                if term.curie not in found
+            ]
             return JsonResponse(
-                {"results": [_term_json(term) for term in terms], "meta": meta}
+                {"results": [term_json(term) for term in terms], "meta": meta}
             )
 
         if len(q) < 2:
@@ -202,10 +200,11 @@ class ProjectOntologySearchView(LoginRequiredMixin, View):
             # Only query DB when the prefix intersection is non-empty (or no
             # specific prefixes were requested).
             if prefixes or not requested:
-                terms = search_terms(
+                results, remote_unavailable = search_sources(
                     q, prefixes=prefixes or None, snapshot=snapshot, limit=limit
                 )
-                results = [_term_json(term) for term in terms]
+                if remote_unavailable:
+                    meta["terminology_status"] = "unavailable"
 
         # Live lookup (Wikidata etc.) — always attempted when caller requests it,
         # even when the local snapshot is absent or yields nothing.
@@ -295,6 +294,9 @@ class OntologyReloadView(LoginRequiredMixin, UserPassesTestMixin, View):
         try:
             _snapshot, count = load_ontology(release.name, source=release.source_url)
             messages.success(request, f"Reloaded {release.name}: {count:,} terms.")
+        except RemoteOntology as exc:
+            # Kept for graphs pinned to it; the ontology itself is now live.
+            messages.info(request, str(exc))
         except Exception as exc:
             OntologyRelease.objects.filter(pk=pk).update(
                 status=OntologyRelease.STATUS_FAILED, error=str(exc)
@@ -379,6 +381,7 @@ class OntologyUploadView(LoginRequiredMixin, UserPassesTestMixin, View):
                 name=name,
                 defaults={
                     "prefix": prefix,
+                    "backend": "local",
                     "url": f"file://{tmp_path}",
                     "created_by": request.user,
                 },

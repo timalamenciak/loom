@@ -101,3 +101,37 @@ def frozen_schema_042(db):
         schema.save(update_fields=["is_active"])
     yield schema
     invalidate_cache(schema.pk)
+
+
+@pytest.fixture(autouse=True)
+def _offline_terminology(monkeypatch):
+    """Tests never reach TS4NFDI: remote lookups behave as unreachable unless
+    a test patches ``apps.ontology.terminology._get_json`` itself."""
+    from apps.ontology import terminology
+
+    def _unreachable(url):
+        raise terminology.TerminologyUnavailable(f"offline in tests: {url}")
+
+    monkeypatch.setattr(terminology, "_get_json", _unreachable)
+    terminology._cache.clear()
+    yield
+    terminology._cache.clear()
+
+
+@pytest.fixture
+def local_ontologies(monkeypatch):
+    """Serve every configured ontology from the local index (pre-TS4NFDI
+    behaviour), for tests of the local load/snapshot/search pipeline that use
+    ENVO/PATO as their stock examples."""
+    from apps.ontology import loaders
+
+    original = loaders._load_config
+
+    def _all_local():
+        cfg = dict(original())
+        cfg["ontologies"] = [
+            {**entry, "backend": "local"} for entry in cfg.get("ontologies", [])
+        ]
+        return cfg
+
+    monkeypatch.setattr(loaders, "_load_config", _all_local)

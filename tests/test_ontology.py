@@ -239,7 +239,9 @@ class TestSearchTerms:
         assert t is not None
         assert t.label == "temperate biome"
 
-    def test_schema_driven_selection_validation(self, terms, snapshot):
+    def test_schema_driven_selection_validation(
+        self, terms, snapshot, local_ontologies
+    ):
         from apps.ontology.validation import add_ontology_errors
         from apps.schemas.input_binding import BindingResult
 
@@ -263,7 +265,9 @@ class TestSearchTerms:
         add_ontology_errors(missing, spec, snapshot)
         assert "entity_term" in missing.errors
 
-    def test_free_text_allowed_when_slot_permits_it(self, terms, snapshot):
+    def test_free_text_allowed_when_slot_permits_it(
+        self, terms, snapshot, local_ontologies
+    ):
         """A slot with allow_free_text accepts a plain string (no ':' from a
         routed prefix) without an ontology-membership error — this is the
         entity_term/measured_attribute "propose new term" path."""

@@ -56,7 +56,7 @@ make superuser
 # 5. Load a bundled CAMO schema
 docker compose exec web python manage.py load_schema config/schema/camo-0.7.4.yaml --activate
 
-# 6. (Optional) Preload ontologies
+# 6. (Optional) Load local ontologies (ELMO); public ones are served by TS4NFDI
 docker compose exec web python manage.py load_ontology --all
 ```
 
@@ -126,11 +126,12 @@ python manage.py create_project "My Project" --admin <username>
 python manage.py import_ris <project_id> refs.ris
 python manage.py attach_pdf <document_id> paper.pdf
 
-# Ontologies
-python manage.py load_ontology envo
+# Ontologies (local backend only; TS4NFDI-served ones need no load)
+python manage.py load_ontology elmo
 python manage.py load_ontology --all
 python manage.py process_ontology_loads       # process queued project loads once
 python manage.py process_ontology_loads --watch
+python manage.py prune_ontology_releases      # report unreferenced cache; --apply --actor <admin>
 
 # Export and validation (export always validates before writing)
 python manage.py export_graph <graph_id> -o out.yaml
@@ -240,7 +241,7 @@ loom/
   config/
     schema/             # CAMO LinkML files (e.g. camo-0.4.0.yaml)
     loom_ui.yaml        # UI hints sidecar (ontology routing, widget overrides)
-    ontologies.yaml     # ontology sources and preload list
+    ontologies.yaml     # ontology sources (TS4NFDI or local) and preload list
   static/js/            # pdf-viewer.js, span-select.js, ontology-autocomplete.js
   templates/
   tests/
@@ -304,9 +305,10 @@ SHA-256 provenance and schema pinning on every export for reproducibility.
 - **Single-user span model.** Spans are private to the annotator who created
   them. Real-time collaborative span editing on the same document is not
   supported.
-- **OLS fallback requires network access.** The local ontology index is the
-  primary term source; the OLS fallback will silently degrade in
-  network-restricted deployments.
+- **Public ontologies require network access.** ENVO, PATO, GO and other
+  public terminologies are searched live on TS4NFDI. In network-restricted
+  deployments only locally loaded vocabularies (e.g. ELMO) autocomplete, and
+  annotators fall back to free text for the rest.
 - **No real-time collaborative editing.** Two annotators can work on the same
   project simultaneously but not on the same document at the same time without
   risking conflicting graph states.

@@ -14,9 +14,12 @@ from django.views.generic import ListView
 from apps.audit.models import AuditEvent
 from apps.ontology.models import OntologySnapshot
 from apps.ontology.project_service import (
+    include_schema_ontologies,
     project_ontology_status,
+    register_discovered_prefixes,
     request_project_ontologies,
 )
+from apps.ontology.terminology import service_config
 from apps.schemas.models import SchemaVersion
 from apps.schemas.ontology_inference import infer_ontologies
 from apps.schemas.services import get_or_create_schema_version
@@ -127,6 +130,11 @@ class ProjectListView(LoginRequiredMixin, View):
         return render(request, "projects/project_list.html", {"projects": projects})
 
 
+def _discovered_message(discovered: list[dict]) -> str:
+    found = ", ".join(f'{d["prefix"]} ({d["service"]})' for d in discovered)
+    return f"Found on TS4NFDI and registered: {found}."
+
+
 class ProjectCreateView(LoginRequiredMixin, View):
     def get(self, request):
         return render(request, "projects/project_form.html", {"form": ProjectForm()})
@@ -149,7 +157,10 @@ class ProjectCreateView(LoginRequiredMixin, View):
                 user=request.user,
                 role=ProjectMembership.ROLE_ADMIN,
             )
+            discovered = include_schema_ontologies(project, request.user)
             messages.success(request, f'Project "{project.name}" created.')
+            if discovered:
+                messages.info(request, _discovered_message(discovered))
             return redirect("project-detail", pk=project.pk)
         return render(request, "projects/project_form.html", {"form": form})
 
@@ -237,10 +248,13 @@ class ProjectSettingsView(LoginRequiredMixin, View):
             else {"matched": [], "unresolved": []}
         )
         latest_load = project.ontology_load_requests.first()
+        ts_config = service_config()
         return {
             "project": project,
             "form": form,
             "inferred": inferred,
+            "ols_services": sorted(ts_config.get("ols_apis") or {}),
+            "default_ols": ts_config.get("default_ols", ""),
             "latest_load": latest_load,
             "ontology_statuses": project_ontology_status(project),
         }
@@ -276,9 +290,14 @@ class ProjectSettingsView(LoginRequiredMixin, View):
             )
 
         names = set(form.cleaned_data["ontology_names"])
+        discovered = []
         if configured.auto_infer_ontologies and configured.active_schema:
             inferred = infer_ontologies(configured.active_schema)
             names.update(item["name"] for item in inferred["matched"])
+            discovered = register_discovered_prefixes(
+                project, request.user, inferred["unresolved"]
+            )
+            names.update(item["name"] for item in discovered)
         configured.ontology_names = sorted(names)
         configured.save()
 
@@ -301,6 +320,8 @@ class ProjectSettingsView(LoginRequiredMixin, View):
         load_request = request_project_ontologies(
             configured, request.user, configured.ontology_names
         )
+        if discovered:
+            messages.info(request, _discovered_message(discovered))
         if load_request.status == load_request.STATUS_COMPLETE:
             messages.success(request, "Project settings and ontology snapshot updated.")
         else:
@@ -664,34 +685,84 @@ _VALID_URL_SCHEMES = ("http://", "https://")
 
 
 class RegisterOntologySourceView(LoginRequiredMixin, View):
-    """POST-only: register an OBO/OWL URL for an unresolved ontology prefix
-    and immediately load it into the project's ontology snapshot."""
+    """POST-only: register an ontology source for a prefix and add it to the
+    project. ``backend=local`` (default) registers an OBO/OWL URL that the
+    ontology worker downloads and indexes; ``ols`` / ``gateway`` register an
+    ontology served live by TS4NFDI (see config/ontologies.yaml for the same
+    fields), which needs no download."""
 
     def _project(self, request, pk):
         return _require_owner(request, get_object_or_404(Project, pk=pk))
+
+    def _fail(self, request, project, message):
+        messages.error(request, message)
+        return redirect("project-settings", pk=project.pk)
+
+    def _remote_fields(self, request, backend, prefix, name):
+        """Validated remote fields for *backend*, or an error message string."""
+        from apps.ontology import terminology
+
+        if backend == "ols":
+            ols_id = request.POST.get("ols_id", "").strip().lower() or name
+            service = request.POST.get("service", "").strip()
+            services = terminology.service_config().get("ols_apis") or {}
+            if service and service not in services:
+                return f'Unknown TS4NFDI service "{service}".'
+            if not _VALID_NAME.match(ols_id):
+                return "OLS ontology id must be a lowercase slug, e.g. envo."
+            entry = {
+                "name": name,
+                "prefix": prefix,
+                "backend": "ols",
+                "ols_id": ols_id,
+                "service": service,
+            }
+            try:
+                terminology.describe(entry)
+            except terminology.TerminologyUnavailable as exc:
+                if isinstance(
+                    exc, terminology.TerminologyNotFound
+                ) or terminology.service_reachable(entry):
+                    where = terminology.service_name(entry)
+                    return f'"{ols_id}" is not served by the {where} OLS service.'
+                return (
+                    "Could not reach the TS4NFDI service to verify "
+                    f'"{ols_id}"; try again later.'
+                )
+            return {"ols_id": ols_id, "service": service}
+
+        database = request.POST.get("database", "").strip().lower()
+        iri_prefix = request.POST.get("iri_prefix", "").strip()
+        if not _VALID_NAME.match(database):
+            return "Gateway database must be a lowercase name, e.g. agrovoc."
+        if not any(iri_prefix.startswith(s) for s in _VALID_URL_SCHEMES):
+            return (
+                "An http(s) IRI prefix is required for gateway sources "
+                "(it filters results and maps IRIs to CURIEs)."
+            )
+        return {"database": database, "iri_prefix": iri_prefix}
 
     def post(self, request, pk):
         project = self._project(request, pk)
 
         prefix = request.POST.get("prefix", "").strip()
         name = request.POST.get("name", "").strip()
+        backend = request.POST.get("backend", "local").strip() or "local"
         url = request.POST.get("url", "").strip()
         description = request.POST.get("description", "").strip()
 
         # --- validate inputs ---
         if not prefix:
-            messages.error(request, "Prefix is required.")
-            return redirect("project-settings", pk=project.pk)
+            return self._fail(request, project, "Prefix is required.")
         if not name or not _VALID_NAME.match(name):
-            messages.error(
+            return self._fail(
                 request,
+                project,
                 "Name must start with a letter and contain only lowercase "
                 "letters, digits, underscores, or hyphens.",
             )
-            return redirect("project-settings", pk=project.pk)
-        if not url or not any(url.startswith(s) for s in _VALID_URL_SCHEMES):
-            messages.error(request, "A valid http:// or https:// URL is required.")
-            return redirect("project-settings", pk=project.pk)
+        if backend not in {"local", "ols", "gateway"}:
+            return self._fail(request, project, "Unknown ontology source type.")
 
         # Don't let the GUI shadow a curated YAML entry
         from apps.ontology.loaders import _load_config
@@ -701,12 +772,12 @@ class RegisterOntologySourceView(LoginRequiredMixin, View):
             e["prefix"].lower() for e in _load_config().get("ontologies", [])
         }
         if name.lower() in yaml_names or prefix.lower() in yaml_prefixes:
-            messages.error(
+            return self._fail(
                 request,
+                project,
                 f'"{name}" / "{prefix}" is already defined in config/ontologies.yaml '
                 "and cannot be overridden here.",
             )
-            return redirect("project-settings", pk=project.pk)
 
         # --- register in DB ---
         from apps.ontology.models import AdHocOntologySource
@@ -717,25 +788,46 @@ class RegisterOntologySourceView(LoginRequiredMixin, View):
             AdHocOntologySource.objects.filter(name=name).exclude(prefix=prefix).first()
         )
         if name_taken:
-            messages.error(
+            return self._fail(
                 request,
+                project,
                 f'Name "{name}" is already used for prefix "{name_taken.prefix}". '
                 "Choose a different name.",
             )
-            return redirect("project-settings", pk=project.pk)
+
+        fields = {
+            "url": "",
+            "ols_id": "",
+            "service": "",
+            "database": "",
+            "iri_prefix": "",
+        }
+        if backend == "local":
+            if not url or not any(url.startswith(s) for s in _VALID_URL_SCHEMES):
+                return self._fail(
+                    request, project, "A valid http:// or https:// URL is required."
+                )
+            fields["url"] = url
+        else:
+            remote = self._remote_fields(request, backend, prefix, name)
+            if isinstance(remote, str):
+                return self._fail(request, project, remote)
+            fields.update(remote)
 
         source_obj, created = AdHocOntologySource.objects.update_or_create(
             prefix=prefix,
             defaults={
                 "name": name,
-                "url": url,
+                "backend": backend,
+                **fields,
                 "description": description,
                 "created_by": request.user,
             },
         )
 
-        # Add to the project and let the ontology worker download/index it.
-        # Large sources must never block the settings request.
+        # Add to the project. A local source is downloaded/indexed by the
+        # ontology worker (never in this request); a remote one completes
+        # immediately with its TS4NFDI version pinned.
         names = set(project.ontology_names or [])
         names.add(name)
         project.ontology_names = sorted(names)
@@ -751,16 +843,20 @@ class RegisterOntologySourceView(LoginRequiredMixin, View):
             diff={
                 "prefix": prefix,
                 "name": name,
-                "url": url,
+                "backend": backend,
+                **{key: value for key, value in fields.items() if value},
                 "term_count": 0,
                 "created": created,
             },
         )
 
-        messages.success(
-            request,
-            f'Registered "{name}" ({prefix}); download and indexing are queued.',
-        )
+        if backend == "local":
+            message = (
+                f'Registered "{name}" ({prefix}); download and indexing are queued.'
+            )
+        else:
+            message = f'Registered "{name}" ({prefix}), served live by TS4NFDI.'
+        messages.success(request, message)
         return redirect("project-settings", pk=project.pk)
 
 

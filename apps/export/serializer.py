@@ -430,6 +430,11 @@ def build_provenance(
             ontology_snapshot_id = f"snapshot-{snapshot.pk}:{fingerprint}"
         else:
             ontology_snapshot_id = "none"
+        # Terms picked from live sources (TS4NFDI, Wikidata) aren't in the
+        # snapshot; fingerprint the project's persisted picks alongside it.
+        from apps.ontology.adhoc import picks_fingerprint
+
+        ontology_snapshot_id += f";picks:{picks_fingerprint(graph.document.project)}"
     layer_note = "; ".join(
         f"loom text layer {source} sha256:"
         f"{text_layer_sha256(span_text_layer(graph.document, source) or '')}"

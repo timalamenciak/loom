@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ontology.models import OntologySnapshot
+from apps.ontology.project_service import include_schema_ontologies
 from apps.projects.models import Project, ProjectMembership
 from apps.schemas.models import SchemaVersion
 
@@ -44,6 +45,10 @@ class Command(BaseCommand):
             user=admin_user,
             role=ProjectMembership.ROLE_ADMIN,
         )
+        for item in include_schema_ontologies(project, admin_user):
+            self.stdout.write(
+                f'Registered {item["prefix"]} from TS4NFDI ({item["service"]}).'
+            )
         self.stdout.write(
             self.style.SUCCESS(f"Created project #{project.pk}: {project.name}")
         )

@@ -128,3 +128,77 @@ def terms_by_curies(
     )
     positions = {curie: index for index, curie in enumerate(values)}
     return sorted(terms, key=lambda term: positions.get(term.curie, len(values)))
+
+
+def term_json(term: OntologyTerm) -> dict:
+    """The autocomplete result shape for a locally indexed term."""
+    return {
+        "curie": term.curie,
+        "prefix": term.prefix,
+        "label": term.label,
+        "definition": (term.definition or "")[:200],
+        "synonyms": (term.synonyms or [])[:4],
+    }
+
+
+def search_sources(
+    query: str,
+    prefixes: list[str] | None = None,
+    snapshot: OntologySnapshot | None = None,
+    limit: int = 20,
+) -> tuple[list[dict], bool]:
+    """Search local and remote (TS4NFDI) sources for *prefixes*.
+
+    Prefixes whose ``ontologies.yaml`` entry has a remote backend are searched
+    through :mod:`apps.ontology.terminology`; the rest through the local index
+    (:func:`search_terms`). Local results come first; duplicates by CURIE are
+    dropped. Returns ``(results, remote_unavailable)`` — a remote failure
+    never raises, so annotation never blocks on the network.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import terminology
+    from .loaders import entries_by_prefix
+
+    by_prefix = entries_by_prefix()
+    remote_entries = []
+    local_prefixes = []
+    for prefix in prefixes or []:
+        entry = by_prefix.get(prefix.upper())
+        if terminology.is_remote(entry):
+            remote_entries.append(entry)
+        else:
+            local_prefixes.append(prefix)
+
+    results: list[dict] = []
+    if local_prefixes or not prefixes:
+        terms = search_terms(
+            query, prefixes=local_prefixes or None, snapshot=snapshot, limit=limit
+        )
+        results = [term_json(term) for term in terms]
+
+    unavailable = False
+    if remote_entries:
+
+        def _one(entry):
+            try:
+                return terminology.search(query, entry, limit=limit), False
+            except terminology.TerminologyUnavailable:
+                return [], True
+
+        with ThreadPoolExecutor(max_workers=min(len(remote_entries), 4)) as pool:
+            outcomes = list(pool.map(_one, remote_entries))
+        seen = {r["curie"] for r in results}
+        for hits, failed in outcomes:
+            unavailable = unavailable or failed
+            for hit in hits:
+                if hit["curie"] not in seen:
+                    seen.add(hit["curie"])
+                    results.append(
+                        {
+                            **hit,
+                            "definition": hit["definition"][:200],
+                            "synonyms": hit["synonyms"][:4],
+                        }
+                    )
+    return results, unavailable

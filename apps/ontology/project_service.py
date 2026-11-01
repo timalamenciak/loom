@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
 
-from .loaders import list_ontology_names, load_ontology_release, ontology_entries
+from . import terminology
+from .loaders import (
+    list_ontology_names,
+    load_ontology_release,
+    ontology_config,
+    ontology_entries,
+)
 from .models import (
     OntologyLoadItem,
     OntologyLoadRequest,
@@ -24,23 +32,40 @@ def _ready_release(name: str):
     )
 
 
+def _remote_entry(name: str) -> dict | None:
+    entry = ontology_config(name)
+    return entry if terminology.is_remote(entry) else None
+
+
+def _satisfied(name: str) -> bool:
+    """A remote (TS4NFDI) ontology needs no load; a local one a ready release."""
+    return _remote_entry(name) is not None or _ready_release(name) is not None
+
+
+def _remote_version(entry: dict) -> str:
+    try:
+        return terminology.ontology_version(entry)
+    except terminology.TerminologyUnavailable:
+        return "unknown"
+
+
 def compose_snapshot(names: list[str]) -> OntologySnapshot:
-    releases = [_ready_release(name) for name in sorted(set(names))]
+    """The snapshot for *names*: local releases plus remote version pins.
+
+    A local ontology contributes its release (``PREFIX:<sha256>``); a remote
+    one the version its TS4NFDI service reports now
+    (``PREFIX:remote:<service>:<version>``). The manifest digest
+    content-addresses both, so a remote version change yields a new snapshot.
+    """
+    names = sorted(set(names))
+    remote = {name: _remote_entry(name) for name in names}
+    local_names = [name for name in names if remote[name] is None]
+    releases = [_ready_release(name) for name in local_names]
     if any(release is None for release in releases):
         missing = [
-            name
-            for name, release in zip(sorted(set(names)), releases)
-            if release is None
+            name for name, release in zip(local_names, releases) if release is None
         ]
         raise ValueError("Ontologies are not loaded: " + ", ".join(missing))
-
-    manifest = "\n".join(
-        f"{release.prefix}:{release.source_sha256}" for release in releases
-    )
-    digest = hashlib.sha256(manifest.encode()).hexdigest()
-    existing = OntologySnapshot.objects.filter(manifest_sha256=digest).first()
-    if existing:
-        return existing
 
     source_versions = {
         release.prefix: {
@@ -52,8 +77,31 @@ def compose_snapshot(names: list[str]) -> OntologySnapshot:
         }
         for release in releases
     }
+    lines = [f"{release.prefix}:{release.source_sha256}" for release in releases]
+    for name in names:
+        entry = remote[name]
+        if entry is None:
+            continue
+        version = _remote_version(entry)
+        service = terminology.service_name(entry)
+        source_versions[entry["prefix"]] = {
+            "name": name,
+            "backend": entry["backend"],
+            "service": service,
+            "remote_id": entry.get("ols_id") or entry.get("database") or name,
+            "version": version,
+        }
+        lines.append(f"{entry['prefix']}:remote:{service}:{version}")
+
+    # Local lines first in name order — the pre-TS4NFDI manifest, so existing
+    # local-only snapshots keep their digest.
+    digest = hashlib.sha256("\n".join(lines).encode()).hexdigest()
+    existing = OntologySnapshot.objects.filter(manifest_sha256=digest).first()
+    if existing:
+        return existing
+
     snapshot = OntologySnapshot.objects.create(
-        name="project-" + ("-".join(sorted(set(names))) or "empty"),
+        name="project-" + ("-".join(names) or "empty"),
         source_versions=source_versions,
         manifest_sha256=digest,
     )
@@ -97,10 +145,104 @@ def request_project_ontologies(project, actor, names: list[str]):
             for name in names
         ]
     )
-    if all(_ready_release(name) for name in names):
+    if all(_satisfied(name) for name in names):
         process_load_request(request, allow_download=False)
         request.refresh_from_db()
     return request
+
+
+def register_discovered_prefixes(project, actor, unresolved: list[dict]) -> list[dict]:
+    """Register each schema prefix TS4NFDI serves as an ``ols`` source.
+
+    *unresolved* is :func:`~apps.schemas.ontology_inference.infer_ontologies`'
+    ``unresolved`` list. Prefixes are probed concurrently; ones no OLS service
+    serves (project-local namespaces such as ``camo``) or that can't be
+    reached stay unresolved for manual registration. Returns the registered
+    ``{name, prefix, service, version}`` items; the caller adds the names to
+    the project.
+    """
+    from .models import AdHocOntologySource
+
+    if not unresolved:
+        return []
+    with ThreadPoolExecutor(max_workers=min(8, len(unresolved))) as pool:
+        found = list(
+            pool.map(
+                lambda item: terminology.discover(
+                    item["schema_prefix"], item.get("namespace", "")
+                ),
+                unresolved,
+            )
+        )
+    registered = []
+    for item, hit in zip(unresolved, found):
+        taken = (
+            AdHocOntologySource.objects.filter(
+                Q(name=hit["ols_id"]) | Q(prefix__iexact=item["schema_prefix"])
+            )
+            if hit
+            else None
+        )
+        if not hit or taken.exists():
+            continue
+        source = AdHocOntologySource.objects.create(
+            prefix=item["schema_prefix"],
+            name=hit["ols_id"],
+            backend=terminology.BACKEND_OLS,
+            ols_id=hit["ols_id"],
+            service=hit["service"],
+            iri_prefix=item.get("namespace", ""),
+            description=hit["title"][:500],
+            created_by=actor,
+        )
+        AuditEvent.objects.create(
+            actor=actor,
+            action="ontology.source.auto_registered",
+            target_type="Project",
+            target_id=str(project.pk),
+            diff={
+                "prefix": source.prefix,
+                "name": source.name,
+                "backend": source.backend,
+                "service": source.service,
+                "iri_prefix": source.iri_prefix,
+                "version": hit["version"],
+                "reasons": item["reasons"],
+            },
+        )
+        registered.append(
+            {
+                "name": source.name,
+                "prefix": source.prefix,
+                "service": source.service,
+                "version": hit["version"],
+            }
+        )
+    return registered
+
+
+def include_schema_ontologies(project, actor) -> list[dict]:
+    """On project creation: add the active schema's ontologies to *project*.
+
+    With ``auto_infer_ontologies`` on, registry entries the schema names are
+    added and unresolved prefixes TS4NFDI serves are registered
+    (:func:`register_discovered_prefixes`). When that changes the project's
+    ontologies, a load request rebuilds its snapshot. Returns the newly
+    registered sources.
+    """
+    from apps.schemas.ontology_inference import infer_ontologies
+
+    if not (project.auto_infer_ontologies and project.active_schema):
+        return []
+    inferred = infer_ontologies(project.active_schema)
+    discovered = register_discovered_prefixes(project, actor, inferred["unresolved"])
+    names = set(project.ontology_names or [])
+    names.update(item["name"] for item in inferred["matched"] + discovered)
+    if names != set(project.ontology_names or []):
+        project.ontology_names = sorted(names)
+        project.save(update_fields=["ontology_names", "updated_at"])
+        request_project_ontologies(project, actor, project.ontology_names)
+    return discovered
 
 
 def sync_ready_project_ontology_snapshots(names: list[str] | None = None) -> int:
@@ -166,9 +308,7 @@ def refresh_projects_for_ready_ontologies(names: list[str]) -> tuple[int, int]:
         request_names = set(request.ontology_names or [])
         if changed_names and not changed_names.intersection(request_names):
             continue
-        if not request_names or any(
-            _ready_release(name) is None for name in request_names
-        ):
+        if not request_names or not all(_satisfied(name) for name in request_names):
             continue
         before = request.status
         process_load_request(request, allow_download=False)
@@ -220,6 +360,13 @@ def process_load_request(request, *, allow_download: bool = True):
                 update_fields=["status", "error", "started_at", "finished_at"]
             )
 
+            if _remote_entry(name) is not None:
+                # Served by TS4NFDI: nothing to download or index.
+                active_item.status = OntologyLoadItem.STATUS_COMPLETE
+                active_item.finished_at = timezone.now()
+                active_item.save(update_fields=["status", "finished_at"])
+                active_item = None
+                continue
             release = _ready_release(name)
             if not release:
                 if not allow_download:
@@ -314,6 +461,17 @@ def project_ontology_status(project) -> list[dict]:
             status = "pending"
             term_count = 0
             error = "Waiting for an ontology load request."
+        remote = None
+        if terminology.is_remote(entry):
+            pinned = {}
+            if project.ontology_snapshot_id:
+                pinned = project.ontology_snapshot.source_versions.get(
+                    entry["prefix"], {}
+                )
+            remote = {
+                "service": terminology.service_name(entry),
+                "version": pinned.get("version", ""),
+            }
         rows.append(
             {
                 "name": name,
@@ -322,6 +480,7 @@ def project_ontology_status(project) -> list[dict]:
                 "status": status,
                 "term_count": term_count,
                 "error": error,
+                "remote": remote,
             }
         )
     return rows

@@ -26,8 +26,8 @@
             {% if item.status == "complete" %}Ready{% elif item.status == "running" %}Loading{% elif item.status == "failed" %}Failed{% else %}Queued{% endif %}
           </span>
         </td>
-        <td style="padding:.4rem .6rem;text-align:right">{% if item.status == "complete" %}{{ item.term_count|default:0 }}{% else %}—{% endif %}</td>
-        <td style="padding:.4rem .6rem">{% if item.error %}<span class="field-error">{{ item.error }}</span>{% else %}<span class="muted">{{ item.name }}</span>{% endif %}</td>
+        <td style="padding:.4rem .6rem;text-align:right">{% if item.remote %}remote{% elif item.status == "complete" %}{{ item.term_count|default:0 }}{% else %}—{% endif %}</td>
+        <td style="padding:.4rem .6rem">{% if item.error %}<span class="field-error">{{ item.error }}</span>{% elif item.remote %}<span class="muted">TS4NFDI · {{ item.remote.service }}{% if item.remote.version %} · {{ item.remote.version }}{% endif %}</span>{% else %}<span class="muted">{{ item.name }}</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

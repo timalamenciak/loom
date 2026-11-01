@@ -174,7 +174,7 @@ def test_project_admin_who_is_not_owner_cannot_open_settings(
 
 @pytest.mark.django_db
 def test_project_settings_shows_each_ontology_load_state(
-    client, owner, configured_project
+    client, owner, configured_project, local_ontologies
 ):
     configured_project.ontology_names = ["envo", "pato", "go"]
     configured_project.save(update_fields=["ontology_names"])
@@ -232,7 +232,7 @@ def test_missing_ontology_registration_form_is_not_nested(
 
 @pytest.mark.django_db
 def test_project_search_is_member_and_snapshot_scoped(
-    client, owner, configured_project
+    client, owner, configured_project, local_ontologies
 ):
     snapshot = OntologySnapshot.objects.create(
         name="project-snapshot",

@@ -1,24 +1,28 @@
-"""Ad hoc Wikidata term persistence for per-project OntologyRelease.
+"""Per-project persistence of terms picked from live sources.
 
-When an annotator selects a live Wikidata result (``WD:Q*`` CURIE) from the
-autocomplete, this module get-or-creates a backing ``OntologyTerm`` row before
-the graph save commits, so the CURIE is not left dangling.
+When an annotator selects a live result — a Wikidata ``WD:Q*`` CURIE, or a
+term from an ontology served remotely by TS4NFDI (``backend: ols|gateway`` in
+ontologies.yaml) — this module get-or-creates a backing ``OntologyTerm`` row
+before the graph save commits, so the CURIE is not left dangling and export
+can fingerprint exactly what was picked (label and ontology version).
 
 Validation strategy
 -------------------
-The frontend round-trips ``_wd_label`` and ``_wd_def`` hints via hidden form
-inputs.  The server ALWAYS calls ``wbgetentities`` for the QID to obtain the
-authoritative label and description before writing to the DB, so a compromised
-browser cannot inject an arbitrary label for a real QID.  If the network call
+The frontend round-trips ``_term_label`` and ``_term_def`` hints via hidden
+form inputs.  The server ALWAYS asks the source for the authoritative label
+and description first (``wbgetentities`` for a Wikidata QID,
+:func:`apps.ontology.terminology.lookup` for a TS4NFDI term), so a compromised
+browser cannot inject an arbitrary label for a real term.  If the network call
 fails, the server falls back to the frontend hint; if neither is available, the
 OntologyTerm row is skipped silently and the CURIE is still stored in the node's
-JSONB payload — annotation work must never block on Wikidata being reachable.
+JSONB payload — annotation work must never block on a live source.
 
 OntologyRelease provenance
 --------------------------
 Each project gets one ``OntologyRelease`` with ``source_kind="wikidata_adhoc"``
-and ``prefix="WD"``.  Unlike bulk releases (immutable once loaded),
-``source_sha256`` on an adhoc release is recomputed from the sorted
+and ``prefix="WD"``, and one ``source_kind="remote_picks"`` release per
+remotely served prefix.  Unlike bulk releases (immutable once loaded),
+``source_sha256`` on a picks release is recomputed from the sorted
 ``(curie, label)`` set every time a new term is added.  This is expected: the
 hash is a rolling fingerprint of accumulated picks, not a content-address for a
 fixed snapshot.
@@ -34,6 +38,7 @@ from urllib.error import URLError
 
 from django.db import IntegrityError, transaction
 
+from . import terminology
 from .models import OntologyRelease, OntologyTerm
 from .wikidata_search import _TIMEOUT, _USER_AGENT, _WIKIDATA_API
 
@@ -64,15 +69,78 @@ def index_curie(value: str) -> str:
 # ── Public API ────────────────────────────────────────────────────────────────
 
 
-def resolve_wd_curies_in_data(project, data: dict, post) -> None:
-    """Scan *data* (a ``BindingResult.data`` dict) for ``WD:Q*`` CURIEs.
+def resolve_picked_curies_in_data(project, data: dict, post) -> None:
+    """Scan *data* (a ``BindingResult.data`` dict) for live-source CURIEs.
 
-    For each one found, calls ``get_or_create_adhoc_wikidata_term`` with the
-    hint label/definition read from *post* (a Django ``QueryDict``).  Nested
-    dicts are traversed recursively; list items that are strings or dicts are
-    handled too.  A no-op if *data* contains no WD: CURIEs.
+    Each ``WD:Q*`` CURIE goes to ``get_or_create_adhoc_wikidata_term`` and each
+    CURIE whose prefix is served remotely to ``get_or_create_remote_term``,
+    with the hint label/definition read from *post* (a Django ``QueryDict``).
+    Nested dicts are traversed recursively; list items that are strings or
+    dicts are handled too. Locally indexed CURIEs and free text are ignored.
     """
-    _scan_dict(project, data, post, prefix="")
+    from .loaders import entries_by_prefix
+
+    _scan_dict(project, data, post, "", entries_by_prefix())
+
+
+def get_or_create_remote_term(
+    project,
+    curie: str,
+    entry: dict,
+    *,
+    hint_label: str = "",
+    hint_definition: str = "",
+) -> OntologyTerm | None:
+    """Get or create the project's picked ``OntologyTerm`` for a remote CURIE.
+
+    Same steps as :func:`get_or_create_adhoc_wikidata_term`, with
+    :func:`terminology.lookup` as the authority. The ontology version the
+    service reports is stored on the term. Returns ``None`` when neither the
+    service nor the hint supplies a label (the save still proceeds).
+    """
+    with transaction.atomic():
+        release = _get_or_create_picks_release(project, entry)
+        existing = OntologyTerm.objects.filter(release=release, curie=curie).first()
+        if existing:
+            return existing
+
+    # Network calls happen outside the transaction (see the Wikidata path).
+    try:
+        found = terminology.lookup(curie, entry, label=hint_label)
+        version = terminology.ontology_version(entry)
+    except terminology.TerminologyUnavailable:
+        found, version = None, "unknown"
+
+    label = (found or {}).get("label") or hint_label
+    if not label:
+        return None
+    if found is None:
+        version = "unverified"
+
+    with transaction.atomic():
+        release = _get_or_create_picks_release(project, entry)
+        try:
+            term, created = OntologyTerm.objects.get_or_create(
+                release=release,
+                curie=curie,
+                defaults={
+                    "prefix": entry["prefix"],
+                    "label": label,
+                    "synonyms": (found or {}).get("synonyms", []),
+                    "synonym_labels": " ".join((found or {}).get("synonyms", [])),
+                    "definition": (found or {}).get("definition") or hint_definition,
+                    "iri": (found or {}).get("iri")
+                    or terminology.iri_for(curie, entry),
+                    "source_version": version,
+                    "obsolete": False,
+                },
+            )
+        except IntegrityError:
+            term = OntologyTerm.objects.get(release=release, curie=curie)
+            created = False
+        if created:
+            _update_release_hash(release)
+        return term
 
 
 def get_or_create_adhoc_wikidata_term(
@@ -145,33 +213,40 @@ def get_or_create_adhoc_wikidata_term(
 # ── Internals ─────────────────────────────────────────────────────────────────
 
 
-def _scan_dict(project, data: dict, post, prefix: str) -> None:
+def _resolve_value(project, value, post, key: str, entries: dict) -> bool:
+    """Persist *value* if it is a live-source CURIE; True when it was one."""
+    if not isinstance(value, str):
+        return False
+    hint_label = post.get(f"{key}_term_label", "")
+    hint_def = post.get(f"{key}_term_def", "")
+    if wikidata_qid(value):
+        get_or_create_adhoc_wikidata_term(
+            project, value, hint_label=hint_label, hint_definition=hint_def
+        )
+        return True
+    prefix, sep, _ = value.partition(":")
+    entry = entries.get(prefix.upper()) if sep else None
+    if terminology.is_remote(entry):
+        get_or_create_remote_term(
+            project, value, entry, hint_label=hint_label, hint_definition=hint_def
+        )
+        return True
+    return False
+
+
+def _scan_dict(project, data: dict, post, prefix: str, entries: dict) -> None:
     for key, value in data.items():
         full_key = f"{prefix}{key}" if prefix else key
-        if wikidata_qid(value):
-            hint_label = post.get(f"{full_key}_wd_label", "")
-            hint_def = post.get(f"{full_key}_wd_def", "")
-            get_or_create_adhoc_wikidata_term(
-                project,
-                value,
-                hint_label=hint_label,
-                hint_definition=hint_def,
-            )
-        elif isinstance(value, dict):
-            _scan_dict(project, value, post, prefix=f"{full_key}__")
+        if _resolve_value(project, value, post, full_key, entries):
+            continue
+        if isinstance(value, dict):
+            _scan_dict(project, value, post, f"{full_key}__", entries)
         elif isinstance(value, list):
             for i, item in enumerate(value):
-                if wikidata_qid(item):
-                    hint_label = post.get(f"{full_key}_wd_label", "")
-                    hint_def = post.get(f"{full_key}_wd_def", "")
-                    get_or_create_adhoc_wikidata_term(
-                        project,
-                        item,
-                        hint_label=hint_label,
-                        hint_definition=hint_def,
-                    )
-                elif isinstance(item, dict):
-                    _scan_dict(project, item, post, prefix=f"{full_key}__{i}__")
+                if _resolve_value(project, item, post, full_key, entries):
+                    continue
+                if isinstance(item, dict):
+                    _scan_dict(project, item, post, f"{full_key}__{i}__", entries)
 
 
 def _get_or_create_adhoc_release(project) -> OntologyRelease:
@@ -188,6 +263,52 @@ def _get_or_create_adhoc_release(project) -> OntologyRelease:
         },
     )
     return release
+
+
+def _get_or_create_picks_release(project, entry: dict) -> OntologyRelease:
+    """Return (finding or creating) the project's picks release for *entry*."""
+    release, _ = OntologyRelease.objects.get_or_create(
+        project=project,
+        prefix=entry["prefix"],
+        source_kind=OntologyRelease.SOURCE_KIND_REMOTE_PICKS,
+        defaults={
+            "name": f"{entry['name']} picks — {project.name}",
+            "source_url": terminology.service_name(entry),
+            "source_sha256": hashlib.sha256(b"").hexdigest(),
+            "status": OntologyRelease.STATUS_READY,
+        },
+    )
+    return release
+
+
+def picks_fingerprint(project) -> str:
+    """SHA-256 over every term *project* has picked from live sources.
+
+    Rows are ``curie, label, source_version`` sorted by prefix then CURIE, so
+    the value is stable across re-exports and changes whenever a pick is
+    added. Empty-string hash when nothing has been picked.
+    """
+    rows = (
+        OntologyTerm.objects.filter(
+            release__project=project,
+            release__source_kind__in=OntologyRelease.PICK_KINDS,
+        )
+        .order_by("prefix", "curie")
+        .values_list("curie", "label", "source_version")
+    )
+    manifest = "\n".join("\t".join(row) for row in rows)
+    return hashlib.sha256(manifest.encode()).hexdigest()
+
+
+def picked_terms(project, curies: list[str]) -> list[OntologyTerm]:
+    """The project's persisted picks for *curies* (any live source)."""
+    return list(
+        OntologyTerm.objects.filter(
+            release__project=project,
+            release__source_kind__in=OntologyRelease.PICK_KINDS,
+            curie__in=curies,
+        )
+    )
 
 
 def _update_release_hash(release: OntologyRelease) -> None:

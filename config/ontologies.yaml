@@ -1,26 +1,53 @@
 # ontologies.yaml — Ontology sources for Loom.
-# Loaded by: python manage.py load_ontology <name>  (Phase 4)
 #
-# All sources are OBO-format URLs. The loader (apps/ontology) fetches,
-# parses with pronto, and indexes terms into OntologyTerm under a new
-# OntologySnapshot. Declare the full set here; preload a subset on boot.
+# Each entry has a `backend`:
 #
-# Optional per-entry branch scoping (root_terms + include_descendants):
-# instead of indexing every term with a matching prefix, index only the
-# named root CURIEs and their OBO subclasses. `source_sha256` still
+#   ols      Served remotely by a TS4NFDI member OLS4 API (TIB Terminology
+#            Service, EBI OLS4, …; see `terminology_service.ols_apis`). Search
+#            is restricted to `ols_id` and, with `root_terms`, to that branch
+#            (OLS `allChildrenOf`). Nothing is downloaded or indexed.
+#   gateway  Served remotely through the federated TS4NFDI API gateway
+#            (`database` = a gateway database name, e.g. agrovoc). For non-OLS
+#            sources (Skosmos, OntoPortal, …). The gateway cannot filter by
+#            ontology, so `iri_prefix` (required) filters its hits and maps
+#            IRIs to CURIEs.
+#   local    (default when `url` is set) Fetched from `url`, parsed with pronto
+#            and indexed into OntologyTerm under a content-addressed release.
+#            For custom ontologies that TS4NFDI does not serve (ELMO).
+#            Loaded by: python manage.py load_ontology <name>
+#
+# Remote ontologies are pinned per project by the version their service
+# reports, and every term an annotator picks is persisted with that version
+# (apps/ontology/adhoc.py), so exports stay reproducible.
+#
+# Optional per-entry branch scoping (root_terms + include_descendants) for
+# `local`: instead of indexing every term with a matching prefix, index only
+# the named root CURIEs and their OBO subclasses. `source_sha256` still
 # content-addresses the full downloaded file for reproducibility; only the
 # *indexed* subset shrinks. Mirrors the seed-list/MIREOT pattern ELMO's own
 # build uses to pull a slice of ENVO into itself (see
 # https://github.com/timalamenciak/elmo/blob/main/src/ontology/imports/envo_terms.txt).
 
+terminology_service:
+  gateway_url: https://terminology.services.base4nfdi.de/api-gateway
+  ols_apis:
+    tib: https://api.terminology.tib.eu/api
+    ebi: https://www.ebi.ac.uk/ols4/api
+  default_ols: tib
+  timeout_seconds: 5
+  cache_seconds: 60
+
 ontologies:
   - name: envo
     prefix: ENVO
-    url: http://purl.obolibrary.org/obo/envo.obo
+    backend: ols
+    ols_id: envo
+    service: ebi        # TIB lags EBI's ENVO release
     description: "Environment Ontology"
 
   - name: elmo
     prefix: ELMO
+    backend: local      # not served by TS4NFDI; indexed locally
     url: https://raw.githubusercontent.com/timalamenciak/elmo/2026-07-03/elmo.obo
     description: "Ecolink Model Ontology (ecosystem management processes, ecosystem types)"
     # Loom only autocompletes ELMO for entity_type=management_intervention,
@@ -36,39 +63,49 @@ ontologies:
 
   - name: pato
     prefix: PATO
-    url: http://purl.obolibrary.org/obo/pato.obo
+    backend: ols
+    ols_id: pato
     description: "Phenotypic Quality Ontology"
 
   - name: go
     prefix: GO
-    url: http://purl.obolibrary.org/obo/go.obo
+    backend: ols
+    ols_id: go
     description: "Gene Ontology (biological process, molecular function, cellular component)"
 
   - name: chebi
     prefix: CHEBI
-    url: http://purl.obolibrary.org/obo/chebi.obo
+    backend: ols
+    ols_id: chebi
     description: "Chemical Entities of Biological Interest"
 
   - name: bfo
     prefix: BFO
-    url: http://purl.obolibrary.org/obo/bfo.obo
+    backend: ols
+    ols_id: bfo
     description: "Basic Formal Ontology"
 
   - name: ro
     prefix: RO
-    url: http://purl.obolibrary.org/obo/ro.obo
+    backend: ols
+    ols_id: ro
     description: "Relations Ontology"
 
   - name: eco
     prefix: ECO
-    url: http://purl.obolibrary.org/obo/eco.obo
+    backend: ols
+    ols_id: eco
+    service: ebi        # not served by TIB
     description: "Evidence & Conclusion Ontology"
 
-# Preload on first boot (fast subset — full ontologies load on demand).
-# Taxa are resolved live against Wikidata (see loom_ui.yaml wikidata_live),
-# not cached locally, so no taxon ontology is preloaded here.
+  - name: agrovoc
+    prefix: AGROVOC
+    backend: gateway
+    database: agrovoc   # Skosmos (FAO), via the TS4NFDI gateway
+    iri_prefix: "http://aims.fao.org/aos/agrovoc/"
+    description: "AGROVOC multilingual agricultural thesaurus (SKOS)"
+
+# Preload on first boot — local ontologies only (remote ones need no load).
+# Taxa are resolved live against Wikidata (see loom_ui.yaml wikidata_live).
 preload:
-  - envo
   - elmo
-  - pato
-  - ro

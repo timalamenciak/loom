@@ -118,8 +118,11 @@ source of truth.
   offsets, span storage.
 - **Annotation** (`apps/annotation`): graphs, nodes, edges, the annotation UI,
   and timed work sessions (active time-on-task per document).
-- **Ontology** (`apps/ontology`): local term index (label/synonym/definition
-  search), OLS fallback.
+- **Ontology** (`apps/ontology`): public terminologies served live by
+  TS4NFDI (`terminology.py`: member OLS4 APIs for prefix/branch-routed slots,
+  the federated gateway for Skosmos/OntoPortal sources); a local term index
+  (OBO, LinkML enums, SKOS) only for custom vocabularies such as ELMO; picked
+  remote terms persisted per project with their ontology version.
 - **Export** (`apps/export`): LinkML validation, YAML serialization, Rosetta /
   FCM rendering, schema-migration assistant.
 - **LLM seam** (`apps/llm`): a pluggable `Proposer` interface that emits *draft*
@@ -139,8 +142,13 @@ source of truth.
 - **Canonical-text offsets over PDF-coordinate spans.** Robust, stable, and
   aligned with `TextSpan.start_char/end_char` in the schema. PDF.js is for
   display; offsets come from the extracted canonical text.
-- **Local ontology index over live API-only.** Nibi and other self-hosted
-  deployments may be network-restricted. Preload; treat OLS as a convenience.
+- **TS4NFDI for public terminologies; local index for custom ones only.**
+  Bulk-caching ENVO/PATO/GO duplicated what TS4NFDI already serves. Custom
+  vocabularies (ELMO, our own SKOS) stay local until published to TIB TS —
+  then it's a `backend:` change in `ontologies.yaml`, so keep their IRIs and
+  prefix stable. Network-restricted deployments lose public-ontology
+  autocomplete but still annotate (free text + suggestion log); never let a
+  remote failure block a save.
 
 ---
 
@@ -166,7 +174,7 @@ loom/
   config/
     schema/                   # canonical CAMO LinkML files, e.g. camo-0.4.0.yaml
     loom_ui.yaml              # UI hints sidecar (ontology routing, layer groups, widgets)
-    ontologies.yaml           # ontology sources + which to preload
+    ontologies.yaml           # ontology sources (TS4NFDI or local) + which to preload
   static/js/                  # pdf-viewer.js, span-select.js, ontology-autocomplete.js
   templates/
   tests/
@@ -187,9 +195,11 @@ python manage.py attach_pdf <document_id> paper.pdf
 python manage.py load_schema config/schema/camo-0.4.0.yaml --activate
 python manage.py list_schemas
 
-# Ontologies (loaded from config/ontologies.yaml sources)
-python manage.py load_ontology envo
+# Ontologies — only `backend: local` entries (e.g. ELMO) are loaded; TS4NFDI
+# (`backend: ols|gateway`) ones are searched live and need no load.
+python manage.py load_ontology elmo
 python manage.py load_ontology --all
+python manage.py prune_ontology_releases       # --apply --actor <admin> to delete
 
 # Validate / export
 python manage.py validate_graph <graph_id>

@@ -1,9 +1,11 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ontology.loaders import (
+    RemoteOntology,
     get_or_create_active_snapshot,
     list_ontology_names,
     load_ontology,
+    ontology_entries,
     preload_names,
 )
 from apps.ontology.models import OntologySnapshot
@@ -23,7 +25,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--all",
             action="store_true",
-            help="Load all ontologies listed in the config",
+            help="Load all locally-served ontologies listed in the config",
         )
         parser.add_argument(
             "--preload",
@@ -51,7 +53,12 @@ class Command(BaseCommand):
         names = options["names"]
 
         if options["all"]:
-            names = list_ontology_names()
+            # Remote (TS4NFDI) entries have nothing to load.
+            names = [
+                e["name"]
+                for e in ontology_entries()
+                if e.get("backend", "local") == "local"
+            ]
         elif options["preload"]:
             names = preload_names()
         elif not names:
@@ -89,6 +96,8 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f"  {name}: {count:,} terms"))
                 total_terms += count
                 successful_names.append(name)
+            except RemoteOntology as exc:
+                self.stdout.write(f"  {exc}")
             except Exception as exc:
                 self.stderr.write(self.style.ERROR(f"  {name}: FAILED — {exc}"))
 

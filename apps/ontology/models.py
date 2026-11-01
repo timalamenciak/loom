@@ -18,6 +18,11 @@ class OntologyRelease(models.Model):
     added; it therefore changes with every addition.  This is expected and fine:
     unlike bulk releases, adhoc releases are mutable by design and are not meant to
     be pinned for reproducibility.
+
+    ``source_kind="remote_picks"`` is the same per-project accumulation for one
+    ontology served remotely by TS4NFDI (``backend: ols|gateway`` in
+    ontologies.yaml): each picked term is stored with the ontology version it
+    was resolved against, and export fingerprints the accumulated set.
     """
 
     STATUS_LOADING = "loading"
@@ -31,10 +36,13 @@ class OntologyRelease(models.Model):
 
     SOURCE_KIND_BULK = "bulk"
     SOURCE_KIND_WIKIDATA_ADHOC = "wikidata_adhoc"
+    SOURCE_KIND_REMOTE_PICKS = "remote_picks"
     SOURCE_KIND_CHOICES = [
         (SOURCE_KIND_BULK, "Bulk OBO/OWL load"),
         (SOURCE_KIND_WIKIDATA_ADHOC, "Ad hoc Wikidata picks"),
+        (SOURCE_KIND_REMOTE_PICKS, "Picks from a remote terminology service"),
     ]
+    PICK_KINDS = [SOURCE_KIND_WIKIDATA_ADHOC, SOURCE_KIND_REMOTE_PICKS]
 
     name = models.CharField(max_length=200)
     prefix = models.CharField(max_length=50, db_index=True)
@@ -79,8 +87,8 @@ class OntologyRelease(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["project", "prefix"],
-                condition=models.Q(source_kind="wikidata_adhoc"),
-                name="unique_wikidata_adhoc_per_project_prefix",
+                condition=models.Q(source_kind__in=["wikidata_adhoc", "remote_picks"]),
+                name="unique_picks_per_project_prefix",
             )
         ]
 
@@ -155,6 +163,11 @@ class OntologyTerm(models.Model):
     synonym_labels = models.TextField(blank=True)
     definition = models.TextField(blank=True)
     obsolete = models.BooleanField(default=False, db_index=True)
+    # Remote picks only: the term's IRI and the ontology version it was
+    # resolved against (blank for locally loaded terms, whose release
+    # content-addresses the whole source file instead).
+    iri = models.TextField(blank=True)
+    source_version = models.CharField(max_length=500, blank=True)
 
     class Meta:
         constraints = [
@@ -199,15 +212,30 @@ class OntologyTerm(models.Model):
 
 
 class AdHocOntologySource(models.Model):
-    """A user-registered OBO/OWL source that supplements config/ontologies.yaml.
+    """A user-registered ontology source that supplements config/ontologies.yaml.
 
     Entries here are discovered by the loader alongside YAML entries.  YAML
-    entries take precedence when name or prefix collides.
+    entries take precedence when name or prefix collides. ``backend`` has the
+    same meaning as in ontologies.yaml: ``local`` loads ``url``; ``ols`` and
+    ``gateway`` are served live by TS4NFDI (apps.ontology.terminology).
     """
+
+    BACKEND_CHOICES = [
+        ("local", "OBO/OWL file, indexed locally"),
+        ("ols", "TS4NFDI OLS service"),
+        ("gateway", "TS4NFDI federated gateway"),
+    ]
 
     prefix = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=200, unique=True)
-    url = models.URLField(max_length=500)
+    backend = models.CharField(max_length=20, choices=BACKEND_CHOICES, default="local")
+    url = models.URLField(max_length=500, blank=True)
+    # Remote sources: the OLS ontology id and service (ols), or the gateway
+    # database name (gateway); iri_prefix maps IRIs to CURIEs.
+    ols_id = models.CharField(max_length=100, blank=True)
+    service = models.CharField(max_length=50, blank=True)
+    database = models.CharField(max_length=100, blank=True)
+    iri_prefix = models.URLField(max_length=500, blank=True)
     description = models.CharField(max_length=500, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -141,6 +141,37 @@ python manage.py import_nodes_edges <graph_id> template.xlsx --apply --full-sync
 
 ## Loading and browsing ontologies
 
+### Where terms come from
+
+Each entry in `config/ontologies.yaml` names a `backend`:
+
+- **`ols`** (ENVO, PATO, GO, ChEBI, BFO, RO, ECO): searched live on a
+  [TS4NFDI](https://base4nfdi.de/projects/ts4nfdi) member OLS4 service (TIB
+  Terminology Service by default, EBI OLS4 where TIB lags or lacks the
+  ontology). Results are restricted to that ontology and, with `root_terms`,
+  to that branch. Nothing is downloaded.
+- **`gateway`** (e.g. AGROVOC): searched through the federated TS4NFDI API
+  gateway, for Skosmos/OntoPortal sources. `iri_prefix` is required because
+  the gateway can't filter by ontology.
+- **`local`** (ELMO, and any in-house vocabulary): loaded and indexed in
+  Loom as described below. `format: skos` loads a SKOS Turtle/RDF file
+  (`prefLabel`/`altLabel`/`definition`; `root_terms` scope via
+  `broader`/`narrower`).
+
+Service URLs, timeout and cache lifetime live in the file's
+`terminology_service` block. A project's snapshot records the version each
+remote ontology's service reports. Every term an annotator picks is stored
+with that version (as a per-project "picks" release), and the export's
+`ontology_snapshot` provenance hashes both. If TS4NFDI is unreachable,
+annotators see a notice and can still save free text. Picks made from the
+browser's hint while the service was down are marked `unverified`.
+
+To move a custom vocabulary to TS4NFDI later (e.g. once it is published on
+TIB TS), change its entry to `backend: ols` with an `ols_id`. Its CURIE
+prefix and concept IRIs must stay the same.
+
+### Local ontologies
+
 **Ontology → Manage** (`/ontology/manage/`, staff-only) lists every loaded
 `OntologyRelease` with its term count and status.
 
@@ -158,23 +189,65 @@ python manage.py import_nodes_edges <graph_id> template.xlsx --apply --full-sync
   trusting it in production forms.
 - **Delete** removes a release and every one of its terms.
 
-Ontologies configured in `config/ontologies.yaml` (the preload list) can also
-be loaded from the command line:
+Local ontologies configured in `config/ontologies.yaml` can also be loaded
+from the command line (remote entries report "nothing to load"):
 
 ```bash
-python manage.py load_ontology envo
-python manage.py load_ontology --all
+python manage.py load_ontology elmo
+python manage.py load_ontology --all      # every backend: local entry
 ```
 
 Per-project, a project admin can additionally request specific ontologies be
 included in that project's snapshot from **Project settings** — matched
 prefixes show up with their source and reasons (inferred from the active
-schema's ontology routing), and an admin can register a one-off OBO/OWL URL
-for a prefix nothing already covers. Project-level loading runs
-asynchronously via `OntologyLoadRequest` rows drained by the
-`process_ontology_loads --watch` worker (see `docker-compose.yml`'s
-`ontology-worker` service) — the settings page polls
+schema's ontology routing). The project creator can register a source for
+any prefix nothing already covers, either under **Register missing ontology
+sources** (prefixes the schema routes to) or **Register another ontology**.
+There are three source types:
+
+- **TS4NFDI terminology service (OLS)**: an OLS ontology id (e.g. `pco`)
+  and service (`tib`/`ebi`). Loom checks that the service serves that id
+  before saving, and refuses if it can't be reached. The ontology is added
+  at once with its version pinned; nothing is downloaded.
+- **TS4NFDI federated gateway**: a gateway database name (e.g. `gemet`)
+  and the IRI prefix its concept IRIs start with.
+- **OWL/OBO file**: a URL, downloaded and indexed locally.
+
+With **Automatically include ontologies inferred from the schema** on (the
+default), creating a project (in the browser or with `create_project`) and
+saving Project Settings both add the ontologies the schema names, and look up each unresolved schema prefix on the
+configured OLS services (default service first) and registers the ones
+found as TS4NFDI sources, using the schema's prefix spelling and declared
+namespace. An ontology only counts when its preferred prefix matches, or one
+of its base URIs is the declared namespace, so an unrelated ontology that
+happens to share the id is ignored. Each one is audited as
+`ontology.source.auto_registered`. Prefixes that are not found (project-local
+namespaces such as `camo`), or that can't be checked because the service is
+down, stay listed for manual registration. With CAMO 0.8.0 this picks up
+`UO` and `sosa` from TIB.
+
+Prefixes and names already defined in `config/ontologies.yaml` can't be
+overridden here. Local loading runs asynchronously via `OntologyLoadRequest`
+rows drained by the `process_ontology_loads --watch` worker (see
+`docker-compose.yml`'s `ontology-worker` service) — the settings page polls
 `/projects/<pk>/settings/ontology-status/` for progress.
+
+### Pruning the old cache
+
+Releases loaded before an ontology moved to TS4NFDI stay in the database
+while some project or graph is pinned to a snapshot that contains them. To
+remove what nothing references any more (unpinned inactive snapshots, bulk
+releases in no kept snapshot, and update-check rows for now-remote
+ontologies):
+
+```bash
+python manage.py prune_ontology_releases                         # report only
+python manage.py prune_ontology_releases --apply --actor <admin> # delete + audit
+```
+
+The newest ready release of each local ontology (e.g. ELMO) is always kept,
+so snapshots can still be composed without a re-download. Per-project picks
+of Wikidata/TS4NFDI terms are never pruned.
 
 ## Configuring the LLM pipeline
 

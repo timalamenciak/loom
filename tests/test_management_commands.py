@@ -466,7 +466,9 @@ def test_load_ontology_command_selection_success_and_failure(db):
         call_command("load_ontology", "envo", "pato", "--source", "file.obo")
 
 
-def test_load_ontology_command_updates_selected_project_snapshot(project):
+def test_load_ontology_command_updates_selected_project_snapshot(
+    project, local_ontologies
+):
     project.ontology_names = ["envo"]
     project.save(update_fields=["ontology_names"])
     output = StringIO()

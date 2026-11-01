@@ -73,7 +73,7 @@ const OntologyAutocomplete = {
                         // value in sync with what's typed; picking an actual
                         // suggestion (_selectTerm) overwrites it with the CURIE.
                         hidden.value = q;
-                        this._clearWikidataHints(input);
+                        this._clearTermHints(input);
                     } else {
                         hidden.value = '';
                     }
@@ -242,6 +242,10 @@ const OntologyAutocomplete = {
         const prefixPill = prefix
             ? `<span class="oa-prefix-pill">${_esc(prefix)}</span>`
             : '';
+        // Remote TS4NFDI terms name the service that answered (e.g. tib, ebi).
+        const servicePill = term.source === 'ts4nfdi' && term.service
+            ? `<span class="oa-prefix-pill" title="Served by TS4NFDI">${_esc(term.service)}</span>`
+            : '';
         const defHtml = term.definition
             ? `<div class="oa-def">${_esc(term.definition.slice(0, 120))}${term.definition.length > 120 ? '…' : ''}</div>`
             : '';
@@ -250,7 +254,7 @@ const OntologyAutocomplete = {
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <span class="oa-label">${_esc(term.label)}</span>
               <span style="display:flex;align-items:center;gap:4px;flex-shrink:0">
-                ${prefixPill}
+                ${prefixPill}${servicePill}
                 <code class="oa-curie">${_esc(term.curie)}</code>
               </span>
             </div>
@@ -296,13 +300,14 @@ const OntologyAutocomplete = {
                 hidden.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
-            // Populate Wikidata hint inputs so the server can validate the pick.
-            // For non-WD terms these are cleared so stale WD metadata isn't submitted.
-            const isWd = term.source === 'wikidata';
-            const wdLabel = document.getElementById(curieTarget + '_wd_label');
-            if (wdLabel) wdLabel.value = isWd ? term.label : '';
-            const wdDef = document.getElementById(curieTarget + '_wd_def');
-            if (wdDef) wdDef.value = (isWd && term.definition) ? term.definition : '';
+            // Populate live-source hint inputs (Wikidata, TS4NFDI) so the server
+            // has a fallback label if it can't re-resolve the pick. Cleared for
+            // locally cached terms so stale metadata isn't submitted.
+            const isLive = term.source === 'wikidata' || term.source === 'ts4nfdi';
+            const hintLabel = document.getElementById(curieTarget + '_term_label');
+            if (hintLabel) hintLabel.value = isLive ? term.label : '';
+            const hintDef = document.getElementById(curieTarget + '_term_def');
+            if (hintDef) hintDef.value = (isLive && term.definition) ? term.definition : '';
         } else {
             // No hidden input: store curie in the visible field itself
             input.value = term.curie;
@@ -322,7 +327,7 @@ const OntologyAutocomplete = {
         }
         if (term.label) input._oaLabels.set(term.curie, term.label);
         hidden.value = values.join('\n');
-        this._clearWikidataHints(input);
+        this._clearTermHints(input);
         this._renderSelected(input);
         hidden.dispatchEvent(new Event('change', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -378,13 +383,13 @@ const OntologyAutocomplete = {
         container.style.display = values.length ? 'flex' : 'none';
     },
 
-    _clearWikidataHints(input) {
+    _clearTermHints(input) {
         const curieTarget = input.dataset.curieTarget;
         if (!curieTarget) return;
-        const wdLabel = document.getElementById(curieTarget + '_wd_label');
-        if (wdLabel) wdLabel.value = '';
-        const wdDef = document.getElementById(curieTarget + '_wd_def');
-        if (wdDef) wdDef.value = '';
+        const hintLabel = document.getElementById(curieTarget + '_term_label');
+        if (hintLabel) hintLabel.value = '';
+        const hintDef = document.getElementById(curieTarget + '_term_def');
+        if (hintDef) hintDef.value = '';
     },
 
     async _hydrate(input) {
@@ -423,7 +428,7 @@ const OntologyAutocomplete = {
         status.style.color = isError ? '#b91c1c' : '';
     },
 
-    // Composes the status line from unavailable-ontology and Wikidata-live
+    // Composes the status line from unavailable-ontology and live-lookup
     // signals in `data.meta`, so an annotator can tell "not loaded — ask an
     // admin" and "live lookup unreachable — try free text" apart from "no
     // matching term exists". Returns [message, isError].
@@ -441,6 +446,9 @@ const OntologyAutocomplete = {
             parts.push(
                 `Not loaded: ${notLoaded.join(', ')}. Ask a project admin to add it in Project Settings.`,
             );
+        }
+        if (data.meta?.terminology_status === 'unavailable') {
+            parts.push('Terminology service (TS4NFDI) is unreachable right now — you can still type a free-text term.');
         }
         if (data.meta?.wikidata_status === 'unavailable') {
             parts.push('Live Wikidata lookup is unreachable right now — you can still type a free-text term.');
@@ -489,7 +497,7 @@ const OntologyAutocomplete = {
                     hidden.value = '';
                     hidden.dispatchEvent(new Event('change', { bubbles: true }));
                 }
-                this._clearWikidataHints(input);
+                this._clearTermHints(input);
             }
         };
 
@@ -535,7 +543,7 @@ const OntologyAutocomplete = {
                 hidden.value = query;
                 hidden.dispatchEvent(new Event('change', { bubbles: true }));
             }
-            this._clearWikidataHints(input);
+            this._clearTermHints(input);
             input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         this._openSuggestForm(input, query);

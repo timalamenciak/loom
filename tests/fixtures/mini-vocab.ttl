@@ -1,0 +1,27 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix lv:   <https://w3id.org/loom-vocab/> .
+
+lv:scheme a skos:ConceptScheme .
+
+lv:0001 a skos:Concept ;
+    skos:prefLabel "restoration action"@en, "action de restauration"@fr ;
+    skos:definition "A deliberate intervention to recover an ecosystem."@en ;
+    skos:topConceptOf lv:scheme .
+
+lv:0002 a skos:Concept ;
+    skos:prefLabel "reseeding"@en ;
+    skos:altLabel "overseeding"@en ;
+    skos:broader lv:0001 .
+
+lv:0003 a skos:Concept ;
+    skos:prefLabel "native seed mix reseeding"@en ;
+    skos:broader lv:0002 .
+
+lv:0004 a skos:Concept ;
+    skos:prefLabel "herbivore exclusion"@en ;
+    owl:deprecated "true"^^xsd:boolean .
+
+lv:0010 a skos:Concept ;
+    skos:prefLabel "soil property"@en .

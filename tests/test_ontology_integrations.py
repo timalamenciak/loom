@@ -458,14 +458,14 @@ def test_adhoc_scanner_handles_nested_dicts_and_lists(project):
     post = QueryDict(mutable=True)
     post.update(
         {
-            "entity_wd_label": "one",
-            "nested__term_wd_label": "two",
-            "items_wd_label": "three",
-            "items__1__term_wd_label": "four",
+            "entity_term_label": "one",
+            "nested__term_term_label": "two",
+            "items_term_label": "three",
+            "items__1__term_term_label": "four",
         }
     )
     with patch.object(adhoc, "get_or_create_adhoc_wikidata_term") as create:
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
     assert [call.args[1] for call in create.call_args_list] == [
         "WD:Q1",
         "WD:Q2",
@@ -521,7 +521,9 @@ def _release(name, prefix, digest):
     )
 
 
-def test_compose_snapshot_rejects_missing_reuses_and_records_manifest(db):
+def test_compose_snapshot_rejects_missing_reuses_and_records_manifest(
+    db, local_ontologies
+):
     with pytest.raises(ValueError, match="not loaded: missing"):
         compose_snapshot(["missing"])
 
@@ -534,7 +536,9 @@ def test_compose_snapshot_rejects_missing_reuses_and_records_manifest(db):
     assert first.source_versions["ENVO"]["term_count"] == 3
 
 
-def test_project_ontology_request_validates_supersedes_and_completes(project):
+def test_project_ontology_request_validates_supersedes_and_completes(
+    project, local_ontologies
+):
     with patch(
         "apps.ontology.project_service.list_ontology_names", return_value=["envo"]
     ):
@@ -714,7 +718,7 @@ def test_project_search_does_not_leak_active_snapshot(client, project):
 
 
 def test_project_search_keeps_graph_pinned_when_project_has_newer_prefix(
-    client, project
+    client, project, local_ontologies
 ):
     user = project.created_by
     ProjectMembership.objects.create(

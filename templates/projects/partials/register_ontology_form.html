@@ -1,0 +1,60 @@
+{# Ontology source registration form. With `prefix`, the prefix is fixed (an unresolved schema prefix); without, the admin types one. #}
+<form method="post" action="{% url 'project-register-ontology' project.pk %}" class="register-ontology-form"
+      x-data="{ backend: 'ols' }">
+  {% csrf_token %}
+  {% if prefix %}
+  <input type="hidden" name="prefix" value="{{ prefix }}">
+  {% else %}
+  <div class="field">
+    <label>Prefix <span class="muted">(CURIE prefix, e.g. ENVO)</span></label>
+    <input type="text" name="prefix" required maxlength="50">
+  </div>
+  {% endif %}
+  <div class="field">
+    <label>Name <span class="muted">(slug used internally, e.g. my_ontology)</span></label>
+    <input type="text" name="name" value="{{ prefix|lower }}" pattern="[a-z][a-z0-9_\-]*" required>
+  </div>
+  <fieldset class="field">
+    <legend>Source</legend>
+    <label><input type="radio" name="backend" value="ols" x-model="backend" checked> TS4NFDI terminology service (OLS)</label>
+    <label><input type="radio" name="backend" value="gateway" x-model="backend"> TS4NFDI federated gateway (Skosmos, OntoPortal, …)</label>
+    <label><input type="radio" name="backend" value="local" x-model="backend"> OWL/OBO file, downloaded and indexed in Loom</label>
+  </fieldset>
+  <div x-show="backend === 'ols'">
+    <div class="field">
+      <label>OLS ontology id <span class="muted">(as on TIB TS / OLS4, e.g. envo; defaults to the name)</span></label>
+      <input type="text" name="ols_id" placeholder="{{ prefix|lower|default:'envo' }}">
+    </div>
+    <div class="field">
+      <label>Service</label>
+      <select name="service">
+        {% for service in ols_services %}
+        <option value="{{ service }}" {% if service == default_ols %}selected{% endif %}>{{ service }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <div x-show="backend === 'gateway'" x-cloak>
+    <div class="field">
+      <label>Gateway database <span class="muted">(e.g. agrovoc)</span></label>
+      <input type="text" name="database">
+    </div>
+    <div class="field">
+      <label>IRI prefix <span class="muted">(concept IRIs start with this, e.g. http://aims.fao.org/aos/agrovoc/)</span></label>
+      <input type="url" name="iri_prefix" style="width:100%">
+    </div>
+  </div>
+  <div class="field" x-show="backend === 'local'" x-cloak>
+    <label>OWL or OBO file URL</label>
+    <input type="url" name="url" placeholder="https://example.org/my_ontology.obo" style="width:100%">
+  </div>
+  <div class="field">
+    <label>Description <span class="muted">(optional)</span></label>
+    <input type="text" name="description" placeholder="Brief description of this ontology">
+  </div>
+  <div class="field">
+    <button type="submit" class="btn btn-sm btn-primary">Register</button>
+    <span class="muted" style="margin-left:0.5rem" x-show="backend === 'local'" x-cloak>Downloading and indexing may take up to a minute for large files.</span>
+    <span class="muted" style="margin-left:0.5rem" x-show="backend !== 'local'">Checked against TS4NFDI; nothing is downloaded.</span>
+  </div>
+</form>

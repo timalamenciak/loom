@@ -17,7 +17,7 @@ from apps.documents.services import ensure_canonical_text, render_highlighted_te
 from apps.export.renderers import render_graph_preview
 from apps.export.serializer import serialize_graph
 from apps.export.validators import validate_graph
-from apps.ontology.adhoc import resolve_wd_curies_in_data
+from apps.ontology.adhoc import resolve_picked_curies_in_data
 from apps.ontology.validation import add_ontology_errors
 from apps.projects.models import Assignment, Document, Project, ProjectMembership
 from apps.schemas.models import SchemaVersion
@@ -122,20 +122,19 @@ def _graph_panel_ctx(project, document, graph, assignment):
 def _post_payload(request, *managed_names):
     """Return a mutable QueryDict and selected Loom-managed values.
 
-    Also strips `<slot>_wd_label` / `<slot>_wd_def` — the Wikidata hint hidden
-    inputs form_field.html renders next to any ontology_autocomplete field with
-    `wikidata_live` set (see static/js/ontology-autocomplete.js's _selectTerm).
-    They are never schema slots, so the generic binder (apps/schemas/
-    input_binding.py) rejects them outright as undefined fields; that made
-    saving any node/edge with a wikidata_live field (e.g. entity_term,
-    ecosystem_context) fail unconditionally. resolve_wd_curies_in_data reads
-    them straight off `request.POST` separately, so stripping them here from
-    the binder's payload doesn't lose anything.
+    Also strips `<slot>_term_label` / `<slot>_term_def` — the live-source
+    (Wikidata / TS4NFDI) hint hidden inputs form_field.html renders next to
+    every ontology_autocomplete field (see static/js/ontology-autocomplete.js's
+    _selectTerm). They are never schema slots, so the generic binder (apps/
+    schemas/input_binding.py) would reject them outright as undefined fields.
+    resolve_picked_curies_in_data reads them straight off `request.POST`
+    separately, so stripping them here from the binder's payload doesn't lose
+    anything.
     """
     payload = request.POST.copy()
     if "csrfmiddlewaretoken" in payload:
         payload.pop("csrfmiddlewaretoken")
-    for name in [k for k in payload if k.endswith(("_wd_label", "_wd_def"))]:
+    for name in [k for k in payload if k.endswith(("_term_label", "_term_def"))]:
         payload.pop(name)
     managed = {}
     for name in managed_names:
@@ -623,7 +622,7 @@ class NodeCreateView(LoginRequiredMixin, View):
                 },
             )
 
-        resolve_wd_curies_in_data(project, bound.data, request.POST)
+        resolve_picked_curies_in_data(project, bound.data, request.POST)
         # create_node generates a graph-unique identifier (never entity_term).
         node = create_node(graph, bound.data, actor=request.user)
         selected_spans = _selected_spans(
@@ -732,7 +731,7 @@ class NodeEditView(LoginRequiredMixin, View):
                     ),
                 },
             )
-        resolve_wd_curies_in_data(project, bound.data, request.POST)
+        resolve_picked_curies_in_data(project, bound.data, request.POST)
         update_node(node, bound.data, actor=request.user)
         selected_spans = _selected_spans(
             document,

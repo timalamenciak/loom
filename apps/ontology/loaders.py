@@ -1,4 +1,4 @@
-"""Ontology loading: OBO/OWL → OntologyTerm records via pronto."""
+"""Ontology loading: OBO/OWL (pronto), LinkML enums or SKOS (rdflib) → OntologyTerm."""
 
 from __future__ import annotations
 
@@ -62,10 +62,19 @@ def _adhoc_entries() -> list[dict]:
 
         return [
             {
-                "name": src.name,
-                "prefix": src.prefix,
-                "url": src.url,
-                "description": src.description,
+                key: value
+                for key, value in {
+                    "name": src.name,
+                    "prefix": src.prefix,
+                    "backend": src.backend,
+                    "url": src.url,
+                    "ols_id": src.ols_id,
+                    "service": src.service,
+                    "database": src.database,
+                    "iri_prefix": src.iri_prefix,
+                    "description": src.description,
+                }.items()
+                if value or key == "description"
             }
             for src in AdHocOntologySource.objects.all()
         ]
@@ -73,21 +82,36 @@ def _adhoc_entries() -> list[dict]:
         return []
 
 
+class RemoteOntology(ValueError):
+    """The ontology is served by a TS4NFDI backend; there is nothing to load."""
+
+    def __init__(self, name: str):
+        super().__init__(
+            f"Ontology '{name}' is served remotely by TS4NFDI — nothing to load."
+        )
+
+
+def _with_backend(entry: dict) -> dict:
+    """*entry* with ``backend`` defaulted: ``local`` (loaded from ``url``)
+    unless it names a remote TS4NFDI backend (see apps.ontology.terminology)."""
+    return {**entry, "backend": entry.get("backend") or "local"}
+
+
 def ontology_config(name: str) -> dict | None:
     """Return the entry for *name* from ontologies.yaml, then the DB, or None."""
     cfg = _load_config()
     for entry in cfg.get("ontologies", []):
         if entry["name"] == name:
-            return entry
+            return _with_backend(entry)
     for entry in _adhoc_entries():
         if entry["name"] == name:
-            return entry
+            return _with_backend(entry)
     return None
 
 
 def ontology_entries() -> list[dict]:
     """Return all ontology entries: YAML first, then DB-only additions."""
-    yaml_entries = list(_load_config().get("ontologies", []))
+    yaml_entries = [_with_backend(e) for e in _load_config().get("ontologies", [])]
     yaml_keys = {e["name"].lower() for e in yaml_entries} | {
         e["prefix"].lower() for e in yaml_entries
     }
@@ -97,8 +121,16 @@ def ontology_entries() -> list[dict]:
             entry["name"].lower() not in yaml_keys
             and entry["prefix"].lower() not in yaml_keys
         ):
-            merged.append(entry)
+            merged.append(_with_backend(entry))
     return merged
+
+
+def entries_by_prefix() -> dict[str, dict]:
+    """Ontology entries keyed by upper-cased prefix (first entry wins)."""
+    by_prefix: dict[str, dict] = {}
+    for entry in ontology_entries():
+        by_prefix.setdefault(entry["prefix"].upper(), entry)
+    return by_prefix
 
 
 def list_ontology_names() -> list[str]:
@@ -131,6 +163,8 @@ def load_ontology(
     cfg = ontology_config(name)
     if cfg is None:
         raise ValueError(f"Ontology '{name}' not found in config/ontologies.yaml")
+    if cfg.get("backend", "local") != "local":
+        raise RemoteOntology(name)
 
     prefix = cfg["prefix"]
     url = source or cfg.get("local_path") or cfg.get("url")
@@ -251,6 +285,91 @@ def _load_linkml_terms(
     return release.terms.count()
 
 
+def _load_skos_terms(
+    release: OntologyRelease, content: bytes, cfg: dict, url: str, scope: list[str]
+) -> int:
+    """Populate *release* from a SKOS vocabulary, one term per ``skos:Concept``.
+
+    ``prefLabel`` → label (English or untagged preferred), ``altLabel`` →
+    synonyms, ``definition`` → definition, ``owl:deprecated true`` → obsolete.
+    Concept IRIs become CURIEs by stripping ``iri_prefix`` (default: the
+    namespace the file binds to the entry's prefix). With *scope*, only those
+    root concepts and their transitive ``skos:narrower`` / inverse
+    ``skos:broader`` descendants are indexed — the SKOS analogue of the OBO
+    subclass walk.
+    """
+    import rdflib
+    from rdflib.namespace import OWL, RDF, SKOS
+    from rdflib.util import guess_format
+
+    prefix = cfg["prefix"]
+    graph = rdflib.Graph()
+    graph.parse(
+        data=content,
+        format=cfg.get("rdf_format") or guess_format(url) or "turtle",
+    )
+    base = cfg.get("iri_prefix") or next(
+        (
+            str(ns)
+            for bound, ns in graph.namespaces()
+            if bound.lower() == prefix.lower()
+        ),
+        None,
+    )
+    if not base:
+        raise ValueError(
+            f"SKOS source for {prefix} binds no '{prefix.lower()}:' namespace; "
+            "set iri_prefix in ontologies.yaml"
+        )
+
+    def _label(concept, predicate) -> list[str]:
+        values = list(graph.objects(concept, predicate))
+        values.sort(key=lambda v: (getattr(v, "language", None) not in (None, "en")))
+        return [str(v) for v in values]
+
+    concepts = set(graph.subjects(RDF.type, SKOS.Concept))
+    allowed = None
+    if scope:
+        children: dict = {}
+        for child, parent in graph.subject_objects(SKOS.broader):
+            children.setdefault(parent, set()).add(child)
+        for parent, child in graph.subject_objects(SKOS.narrower):
+            children.setdefault(parent, set()).add(child)
+        allowed = set()
+        stack = [rdflib.URIRef(base + root.split(":", 1)[-1]) for root in scope]
+        while stack:
+            node = stack.pop()
+            if node in allowed:
+                continue
+            allowed.add(node)
+            stack.extend(children.get(node, ()))
+
+    batch = []
+    for concept in concepts:
+        iri = str(concept)
+        if not iri.startswith(base) or (allowed is not None and concept not in allowed):
+            continue
+        curie = f"{prefix}:{iri[len(base):]}"
+        labels = _label(concept, SKOS.prefLabel)
+        synonyms = _label(concept, SKOS.altLabel)
+        definitions = _label(concept, SKOS.definition)
+        batch.append(
+            OntologyTerm(
+                release=release,
+                prefix=prefix,
+                curie=curie,
+                label=labels[0] if labels else curie,
+                synonyms=synonyms,
+                synonym_labels=" ".join(synonyms),
+                definition=definitions[0] if definitions else "",
+                iri=iri,
+                obsolete=(concept, OWL.deprecated, rdflib.Literal(True)) in graph,
+            )
+        )
+    OntologyTerm.objects.bulk_create(batch, batch_size=2000, ignore_conflicts=True)
+    return release.terms.count()
+
+
 def _load_obo_terms(
     release: OntologyRelease,
     content: bytes,
@@ -306,6 +425,8 @@ def load_ontology_release(
     cfg = ontology_config(name)
     if cfg is None:
         raise ValueError(f"Ontology '{name}' not found in config/ontologies.yaml")
+    if cfg.get("backend", "local") != "local":
+        raise RemoteOntology(name)
     prefix = cfg["prefix"]
     url = source or cfg.get("local_path") or cfg.get("url")
     if not url:
@@ -344,10 +465,13 @@ def load_ontology_release(
         scope_root_curies=scope,
         status=OntologyRelease.STATUS_LOADING,
     )
-    schema_view = _try_linkml_schemaview(content)
+    is_skos = cfg.get("format") == "skos"
+    schema_view = None if is_skos else _try_linkml_schemaview(content)
     try:
         with transaction.atomic():
-            if schema_view is not None:
+            if is_skos:
+                count = _load_skos_terms(release, content, cfg, str(url), scope)
+            elif schema_view is not None:
                 count = _load_linkml_terms(release, schema_view, root_terms)
             else:
                 count = _load_obo_terms(release, content, prefix, root_terms, scope)

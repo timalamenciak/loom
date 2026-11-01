@@ -573,6 +573,20 @@ class TestBuildProvenance:
         p2 = build_provenance(populated_graph, pre_yaml.encode())
         assert p1["export_sha256"] == p2["export_sha256"]
 
+    def test_ontology_snapshot_includes_picks_fingerprint(self, populated_graph):
+        from apps.export.serializer import build_provenance
+        from apps.ontology.adhoc import get_or_create_remote_term
+
+        project = populated_graph.document.project
+        before = build_provenance(populated_graph, b"x")["ontology_snapshot_id"]
+        assert ";picks:" in before
+        assert before == build_provenance(populated_graph, b"x")["ontology_snapshot_id"]
+
+        entry = {"name": "envo", "prefix": "ENVO", "backend": "ols"}
+        get_or_create_remote_term(project, "ENVO:1", entry, hint_label="burn")
+        after = build_provenance(populated_graph, b"x")["ontology_snapshot_id"]
+        assert after != before
+
 
 # ── DB: export view ──────────────────────────────────────────────────────────
 

@@ -8,6 +8,54 @@ versions.
 
 ## [Unreleased]
 
+### TS4NFDI as the primary terminology service (2026-10-31)
+
+Public ontologies are no longer bulk-downloaded and indexed. Decisions taken
+with the project owner: the local index is kept only for custom vocabularies;
+routing is hybrid; reproducibility comes from version pins plus persisted picks.
+
+- `config/ontologies.yaml` gains a `terminology_service` block and a per-entry
+  `backend`. ENVO, PATO, GO, ChEBI, BFO, RO and ECO are `backend: ols`, searched on
+  TS4NFDI member OLS4 APIs (TIB by default, EBI for ENVO/ECO) with ontology and
+  `allChildrenOf` branch filters. AGROVOC is `backend: gateway`, served through the
+  federated API gateway. The gateway's `/search` ignores `ontology=` and has no
+  subtree filter, so it is used only where OLS can't reach. ELMO stays
+  `backend: local`, and `preload` is now just `elmo`.
+- New `apps/ontology/terminology.py` client, and `services.search_sources` merges
+  local and remote results. Search responses carry
+  `meta.terminology_status: "unavailable"` when TS4NFDI can't be reached, and the
+  autocomplete shows a notice and a service badge.
+- Remote picks persist per project (`OntologyRelease.source_kind="remote_picks"`,
+  new `OntologyTerm.iri` / `source_version`, migration `0012`). The label is
+  re-resolved server-side, with the browser hint as fallback (marked `unverified`).
+  The Wikidata hint inputs are renamed `<field>_term_label` / `_term_def` and are
+  rendered for every ontology field.
+- Validation checks remote CURIEs against the service and never errors when it
+  is unreachable.
+- Project snapshots pin `PREFIX:remote:<service>:<version>` alongside local
+  release hashes (local-only manifests keep their old digest). Export's
+  `ontology_snapshot` provenance appends `;picks:<sha256>` of the project's picks.
+- `load_ontology` and update checks skip remote entries. Existing ENVO/PATO
+  releases stay in the DB for graphs already pinned to them.
+- New `format: skos` for local sources (rdflib): a custom SKOS vocabulary can
+  be indexed now and moved to TIB TS later by changing its `backend`.
+- Project Settings can register a remote ontology: a TS4NFDI OLS id
+  (checked against the service before it is saved) or a gateway database
+  plus IRI prefix, alongside the existing OWL/OBO URL.
+  `AdHocOntologySource` gains `backend`, `ols_id`, `service`, `database` and
+  `iri_prefix`, and `url` is now optional (migration `0013`). A
+  "Register another ontology" card covers prefixes the schema doesn't name.
+- Creating a project (view or `create_project`) and saving Project Settings
+  with schema inference on now add the schema's ontologies and auto-register
+  unresolved schema prefixes that a TS4NFDI OLS service serves (matched by
+  preferred prefix or declared namespace), add them to the project and
+  audits each as `ontology.source.auto_registered`.
+- New `prune_ontology_releases` command (report-only unless
+  `--apply --actor`). It deletes unpinned inactive snapshots, bulk releases
+  in no kept snapshot (always keeping the newest ready release of each
+  local ontology) and their terms, plus update-check rows for now-remote
+  ontologies, under one `ontology.cache.prune` audit event.
+
 ### CAMO 0.8.0 upgrade and export fix (2026-10-30)
 
 Implements the brief now archived at

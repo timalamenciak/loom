@@ -484,7 +484,7 @@ class TestNodeCreate:
     def test_wikidata_hint_fields_do_not_block_node_save(
         self, project_and_user, document, assignment, graph, schema_version
     ):
-        """The `<slot>_wd_label` / `<slot>_wd_def` hidden inputs that
+        """The `<slot>_term_label` / `<slot>_term_def` hidden inputs that
         form_field.html renders next to any wikidata_live ontology_autocomplete
         field (see static/js/ontology-autocomplete.js's _selectTerm) are
         Loom-managed metadata, not schema slots. Posting them straight through
@@ -506,8 +506,8 @@ class TestNodeCreate:
             {
                 "entity_type": "biotic",
                 "entity_term": "WD:Q712036",
-                "entity_term_wd_label": "Some Taxon",
-                "entity_term_wd_def": "a species of something",
+                "entity_term_term_label": "Some Taxon",
+                "entity_term_term_def": "a species of something",
                 "direction": "increases",
             },
             HTTP_HX_REQUEST="true",

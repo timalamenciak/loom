@@ -42,12 +42,12 @@ class MockEntity:
 
 
 # ---------------------------------------------------------------------------
-# resolve_wd_curies_in_data tests
+# resolve_picked_curies_in_data tests
 # ------ -----------
 
 
 class TestResolveWDCuriesInData:
-    """Verify resolve_wd_curies_in_data function behavior."""
+    """Verify resolve_picked_curies_in_data function behavior."""
 
     def test_resolves_single_curie(self, db):
         """Resolves single Wikidata CURIE to OntologyTerm."""
@@ -67,7 +67,7 @@ class TestResolveWDCuriesInData:
 
         data = {"field": "WD:Q123"}
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == {"field": "WD:Q123"}
 
@@ -92,7 +92,7 @@ class TestResolveWDCuriesInData:
             "field2": "WD:Q456",
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -117,7 +117,7 @@ class TestResolveWDCuriesInData:
             },
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -138,7 +138,7 @@ class TestResolveWDCuriesInData:
             "field": ["WD:Q123", "WD:Q456"],
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -151,7 +151,7 @@ class TestResolveWDCuriesInData:
             "field": "ENVO:00001001",
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -164,7 +164,7 @@ class TestResolveWDCuriesInData:
             "field": None,
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -177,7 +177,7 @@ class TestResolveWDCuriesInData:
             "field": "",
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 
@@ -190,7 +190,7 @@ class TestResolveWDCuriesInData:
             "field": "not-a-curie",
         }
 
-        adhoc.resolve_wd_curies_in_data(project, data, post)
+        adhoc.resolve_picked_curies_in_data(project, data, post)
 
         assert data == data
 

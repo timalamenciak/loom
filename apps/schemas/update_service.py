@@ -110,7 +110,13 @@ def check_ontology_updates() -> list[UpdateCheckRecord]:
     releases = OntologyRelease.objects.filter(
         upstream_url__isnull=False, status=OntologyRelease.STATUS_READY
     )
+    from apps.ontology.loaders import ontology_config
+
     for release in releases:
+        config = ontology_config(release.name)
+        if config is not None and config.get("backend", "local") != "local":
+            # Now served by TS4NFDI; this cached release is history only.
+            continue
         request = urllib.request.Request(
             release.upstream_url,
             method="HEAD",
