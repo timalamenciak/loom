@@ -8,6 +8,16 @@ versions.
 
 ## [Unreleased]
 
+### Archive command for the move to WARP-only Loom
+
+`manage.py dump_camo_archive <outdir>` writes every CAMO graph as YAML (with
+its annotator, document, schema version and edge statuses), every loaded
+schema version, and every legacy CAMO interstitial paper with its working
+files, plus a SHA-256 manifest. Nothing is validated, so graphs that no longer
+fit their schema are archived too. Run it on this release before upgrading to
+WARP-only Loom, which drops CAMO-era data; the procedure is in
+`docs/upgrade-to-warp.md`.
+
 ## [1.1.0] — 2026-08-28
 
 ### Submission never blocked by validation errors

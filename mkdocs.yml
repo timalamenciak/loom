@@ -26,6 +26,7 @@ nav:
       - Data model: data-model.md
       - Core functions: core-functions.md
       - Operations: operations.md
+      - Upgrading to WARP-only Loom: upgrade-to-warp.md
       - LLM proposals: llm-proposals.md
 
 exclude_docs: |

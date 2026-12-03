@@ -96,6 +96,9 @@ Evidence Jam and at least quarterly thereafter.
 
 ## Upgrades and rollback
 
+Upgrading from a CAMO release to WARP-only Loom drops CAMO-era data and has
+its own procedure: follow [Upgrading to WARP-only Loom](upgrade-to-warp.md).
+
 1. Back up PostgreSQL and media.
 2. Record the current image tag or Git revision.
 3. Review `CHANGELOG.md`, especially data migrations and configuration changes.
