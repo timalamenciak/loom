@@ -266,6 +266,10 @@ class ReviewService:
                    "annotation_criteria": warp_judge.ANNOTATION_CRITERIA},
             warp=warp.provenance() if warp is not None else None,
             groups=[g.name for g in warp.schema.groups] if warp is not None else [],
+            # Which fragment list holds which group's statements (the schema's
+            # registry; the page never derives a group from a list's name).
+            group_slots=({g.statements_slot: g.name for g in warp.schema.groups}
+                         if warp is not None else {}),
             scopes=(list(warp.schema.enum_values("SemanticUnitScopeEnum"))
                     if warp is not None else []))
 

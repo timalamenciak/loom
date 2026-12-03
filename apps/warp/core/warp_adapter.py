@@ -36,40 +36,15 @@ from typing import Any, Iterable
 import yaml
 from linkml_runtime.utils.schemaview import SchemaView
 
-from apps.warp.core import warp_snapshot
+from apps.warp.core import hints, policy, warp_snapshot
 from apps.warp.core.linkml_check import LinkmlChecker
 
 ADAPTER_VERSION = "warp-adapter/1"
 AUTHORING_POLICY = "warp-authoring/1"
 DIGEST_VERSION = "warp-digest/1"
 
-# Filled by application code from facts it holds, never by a model.
-TOOL_FILLED = frozenset(
-    {
-        "id",
-        "type",
-        "contributions",
-        "recordMetadata",
-        "reportedIn",
-        "dateAuthored",
-        "original_text",
-        "source_spans",
-        "camo_edge_id",
-        "profile_version",
-    }
-)
-# CAMO marks the node slots loom fills itself; the same roles camo_digest skips.
+# The node slots CAMO (as WARP imports it) marks as filled by the tool.
 LOOM_FILLED_ROLES = frozenset({"auto_generated", "calculated", "hidden"})
-CAMO_TOOL_SLOTS = frozenset(
-    {
-        "annotator",
-        "annotation_timestamp",
-        "annotation_confidence",
-        "annotation_notes",
-        "source_document",
-        "original_sentence",
-    }
-)
 # The model writes these references as local handles; assembly resolves them.
 HANDLE_HELP = {
     "proposition": "a statement handle such as @s2; assembly links it to the derived proposition",
@@ -126,10 +101,34 @@ class Group:
     derived_by: str | None
     predicate_enum: str | None
     predicates: tuple[str, ...]
+    # The statements are verdicts: the class requires the verdict slot, so the
+    # judgement slots are the source's own claim, not an assessment to strip.
+    verdict_required: bool = False
 
     @property
     def derivation_script(self) -> str:
-        return self.derived_by or "derive_propositions.py"
+        return self.derived_by or f"{policy.PROPOSITION_DERIVATION}.py"
+
+
+@dataclass(frozen=True)
+class Collection:
+    """A StatementSet list of records that are not one group's statements."""
+
+    name: str  # the StatementSet slot, e.g. "nodes"
+    class_name: str  # its range
+    key: str  # the record's identifier slot: "id", or "node" for a definition
+
+    @property
+    def node_keyed(self) -> bool:
+        return self.key == "node"
+
+
+@dataclass(frozen=True)
+class Plan:
+    """WARP's scripts, in order, and where the order came from."""
+
+    scripts: tuple[str, ...]
+    source: str  # "schema" (a StatementSet annotation) or "hints"
 
 
 @dataclass
@@ -234,6 +233,11 @@ class WarpSchema:
                     predicates=(
                         tuple(self.sv.get_enum(enum).permissible_values) if enum else ()
                     ),
+                    verdict_required=bool(
+                        (verdict := self.induced(name).get(policy.VERDICT_SLOT))
+                        is not None
+                        and verdict.required
+                    ),
                 )
             )
         # The order the schema lists the StatementSet collections in.
@@ -266,6 +270,121 @@ class WarpSchema:
             ):
                 return group
         return None
+
+    # --- what the StatementSet holds besides statements ----------------------
+
+    @cached_property
+    def collections(self) -> tuple[Collection, ...]:
+        """Every authored StatementSet list that is not a group's statements, in
+        the schema's order: nodes, definitions, agents, documents and the
+        supporting records a group brings (sites, criteria sets...)."""
+        statement_slots = {g.statements_slot for g in self.groups}
+        found = []
+        for name in self.induced("StatementSet"):
+            view = self.slot("StatementSet", name)
+            if (
+                name in statement_slots
+                or not view.authorable
+                or view.kind != "class"
+                or not view.multivalued
+            ):
+                continue
+            key = next((s.name for s in self.slots(view.range) if s.identifier), "id")
+            found.append(Collection(name, view.range, key))
+        return tuple(found)
+
+    def collection(self, name: str) -> Collection:
+        for collection in self.collections:
+            if collection.name == name:
+                return collection
+        raise KeyError(f"No StatementSet collection {name!r} in WARP {self.version}")
+
+    @cached_property
+    def supporting(self) -> tuple[Collection, ...]:
+        """The collections an annotation writes beside its statements (not the
+        nodes, definitions and documents grounding and the source supply)."""
+        return tuple(
+            c for c in self.collections if c.class_name not in policy.FRAME_SUPPLIED
+        )
+
+    @cached_property
+    def link_slots(self) -> dict[str, str]:
+        """{slot: "statement" | "proposition"}: a statement's links to another
+        statement, written as that statement's handle; assembly resolves a
+        proposition link to the statement's derived proposition."""
+        links: dict[str, str] = {}
+        for group in self.groups:
+            for view in self.authoring_slots(group.statement_class):
+                if view.kind == "reference" and view.reference_target in (
+                    "statement",
+                    "proposition",
+                ):
+                    links.setdefault(view.name, view.reference_target)
+        return links
+
+    # --- WARP's scripts, in order ----------------------------------------------
+
+    def _plan(self, annotation: str, hint: str) -> Plan:
+        declared = _annotation(self.sv.get_class("StatementSet"), annotation)
+        if declared:
+            scripts = hints.script_list(declared, f"StatementSet.{annotation}")
+            source = "schema"
+        else:
+            scripts = hints.script_list(
+                (hints.load().get("pipeline") or {}).get(hint),
+                f"loom_hints.yaml pipeline.{hint}",
+            )
+            source = "hints"
+        if not scripts:
+            raise hints.HintsError(
+                f"WARP {self.version} declares no StatementSet.{annotation} and "
+                f"loom_hints.yaml has no pipeline.{hint}"
+            )
+        missing = [
+            s
+            for s in scripts
+            if not (self.snapshot.root / "scripts" / f"{s}.py").is_file()
+        ]
+        if missing:
+            raise hints.HintsError(
+                f"{annotation} ({source}) names scripts the snapshot lacks: "
+                + ", ".join(missing)
+            )
+        return Plan(scripts, source)
+
+    @cached_property
+    def derivation_plan(self) -> Plan:
+        """The derivation scripts, in order. Every group's script is in it and
+        proposition derivation runs last, after the scripts that add records."""
+        plan = self._plan("warp_derivation", "derivation")
+        needed = {g.derivation_script.removesuffix(".py") for g in self.groups}
+        absent = sorted(needed - set(plan.scripts))
+        if absent:
+            raise hints.HintsError(
+                f"derivation ({plan.source}) leaves out {', '.join(absent)}, "
+                "which a predicate group is derived by"
+            )
+        if plan.scripts[-1] != policy.PROPOSITION_DERIVATION:
+            raise hints.HintsError(
+                f"derivation ({plan.source}) must end with "
+                f"{policy.PROPOSITION_DERIVATION}, not {plan.scripts[-1]}"
+            )
+        return plan
+
+    def takes_names(self, script: str) -> bool:
+        """Whether a derivation script accepts `--names` (a naming context)."""
+        path = self.snapshot.root / "scripts" / f"{script}.py"
+        return '"--names"' in path.read_text(encoding="utf-8")
+
+    @cached_property
+    def check_plan(self) -> tuple[tuple[str, str], ...]:
+        """((layer, script), ...): WARP's own checks, in order, with the layer
+        Loom reports each under (loom_hints.yaml check_layers; else group)."""
+        layers = hints.load().get("check_layers") or {}
+        return tuple(
+            (str(layers.get(script, "group")), script)
+            for script in self._plan("warp_checks", "checks").scripts
+        )
 
     # --- classes and slots ----------------------------------------------------
 
@@ -352,14 +471,10 @@ class WarpSchema:
             return "derived"
         if DERIVED_MARK.search(str(slot.description or "")):
             return "derived"
-        if view.name in TOOL_FILLED and owner != "TemplateFiller":
+        if view.name in policy.TOOL_FILLED and owner != "TemplateFiller":
             return "tool_filled"
         role = _annotation(slot, "loom_role")
-        if (
-            role in LOOM_FILLED_ROLES
-            or view.name in CAMO_TOOL_SLOTS
-            or bool(slot.deprecated)
-        ):
+        if role in LOOM_FILLED_ROLES or bool(slot.deprecated):
             return "tool_filled"
         if view.name == "source_spans":
             return "tool_filled"

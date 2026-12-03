@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.warp.conftest import warp_release, warp_schema  # noqa: F401  (shared fixtures)
+
 
 @pytest.fixture(autouse=True)
 def _workstation_paths_out_of_the_way(monkeypatch):
@@ -19,24 +21,9 @@ def _workstation_paths_out_of_the_way(monkeypatch):
     $INTERSTITIAL_DATA_DIR would move the store out from under the web tests.
     A test that wants one of these set does it itself.
     """
-    for name in ("WARP_CHECKOUT", "CAMO_REPO",
+    for name in ("WARP_CHECKOUT", "WARP_CONFIG_DIR", "CAMO_REPO",
                  "INTERSTITIAL_DATA_DIR", "INTERSTITIAL_CACHE_DIR"):
         monkeypatch.delenv(name, raising=False)
-
-
-@pytest.fixture(scope="session")
-def warp_release():
-    from apps.warp.core import warp_snapshot
-    try:
-        return warp_snapshot.load()
-    except warp_snapshot.SnapshotError as exc:
-        pytest.skip(f"WARP snapshot unavailable ({exc}); run `python manage.py warp acquire`")
-
-
-@pytest.fixture(scope="session")
-def warp_schema(warp_release):
-    from apps.warp.core import warp_adapter
-    return warp_adapter.open_schema(warp_release)
 
 
 @pytest.fixture(scope="session")

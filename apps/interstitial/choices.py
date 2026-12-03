@@ -1,21 +1,26 @@
 """What a project owner can choose for new interstitial papers: WARP groups from
-the pin (without loading WARP: a settings page must stay fast) and the models."""
+the pinned snapshot's manifest (without loading WARP: a settings page must stay
+fast) and the models."""
 
 from __future__ import annotations
 
-import yaml
+import json
 
 from apps.interstitial.engine.review_service import NO_JUDGE
-from apps.warp.core import paths
+from apps.warp.core import warp_snapshot
 
 
 def predicate_groups() -> list[str]:
-    """The pinned WARP release's statement groups, as its pin records them."""
+    """The pinned WARP release's statement groups, as its snapshot's manifest
+    records them (written at acquisition from the schema's own registry)."""
     try:
-        pin = yaml.safe_load(paths.warp_dependency().read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
+        config = warp_snapshot.load_config()
+        manifest = json.loads(
+            (config.snapshot_dir / "manifest.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError, warp_snapshot.SnapshotError):
         return []
-    return list(((pin or {}).get("expect") or {}).get("groups") or [])
+    return [g["group"] for g in manifest.get("groups") or [] if g.get("group")]
 
 
 def model_profiles() -> list[tuple[str, str]]:

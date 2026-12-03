@@ -11,12 +11,14 @@ result per check:
 |---|---|
 | response | every model response validated against its stage schema |
 | linkml | the StatementSet, closed world (warp_adapter / LinkML) |
-| semantic | WARP's check_statements, check_refs |
-| terminology | WARP's check_values; the tool's identifier check; node definitions against their templates (WARP's expand_nodes) |
-| group | WARP's check_tolerance, check_cost, check_sites |
+| semantic | WARP's checks of statements and references |
+| terminology | WARP's value check; the tool's identifier check; node definitions against their templates (WARP's expand_nodes) |
+| group | WARP's per-group checks |
 | fidelity | quotation verified in the article; original_text is the quotation; statementText is the reviewed wording; negation agrees with the wording |
 
-WARP's checks run from the pinned snapshot in its worker, unmodified; their
+WARP's checks (`WarpSchema.check_plan`: the release's `warp_checks`, else
+config/warp/loom_hints.yaml, which also says which layer each is reported
+under) run from the pinned snapshot in its worker, unmodified; their
 messages are attributed to statements and findings by the IDs they name. A
 check that could not run reports `ran: false, ok: None`, and the overall
 `valid` is then None, never True: a missing validator is not a pass.
@@ -51,14 +53,6 @@ from apps.warp.core.worker import warp_worker
 
 VALIDATOR_VERSION = "warp-validate/1"
 METRICS_RUBRIC = "warp-fit-metrics/1"
-SCRIPT_CHECKS = (
-    ("semantic", "check_statements"),
-    ("semantic", "check_refs"),
-    ("terminology", "check_values"),
-    ("group", "check_tolerance"),
-    ("group", "check_cost"),
-    ("group", "check_sites"),
-)
 WORDING = {"statementText", "original_text"}
 PROVENANCE = {
     "id",
@@ -196,7 +190,7 @@ def validate(
             yaml.safe_dump(statement_set, sort_keys=False, allow_unicode=True),
             encoding="utf-8",
         )
-        for layer, script in SCRIPT_CHECKS:
+        for layer, script in schema.check_plan:
             try:
                 run = worker.run(script, [path])
                 results.append(

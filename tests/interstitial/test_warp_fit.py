@@ -283,8 +283,9 @@ def test_unsupported_criteria_are_not_manufactured(warp_schema):
     assert statements(envelope, "criteria_statements") == []
     reasons = [r["reason"] for r in envelope["fragment"]["refused"]]
     assert any("agent must be named" in r for r in reasons)
-    assert any("criteria set needs a named, versioned definition" in r for r in reasons)
-    assert any("criteria statement needs a named, versioned criteria set" in r for r in reasons)
+    assert any("a CriteriaSet needs operationalizes, issued_by and version" in r and "missing: version" in r
+               for r in reasons)
+    assert any("a CriteriaStatement needs a CriteriaSet established" in r for r in reasons)
     assert "no statement was produced" in envelope["validation"]["open_items"]
     assert rs.freshness(state(), {**finding(sentence), "annotation": envelope}, None)["status"] == "needs_review"
 

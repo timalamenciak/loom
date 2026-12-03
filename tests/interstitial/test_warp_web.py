@@ -145,6 +145,7 @@ def test_new_papers_are_warp_papers(client):
     assert all(f["freshness"]["status"] == "none" for f in state["findings"])
     config = client.http.get("/api/config").get_json()
     assert len(config["groups"]) == 7 and "unclear" in config["scopes"]
+    assert config["group_slots"]["criteria_statements"] == "criteria"
 
 
 def test_legacy_upload_through_annotation_and_assembly(client):

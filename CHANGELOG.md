@@ -31,6 +31,19 @@ replacing `manage.py interstitial warp_snapshot` and `warp_adapter`.
 `$WARP_CONFIG_DIR` replaces `$INTERSTITIAL_CONFIG_DIR` for the pin. No version
 of any rule changed, so no paper goes stale.
 
+### Predicate groups read from WARP, not named in code
+
+What used to be per-group lists in Loom is now read from the pinned release:
+the supporting record lists (sites, strategies, criteria sets, study
+results), the links between statements, which groups' statements are verdicts
+(criteria), and the group a fragment list belongs to on the review page.
+WARP's derivation and check scripts run in the order the release declares
+(`warp_derivation` / `warp_checks` on StatementSet), or, for releases that do
+not declare it yet, the order in the new `config/warp/loom_hints.yaml`.
+Fits are unchanged except the wording of two refusals (a criteria set missing
+a required slot, a criteria statement without an established criteria set).
+An assembled StatementSet now lists its collections in the schema's order.
+
 ## [1.1.0] — 2026-08-28
 
 ### Submission never blocked by validation errors

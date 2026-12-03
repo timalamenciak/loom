@@ -31,10 +31,17 @@ annotator contribution, and evidence-assessor contributions on any evidence
 line the model proposed.
 
 Judgements are never filled to satisfy validation: a statement's direction,
-strength and score are removed (CriteriaStatement's verdict excepted); an
+strength and score are removed (unless its class requires the verdict, as a
+group of verdicts does, and then a statement without one is refused); an
 evidence line without a stated direction is dropped, not made neutral; an
-unstated evidence type is `not_stated`; a criteria set without a named
-version, or an agent the source does not name, is refused, not invented.
+unstated evidence type is `not_stated`. A supporting record (a criteria set,
+say) missing a slot its class requires, or naming an agent the source does
+not name, is refused, not invented; so is a statement whose required
+reference to such a record was not established.
+
+Which lists are supporting records, which slots are links and which groups
+are verdicts all come from the schema (warp_adapter.WarpSchema), never from
+group names.
 """
 
 from __future__ import annotations
@@ -44,20 +51,12 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from apps.warp.core import warp_adapter, warp_identifiers
+from apps.warp.core import policy, warp_adapter, warp_identifiers
 from apps.warp.core.vocab_sources import normalize
 
 FIT_VERSION = "warp-fit/1"
 FRAGMENT_FORMAT = "warp-fragment/1"
 PROVENANCE_VERSION = "warp-provenance/1"
-JUDGEMENT_SLOTS = ("direction", "strength", "score")
-EXTRA_LISTS = {
-    "study_results": "EcoStudyResult",
-    "site_definitions": "SiteDefinition",
-    "strategy_definitions": "StrategyDefinition",
-    "criteria_sets": "CriteriaSet",
-    "agents": "EcoAgent",
-}
 # Source-document fields with a WARP home on EcoDocument; the rest of the
 # lookup record stays in the review bundle, with its provenance.
 DOCUMENT_FIELDS = {"title": "title", "doi": "doi", "pmid": "pmid"}
@@ -199,6 +198,60 @@ def _named_in(text: str, *sources: str) -> bool:
     return bool(wanted) and any(wanted in normalize(source or "") for source in sources)
 
 
+def _values(value: Any) -> list[Any]:
+    if value in (None, "", []):
+        return []
+    return list(value) if isinstance(value, list) else [value]
+
+
+def _listed(names: list[str]) -> str:
+    if len(names) < 2:
+        return "".join(names) or "nothing more"
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _supporting_references(
+    schema: warp_adapter.WarpSchema, class_name: str, depth: int = 0
+) -> list[tuple[tuple[str, ...], str, bool]]:
+    """(slot path, range, required all the way) for each reference from a
+    statement class to an id-keyed supporting record, through inlined classes."""
+    targets = {
+        c.class_name
+        for c in schema.supporting
+        if not c.node_keyed and c.class_name != policy.AGENT_CLASS
+    }
+    found = []
+    for view in schema.authoring_slots(class_name):
+        if view.kind == "reference" and view.range in targets:
+            found.append(((view.name,), view.range, view.required))
+        elif view.kind == "class" and depth < 3 and not view.multivalued:
+            for path, rng, required in _supporting_references(
+                schema, view.range, depth + 1
+            ):
+                found.append(((view.name, *path), rng, view.required and required))
+    return found
+
+
+def _unestablished(
+    schema: warp_adapter.WarpSchema,
+    class_name: str,
+    record: dict[str, Any],
+    established: dict[str, set[str]],
+) -> str | None:
+    """The supporting record a statement needs or names but this annotation did
+    not establish (refused or never written), or None."""
+    for path, rng, required in _supporting_references(schema, class_name):
+        value: Any = record
+        for part in path:
+            value = value.get(part) if isinstance(value, dict) else None
+        values = _values(value)
+        if (required and not values) or any(
+            v not in established.get(rng, set()) for v in values
+        ):
+            return rng
+    return None
+
+
 def build_fragment(
     schema: warp_adapter.WarpSchema,
     state: dict[str, Any],
@@ -282,14 +335,15 @@ def build_fragment(
             }
         )
         agents_ok.add(handle)
-    criteria_ok = set()
-    for key, class_name in EXTRA_LISTS.items():
-        if key == "agents":
+    established: dict[str, set[str]] = {}  # class -> handles of records kept
+    for collection in schema.supporting:
+        key, class_name = collection.name, collection.class_name
+        if class_name == policy.AGENT_CLASS:
             continue
+        required = [v.name for v in schema.authoring_slots(class_name) if v.required]
         for n, item in enumerate(payload.get(key) or [], 1):
             clean = strip(schema, item, class_name, f"{key}[{n - 1}]", removed)
-            keyed = schema.slot(class_name, "node")
-            if keyed is not None and keyed.identifier:
+            if collection.node_keyed:
                 # Sites and strategies are identified by their node.
                 if clean.get("node") not in node_ids:
                     refused.append(
@@ -307,25 +361,27 @@ def build_fragment(
                 clean["id"] = handle
                 if schema.slot(class_name, "type") is not None:
                     clean["type"] = class_name
-            if key == "criteria_sets":
-                missing = [
-                    f
-                    for f in ("version", "operationalizes", "issued_by")
-                    if not clean.get(f)
+                missing = [f for f in required if not clean.get(f)]
+                unnamed = [
+                    value
+                    for view in schema.authoring_slots(class_name)
+                    if view.kind == "reference" and view.reference_target == "agent"
+                    for value in _values(clean.get(view.name))
+                    if value not in agents_ok
                 ]
-                if missing or clean.get("issued_by") not in agents_ok:
+                if missing or unnamed:
                     refused.append(
                         {
                             "record": item,
-                            "reason": "a criteria set needs a named, versioned "
-                            "definition and an issuer the source names; not manufactured "
-                            f"(missing: {', '.join(missing) or 'a named issuer'})",
+                            "reason": f"a {class_name} needs {_listed(required)} "
+                            "and agents the source names; not manufactured "
+                            f"(missing: {', '.join(missing) or 'a named agent'})",
                         }
                     )
                     continue
-                criteria_ok.add(handle)
-            if key == "study_results":
+            if "reportedIn" in schema.induced(class_name):
                 clean["reportedIn"] = [SOURCE]
+            established.setdefault(class_name, set()).add(handle)
             records.setdefault(key, []).append(clean)
 
     # Statements.
@@ -356,8 +412,8 @@ def build_fragment(
         record = strip(
             schema, entry.get("record") or {}, group.statement_class, handle, removed
         )
-        if group.name != "criteria":
-            for slot in JUDGEMENT_SLOTS:
+        if not group.verdict_required:
+            for slot in policy.JUDGEMENT_SLOTS:
                 if slot in record:
                     removed.append(
                         {
@@ -439,26 +495,27 @@ def build_fragment(
                 }
             ],
         }
-        if group.name == "criteria":
-            set_handle = (record.get("predicate_qualifiers") or {}).get("criteria_set")
-            if set_handle not in criteria_ok:
-                refused.append(
-                    {
-                        "record": entry,
-                        "reason": "a criteria statement needs a named, versioned "
-                        "criteria set; none was established, so none was made up",
-                    }
-                )
-                continue
-            if not record.get("direction"):
-                refused.append(
-                    {
-                        "record": entry,
-                        "reason": "a criteria statement's verdict (direction) "
-                        "was not stated",
-                    }
-                )
-                continue
+        unestablished = _unestablished(
+            schema, group.statement_class, record, established
+        )
+        if unestablished:
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"a {group.statement_class} needs a {unestablished} "
+                    "established in this annotation; none was, so none was made up",
+                }
+            )
+            continue
+        if group.verdict_required and not record.get(policy.VERDICT_SLOT):
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"a {group.statement_class}'s verdict "
+                    f"({policy.VERDICT_SLOT}) was not stated",
+                }
+            )
+            continue
         records.setdefault(group.statements_slot, []).append(record)
 
     # Links to statements (and through them to derived propositions).
@@ -468,7 +525,7 @@ def build_fragment(
     links = []
     for group in groups.values():
         for record in records.get(group.statements_slot, []):
-            for slot in ("justified_by", "explained_by", "outcome_reported"):
+            for slot in schema.link_slots:
                 if slot not in record:
                     continue
                 kept = []

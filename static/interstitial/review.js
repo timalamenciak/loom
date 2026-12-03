@@ -703,8 +703,9 @@ async function correctFinding(finding, body) {
 }
 function statementRecords(envelope) {
   const records = envelope?.fragment?.records || {};
-  return Object.entries(records).filter(([key]) => key.endsWith('_statements'))
-    .flatMap(([key, list]) => list.map(record => ({group: key.replace('_statements', ''), record})));
+  const slots = config.group_slots || {};
+  return Object.entries(records).filter(([key]) => key in slots)
+    .flatMap(([key, list]) => list.map(record => ({group: slots[key], record})));
 }
 function termLine(terms, value) {
   const term = terms?.[value];

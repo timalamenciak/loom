@@ -27,12 +27,12 @@ one ID is an error, never a silent merge):
 `<paper>` is the DOI (lower-cased, `/` as `-`) when there is one, else
 `upload-<first 12 of the paper id>`.
 
-Derivation reuses WARP's own scripts from the snapshot, in WARP's order, in
-the isolated worker: derive_strategies, then derive_projects, then
-derive_propositions, each over the complete assembled set with itself as the
-naming context. Links written as statement handles are then resolved:
-`justified_by` and `explained_by` to the target statement's derived
-proposition, `outcome_reported` to the target statement. A statement left
+Derivation reuses WARP's own scripts from the snapshot, in the order the
+release declares (`WarpSchema.derivation_plan`), in the isolated worker: each
+over the complete assembled set, with the set itself as the naming context for
+a script that takes one. Links written as statement handles are then resolved
+(`WarpSchema.link_slots`): a proposition link to the target statement's
+derived proposition, a statement link to the target statement. A statement left
 ungrouped by WARP (scope missing or unclear) is reported, not forced, and a
 link that would need its proposition is removed with a reason.
 
@@ -53,17 +53,12 @@ from typing import Any, Iterable
 
 import yaml
 
-from apps.warp.core import warp_adapter, warp_fragment, warp_identifiers
+from apps.warp.core import policy, warp_adapter, warp_fragment, warp_identifiers
 from apps.warp.core.vocab_sources import normalize
 from apps.warp.core.worker import warp_worker
 
 ASSEMBLY_FORMAT = "warp-assembly/1"
 IDENTITY_RULE = "warp-tool-identity/1"
-LINK_SLOTS = {
-    "justified_by": "proposition",
-    "explained_by": "proposition",
-    "outcome_reported": "statement",
-}
 NODE_STRUCTURE = (
     "entity_type",
     "measured_attribute",
@@ -320,16 +315,15 @@ class Assembler:
                     handle_map[f"{finding_id}/{handle}"] = new
                     statement_finding[new] = finding_id
             # Rewrite this fragment's records with final IDs, then file them.
-            for key in (
-                "criteria_sets",
-                "study_results",
-                "site_definitions",
-                "strategy_definitions",
-            ):
+            for collection in self.schema.supporting:
+                if collection.class_name == policy.AGENT_CLASS:
+                    continue  # agents were filed above, deduplicated by name
+                key = collection.name
                 for record in records.get(key) or []:
                     rewritten = _rewrite(record, local, finding_id)
-                    if key == "criteria_sets" and rewritten["id"] in {
-                        c["id"] for c in out.get(key, [])
+                    # One record per identity: two findings may name one set.
+                    if not collection.node_keyed and rewritten.get("id") in {
+                        c.get("id") for c in out.get(key, [])
                     }:
                         continue
                     out.setdefault(key, []).append(rewritten)
@@ -345,7 +339,7 @@ class Assembler:
             s for g in self.schema.groups for s in out.get(g.statements_slot, [])
         ]
         for statement in all_statements:
-            for slot in LINK_SLOTS:
+            for slot in self.schema.link_slots:
                 if slot in statement:
                     statement[slot] = [
                         handle_map.get(
@@ -363,7 +357,7 @@ class Assembler:
                 for statement in out.get(group.statements_slot, []):
                     missing = [
                         v
-                        for slot in LINK_SLOTS
+                        for slot in self.schema.link_slots
                         for v in statement.get(slot, [])
                         if v not in present
                     ]
@@ -468,23 +462,26 @@ def _prune(
 ) -> dict[str, Any]:
     """Drop supporting records nothing refers to (after exclusions).
 
-    Reachability starts at the statements, study results and criteria sets;
-    a node's, site's or strategy's definition counts only once its node is
-    reached (a definition does not keep its own node alive), and then what the
-    definition refers to (a filler naming another node, a strategy's actions)
-    is reached too.
+    Reachability starts at the statements and the supporting records a group
+    brings (study results, criteria sets...); nodes, agents and documents are
+    kept only while something refers to them. A definition keyed by its node
+    (of a node, site or strategy) counts only once its node is reached (a
+    definition does not keep its own node alive), and then what the definition
+    refers to (a filler naming another node, a strategy's actions) is reached
+    too. Collections come out in the schema's StatementSet order.
     """
     statements = [s for g in schema.groups for s in out.get(g.statements_slot, [])]
-    used = (
-        _references(statements)
-        | _references(out.get("study_results", []))
-        | _references(out.get("criteria_sets", []))
-    )
-    definitions = (
-        out.get("node_definitions", [])
-        + out.get("site_definitions", [])
-        + out.get("strategy_definitions", [])
-    )
+    roots = [
+        c
+        for c in schema.collections
+        if not c.node_keyed and c.class_name not in policy.KEPT_IF_REFERENCED
+    ]
+    used = _references(statements)
+    for collection in roots:
+        used |= _references(out.get(collection.name, []))
+    definitions = [
+        d for c in schema.collections if c.node_keyed for d in out.get(c.name, [])
+    ]
     while True:
         grown = used | {
             ref for d in definitions if d["node"] in used for ref in _references(d)
@@ -492,22 +489,17 @@ def _prune(
         if grown == used:
             break
         used = grown
-    out["nodes"] = [n for n in out.get("nodes", []) if n["id"] in used]
-    for key in ("node_definitions", "site_definitions", "strategy_definitions"):
-        out[key] = [d for d in out.get(key, []) if d["node"] in used]
-    out["criteria_sets"] = [c for c in out.get("criteria_sets", []) if c["id"] in used]
-    out["agents"] = [a for a in out.get("agents", []) if a["id"] in used]
-    out["documents"] = [d for d in out.get("documents", []) if d["id"] in used]
+    for collection in schema.collections:
+        key = collection.key
+        out[collection.name] = [
+            r for r in out.get(collection.name, []) if r.get(key) in used
+        ]
     order = [
-        "agents",
-        "documents",
-        "nodes",
-        "node_definitions",
-        "strategy_definitions",
-        "site_definitions",
-        "criteria_sets",
-        "study_results",
-    ] + [g.statements_slot for g in schema.groups]
+        name
+        for name in schema.induced("StatementSet")
+        if name in {c.name for c in schema.collections}
+        or name in {g.statements_slot for g in schema.groups}
+    ]
     return {key: out[key] for key in order if out.get(key)}
 
 
@@ -528,20 +520,20 @@ def derive(
             yaml.safe_dump(statement_set, sort_keys=False, allow_unicode=True),
             encoding="utf-8",
         )
-        runs = [worker.run("derive_strategies", [source, target])]
-        if runs[-1].ok:
-            runs.append(
-                worker.run("derive_projects", [target, target, "--names", target])
-            )
-        if runs[-1].ok:
-            runs.append(
-                worker.run("derive_propositions", [target, target, "--names", target])
-            )
+        plan = schema.derivation_plan.scripts
+        runs = []
+        for script in plan:
+            argv = [target if runs else source, target]
+            if schema.takes_names(script):
+                argv += ["--names", target]
+            runs.append(worker.run(script, argv))
+            if not runs[-1].ok:
+                break
         log = [
             {"script": r.script, "exit": r.exit, "stdout": r.stdout, "stderr": r.stderr}
             for r in runs
         ]
-        if not all(r.ok for r in runs) or len(runs) < 3:
+        if not all(r.ok for r in runs) or len(runs) < len(plan):
             raise AssemblyError(
                 "WARP derivation failed: "
                 + "; ".join(
@@ -563,7 +555,7 @@ def resolve_links(
     }
     removed = []
     for statement in statements.values():
-        for slot, target_kind in LINK_SLOTS.items():
+        for slot, target_kind in schema.link_slots.items():
             if slot not in statement:
                 continue
             resolved = []
