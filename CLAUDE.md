@@ -233,6 +233,7 @@ python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
 python manage.py interstitial warp_snapshot acquire       # fetch the pinned WARP release
 python manage.py process_interstitial_jobs --watch        # the job worker (docker: interstitial-worker)
 python manage.py interstitial warp_cli --help             # engine tools; each takes its own arguments
+python manage.py import_llm_endpoints                     # copy web_models.yaml into LLM endpoints (Django admin)
 
 # Quality
 ruff check . && black --check . && pytest

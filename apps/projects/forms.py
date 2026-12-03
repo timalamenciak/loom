@@ -55,23 +55,6 @@ class ProjectSettingsForm(forms.ModelForm):
         required=False,
         help_text="Additional configured ontology names or prefixes, comma-separated.",
     )
-    # Defaults for new interstitial papers, kept in Project.interstitial_settings.
-    interstitial_predicate_group = forms.ChoiceField(
-        required=False, label="Default predicate group"
-    )
-    interstitial_extract_model = forms.ChoiceField(
-        required=False, label="Sentence generation model"
-    )
-    interstitial_annotate_model = forms.ChoiceField(
-        required=False, label="Annotation model"
-    )
-    interstitial_judge_model = forms.ChoiceField(required=False, label="Judge model")
-
-    INTERSTITIAL_MODEL_FIELDS = {
-        "extract": "interstitial_extract_model",
-        "annotate": "interstitial_annotate_model",
-        "judge": "interstitial_judge_model",
-    }
 
     class Meta:
         model = Project
@@ -81,7 +64,6 @@ class ProjectSettingsForm(forms.ModelForm):
             "active_schema",
             "auto_infer_ontologies",
             "ontology_names",
-            "interstitial_enabled",
         ]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
@@ -96,47 +78,12 @@ class ProjectSettingsForm(forms.ModelForm):
             (entry["name"], f'{entry["description"]} ({entry["prefix"]})')
             for entry in entries
         ]
-        self._init_interstitial()
         if not self.is_bound and self.project:
             initial_names = set(self.project.ontology_names or [])
             if self.project.auto_infer_ontologies and self.project.active_schema:
                 inferred = infer_ontologies(self.project.active_schema)
                 initial_names.update(item["name"] for item in inferred["matched"])
             self.initial["ontology_names"] = sorted(initial_names)
-
-    def _init_interstitial(self):
-        from apps.interstitial.choices import defaults_choices
-
-        groups, models, judges = defaults_choices()
-        self.fields["interstitial_predicate_group"].choices = groups
-        self.fields["interstitial_extract_model"].choices = models
-        self.fields["interstitial_annotate_model"].choices = models
-        self.fields["interstitial_judge_model"].choices = judges
-        chosen = (self.project.interstitial_settings or {}) if self.project else {}
-        self.initial.setdefault(
-            "interstitial_predicate_group", chosen.get("predicate_group", "")
-        )
-        for step, name in self.INTERSTITIAL_MODEL_FIELDS.items():
-            self.initial.setdefault(name, (chosen.get("models") or {}).get(step, ""))
-
-    def interstitial_settings(self) -> dict:
-        """The chosen defaults, as Project.interstitial_settings keeps them."""
-        cleaned = self.cleaned_data
-        settings = {}
-        if cleaned.get("interstitial_predicate_group"):
-            settings["predicate_group"] = cleaned["interstitial_predicate_group"]
-        models = {
-            step: cleaned[name]
-            for step, name in self.INTERSTITIAL_MODEL_FIELDS.items()
-            if cleaned.get(name)
-        }
-        if models:
-            settings["models"] = models
-        return settings
-
-    def save(self, commit=True):
-        self.instance.interstitial_settings = self.interstitial_settings()
-        return super().save(commit=commit)
 
     def clean_schema_file(self):
         upload = self.cleaned_data.get("schema_file")
@@ -185,6 +132,82 @@ class ProjectSettingsForm(forms.ModelForm):
             )
         cleaned["ontology_names"] = sorted(names)
         return cleaned
+
+
+class InterstitialSettingsForm(forms.ModelForm):
+    """The interstitial workflow's switch, the parts of its pipeline that may
+    be switched off, and the defaults for new papers. All but the switch are
+    kept in Project.interstitial_settings."""
+
+    judge_enabled = forms.BooleanField(
+        required=False,
+        label="LLM-as-a-judge",
+        help_text="A second model reads each sentence against its passage, and "
+        "each annotation against its sentence, and gives advice the annotator "
+        "may accept or set aside.",
+    )
+    cnl_enabled = forms.BooleanField(
+        required=False,
+        label="Controlled natural language",
+        help_text="The extraction model also writes each sentence in the "
+        "controlled grammar, for the parallel corpus.",
+    )
+    predicate_group = forms.ChoiceField(required=False, label="Default predicate group")
+    extract_model = forms.ChoiceField(required=False, label="Sentence generation model")
+    annotate_model = forms.ChoiceField(required=False, label="Annotation model")
+    judge_model = forms.ChoiceField(required=False, label="Judge model")
+
+    STEP_FIELDS = {"judge": "judge_enabled", "cnl": "cnl_enabled"}
+    MODEL_FIELDS = {
+        "extract": "extract_model",
+        "annotate": "annotate_model",
+        "judge": "judge_model",
+    }
+
+    class Meta:
+        model = Project
+        fields = ["interstitial_enabled"]
+        labels = {"interstitial_enabled": "Allow interstitial sentences assignments"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.interstitial.choices import defaults_choices
+        from apps.interstitial.services import pipeline_switches
+
+        groups, models, judges = defaults_choices()
+        self.fields["predicate_group"].choices = groups
+        self.fields["extract_model"].choices = models
+        self.fields["annotate_model"].choices = models
+        self.fields["judge_model"].choices = judges
+        chosen = self.instance.interstitial_settings or {}
+        self.initial.setdefault("predicate_group", chosen.get("predicate_group", ""))
+        for step, name in self.MODEL_FIELDS.items():
+            self.initial.setdefault(name, (chosen.get("models") or {}).get(step, ""))
+        for part, on in pipeline_switches(self.instance).items():
+            self.initial.setdefault(self.STEP_FIELDS[part], on)
+
+    def interstitial_settings(self) -> dict:
+        """The chosen settings, as Project.interstitial_settings keeps them."""
+        cleaned = self.cleaned_data
+        settings = {
+            "steps": {
+                part: bool(cleaned.get(name)) for part, name in self.STEP_FIELDS.items()
+            }
+        }
+        if cleaned.get("predicate_group"):
+            settings["predicate_group"] = cleaned["predicate_group"]
+        models = {
+            step: cleaned[name]
+            for step, name in self.MODEL_FIELDS.items()
+            if cleaned.get(name)
+        }
+        if models:
+            settings["models"] = models
+        return settings
+
+    def save(self, commit=True):
+        self.instance.interstitial_settings = self.interstitial_settings()
+        return super().save(commit=commit)
 
 
 class ProjectDeleteForm(forms.Form):

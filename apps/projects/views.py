@@ -30,6 +30,7 @@ from .forms import (
     AddMemberForm,
     AssignmentForm,
     AttachPDFForm,
+    InterstitialSettingsForm,
     PDFUploadForm,
     ProjectDeleteForm,
     ProjectForm,
@@ -329,8 +330,6 @@ class ProjectSettingsView(LoginRequiredMixin, View):
             "active_schema_id": project.active_schema_id,
             "ontology_names": list(project.ontology_names or []),
             "auto_infer_ontologies": project.auto_infer_ontologies,
-            "interstitial_enabled": project.interstitial_enabled,
-            "interstitial_settings": dict(project.interstitial_settings or {}),
         }
         configured = form.save(commit=False)
         if form.cleaned_data.get("schema_file"):
@@ -359,8 +358,6 @@ class ProjectSettingsView(LoginRequiredMixin, View):
                     "active_schema_id": configured.active_schema_id,
                     "ontology_names": configured.ontology_names,
                     "auto_infer_ontologies": configured.auto_infer_ontologies,
-                    "interstitial_enabled": configured.interstitial_enabled,
-                    "interstitial_settings": configured.interstitial_settings,
                 },
             },
         )
@@ -374,6 +371,49 @@ class ProjectSettingsView(LoginRequiredMixin, View):
                 request, "Project settings saved; ontology loading is queued."
             )
         return redirect("project-settings", pk=project.pk)
+
+
+class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
+    """GET/POST: the interstitial workflow's switch, which parts of its
+    pipeline run, and the defaults for new papers."""
+
+    template_name = "projects/project_interstitial_settings.html"
+
+    def _project(self, request, pk):
+        return _require_owner(request, get_object_or_404(Project, pk=pk))
+
+    def get(self, request, pk):
+        project = self._project(request, pk)
+        form = InterstitialSettingsForm(instance=project)
+        return render(request, self.template_name, {"project": project, "form": form})
+
+    def post(self, request, pk):
+        project = self._project(request, pk)
+        before = {
+            "interstitial_enabled": project.interstitial_enabled,
+            "interstitial_settings": dict(project.interstitial_settings or {}),
+        }
+        form = InterstitialSettingsForm(request.POST, instance=project)
+        if not form.is_valid():
+            return render(
+                request, self.template_name, {"project": project, "form": form}
+            )
+        configured = form.save()
+        AuditEvent.objects.create(
+            actor=request.user,
+            action="project.interstitial_settings.update",
+            target_type="Project",
+            target_id=str(project.pk),
+            diff={
+                "before": before,
+                "after": {
+                    "interstitial_enabled": configured.interstitial_enabled,
+                    "interstitial_settings": configured.interstitial_settings,
+                },
+            },
+        )
+        messages.success(request, "Interstitial sentences settings saved.")
+        return redirect("project-interstitial-settings", pk=project.pk)
 
 
 class ProjectOntologyStatusView(LoginRequiredMixin, View):

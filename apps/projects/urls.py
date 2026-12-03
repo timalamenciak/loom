@@ -31,6 +31,11 @@ urlpatterns = [
         name="project-settings",
     ),
     path(
+        "<int:pk>/settings/interstitial/",
+        views.ProjectInterstitialSettingsView.as_view(),
+        name="project-interstitial-settings",
+    ),
+    path(
         "<int:pk>/settings/ontology-status/",
         views.ProjectOntologyStatusView.as_view(),
         name="project-ontology-status",

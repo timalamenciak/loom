@@ -147,6 +147,7 @@
       </button>
       <div class="menu-panel" x-show="open" x-cloak>
         {% if is_owner %}<a href="{% url 'project-settings' project.pk %}">Schema and ontologies</a>{% endif %}
+        {% if is_owner %}<a href="{% url 'project-interstitial-settings' project.pk %}">Interstitial sentences</a>{% endif %}
         {% if is_owner %}<a href="{% url 'llm-config' project.pk %}">LLM proposals</a>{% endif %}
         {% if llm_enabled %}<a href="{% url 'proposal-review' project.pk %}">Review LLM proposals</a>{% endif %}
       </div>

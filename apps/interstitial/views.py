@@ -131,8 +131,13 @@ class ReviewPageView(LoginRequiredMixin, View):
 
 class ConfigApi(ApiView):
     def get(self, request, assignment_pk):
-        annotator_assignment(request, assignment_pk)
-        return JsonResponse(services.get_service().settings())
+        assignment = annotator_assignment(request, assignment_pk)
+        return JsonResponse(
+            {
+                **services.get_service().settings(),
+                "switches": services.pipeline_switches(assignment.project),
+            }
+        )
 
 
 class DocumentsApi(ApiView):

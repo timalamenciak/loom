@@ -175,7 +175,11 @@ function annotationJudgement(finding) {
 // The judge line above the findings: what has been judged, and what needs a look.
 function renderJudgementNote() {
   const judged = state.findings.filter(f => f.judgement && !f.judgement.error);
-  $('judgement-note').hidden = !state.findings.length;
+  // The project's owner may switch the judge off: its controls go, and
+  // judgements made before it was switched off still show.
+  const off = config.switches?.judge === false;
+  $('judgement-note').hidden = !state.findings.length || (off && !judged.length);
+  for (const el of [$('judge-model'), $('judge'), ...$('judge-model').labels]) el.hidden = off;
   const totals = {reject: 0, revise: 0, blocking: 0, self: 0, problems: 0, fits: 0, fitsFlagged: 0};
   for (const finding of judged) {
     const found = finding.judgement;

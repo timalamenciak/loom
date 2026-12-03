@@ -23,15 +23,15 @@ from apps.annotation.policies import (
     require_annotation_assignment,
 )
 from apps.audit.models import AuditEvent
-from apps.interstitial.engine import paths
 from apps.interstitial.engine.review_service import (
     NO_JUDGE,
+    OPTIONAL_PARTS,
     ReviewService,
     ServiceError,
-    load_models,
 )
 from apps.projects.models import Assignment, ProjectMembership, Workflow
 
+from . import endpoints
 from .models import InterstitialJob, InterstitialPaper
 from .store import DatabaseStore
 
@@ -46,12 +46,16 @@ _service_lock = threading.Lock()
 
 def build_service(**overrides) -> ReviewService:
     """A ReviewService over the database store. `overrides` replace any of its
-    constructor arguments (tests pass fakes for the model and the pipeline)."""
+    constructor arguments (tests pass fakes for the model and the pipeline).
+    Without a `config` override the model list is re-read from the LLM
+    endpoints each time `get_service` is called, so admin edits apply at once."""
     options = dict(
-        config=load_models(paths.models_config()),
+        config=endpoints.model_config(),
         store=DatabaseStore(),
         submit=enqueue,
+        caller_factory=endpoints.make_caller,
         logger=log,
+        switches=paper_switches,
     )
     if "engine" not in overrides:
         from apps.interstitial.engine.web_pipeline import Pipeline
@@ -60,7 +64,29 @@ def build_service(**overrides) -> ReviewService:
     if "warp" not in overrides:
         options["warp"] = load_warp()
     options.update(overrides)
-    return ReviewService(**options)
+    service = ReviewService(**options)
+    service.config_source = None if "config" in overrides else endpoints.model_config
+    return service
+
+
+def pipeline_switches(project) -> dict[str, bool]:
+    """Which optional parts of the pipeline (the judge, the controlled
+    sentences) the project's owner left on. A part never set is on."""
+    chosen = (project.interstitial_settings or {}).get("steps") or {}
+    return {part: bool(chosen.get(part, True)) for part in OPTIONAL_PARTS}
+
+
+def paper_switches(identifier: str) -> dict[str, bool]:
+    """The service's `switches`: read at the moment a step runs, so turning a
+    part off applies to papers already open, not only to new ones."""
+    paper = (
+        InterstitialPaper.objects.select_related("assignment__project")
+        .filter(identifier=identifier)
+        .first()
+    )
+    if paper is None or paper.assignment is None:
+        return {}
+    return pipeline_switches(paper.assignment.project)
 
 
 def load_warp():
@@ -80,6 +106,8 @@ def get_service() -> ReviewService:
     with _service_lock:
         if _service is None:
             _service = build_service()
+        elif getattr(_service, "config_source", None):
+            _service.config = _service.config_source()
         return _service
 
 

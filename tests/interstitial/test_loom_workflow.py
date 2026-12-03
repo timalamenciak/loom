@@ -357,14 +357,66 @@ def test_time_report_says_which_workflow_the_time_was(client, project, people, a
 
 
 def test_settings_store_interstitial_defaults(project):
-    from apps.projects.forms import ProjectSettingsForm
+    from apps.projects.forms import InterstitialSettingsForm
 
-    form = ProjectSettingsForm(instance=project, project=project)
-    form.cleaned_data = {"interstitial_predicate_group": "cost",
-                         "interstitial_extract_model": "", "interstitial_annotate_model": "",
-                         "interstitial_judge_model": "none"}
+    form = InterstitialSettingsForm(instance=project)
+    form.cleaned_data = {"predicate_group": "cost", "extract_model": "",
+                         "annotate_model": "", "judge_model": "none",
+                         "judge_enabled": True, "cnl_enabled": False}
     assert form.interstitial_settings() == {"predicate_group": "cost",
-                                            "models": {"judge": "none"}}
+                                            "models": {"judge": "none"},
+                                            "steps": {"judge": True, "cnl": False}}
+
+
+def test_pipeline_parts_are_on_until_switched_off(project):
+    assert services.pipeline_switches(project) == {"judge": True, "cnl": True}
+    project.interstitial_settings = {"steps": {"judge": False}}
+    assert services.pipeline_switches(project) == {"judge": False, "cnl": True}
+
+
+def test_owner_switches_pipeline_parts_from_the_settings_page(client, project, people):
+    url = reverse("project-interstitial-settings", args=[project.pk])
+    client.force_login(people["writer"])
+    assert client.get(url).status_code == 403
+    client.force_login(people["owner"])
+    page = client.get(url)
+    assert page.status_code == 200
+    assert b"LLM-as-a-judge" in page.content and b"Controlled natural language" in page.content
+    detail = client.get(reverse("project-detail", args=[project.pk])).content.decode()
+    assert url in detail
+
+    response = client.post(url, {"interstitial_enabled": "on", "predicate_group": "",
+                                 "cnl_enabled": "on"})
+    assert response.status_code == 302
+    project.refresh_from_db()
+    assert project.interstitial_enabled
+    assert project.interstitial_settings["steps"] == {"judge": False, "cnl": True}
+    event = AuditEvent.objects.get(action="project.interstitial_settings.update")
+    assert event.diff["after"]["interstitial_settings"]["steps"]["judge"] is False
+
+
+def test_switched_off_parts_do_not_run(client, project, people, assignment, service):
+    project.interstitial_settings = {"predicate_group": "causal",
+                                     "models": {"judge": "other"},
+                                     "steps": {"judge": False, "cnl": False}}
+    project.save(update_fields=["interstitial_settings"])
+    paper, state = open_and_extract(client, people, assignment)
+    assert "Controlled sentences are switched off" in state["message"]
+    assert "LLM-as-a-judge is switched off" in state["message"]
+    assert all(f.get("cnl") is None and f.get("judgement") is None for f in state["findings"])
+
+    config = client.get(f"/interstitial/assignments/{assignment.pk}/api/config").json()
+    assert config["switches"] == {"judge": False, "cnl": False}
+    refused = client.post(api(assignment, paper, "/judge"), {"version": state["version"]},
+                          content_type="application/json")
+    assert refused.status_code == 400
+    assert "switched off" in refused.json()["error"]
+
+
+def test_controlled_sentences_are_written_while_switched_on(client, people, assignment, service):
+    paper, state = open_and_extract(client, people, assignment)
+    assert "Controlled sentences are switched off" not in state["message"]
+    assert any(f.get("cnl") for f in state["findings"]), state["message"]
 
 
 def test_manage_py_options_are_not_passed_to_tools():

@@ -1,12 +1,12 @@
-"""What a project owner can choose for new interstitial papers, read from the
-engine's config files without loading WARP (a settings page must stay fast)."""
+"""What a project owner can choose for new interstitial papers: WARP groups from
+the pin (without loading WARP: a settings page must stay fast) and the models."""
 
 from __future__ import annotations
 
 import yaml
 
 from apps.interstitial.engine import paths
-from apps.interstitial.engine.review_service import NO_JUDGE, load_models
+from apps.interstitial.engine.review_service import NO_JUDGE
 
 
 def predicate_groups() -> list[str]:
@@ -19,10 +19,10 @@ def predicate_groups() -> list[str]:
 
 
 def model_profiles() -> list[tuple[str, str]]:
-    try:
-        models = load_models(paths.models_config())["models"]
-    except (OSError, ValueError, yaml.YAMLError):
-        return []
+    """The enabled LLM endpoints (Django admin), else the YAML model file."""
+    from apps.interstitial.endpoints import model_config
+
+    models = model_config()["models"]
     return [
         (key, profile.get("label", profile["model"])) for key, profile in models.items()
     ]

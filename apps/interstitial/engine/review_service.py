@@ -52,6 +52,10 @@ from apps.interstitial.engine.web_pipeline import (
 # What `defaults.judge` (or a paper's judge selection) says when no second
 # model should look at the work. A model key is never this word.
 NO_JUDGE = "none"
+# Parts of the pipeline a host may switch off per paper: the second model's
+# judgement and the controlled sentences. Both are evidence beside the work,
+# never inputs to it, so a paper is complete without them.
+OPTIONAL_PARTS = ("judge", "cnl")
 STEPS = ("convert", "extract", "annotate", "assemble", "align", "judge")
 DEFAULT_REVIEWER = "local reviewer"
 CHANGED = "This document changed in another tab. Reload before editing."
@@ -144,11 +148,13 @@ class ReviewService:
     before. `caller_factory(profile, step)`, `gateway_factory(directory)` and
     `parser_factory()` replace the model caller, the terminology gateway and
     the dependency parser (tests). `reviewer` is the name recorded when a
-    request gives no `by=`."""
+    request gives no `by=`. `switches(identifier)` returns which of
+    OPTIONAL_PARTS are on for a paper (a part it leaves out is on); without
+    it every part is on."""
 
     def __init__(self, *, config, store, engine, submit, warp=None, camo=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
-                 reviewer=None, logger=None):
+                 reviewer=None, logger=None, switches=None):
         self.config = config
         self.store = store
         self.engine = engine
@@ -163,6 +169,7 @@ class ReviewService:
         self.parser_for = parser_factory or corpus_parse.make_parser
         self.reviewer = reviewer
         self.log = logger or logging.getLogger("interstitial.review")
+        self.switches = switches
 
     # -- helpers -----------------------------------------------------------
 
@@ -180,6 +187,12 @@ class ReviewService:
             return self.store.directory(identifier)
         except PaperNotFound:
             raise ServiceError(404)
+
+    def switched_on(self, identifier, part):
+        """Whether an optional part of the pipeline runs for this paper."""
+        if part not in OPTIONAL_PARTS:
+            raise ValueError(f"not an optional part: {part}")
+        return bool((self.switches(identifier) if self.switches else {}).get(part, True))
 
     def group_names(self):
         return {g.name for g in self.warp.schema.groups} if self.warp is not None else set()
@@ -608,6 +621,8 @@ class ReviewService:
                 # converted text: it reads what the extraction quoted.
                 if not state["findings"]:
                     raise ServiceError(400, "Generate sentences first.")
+                if not self.switched_on(identifier, "judge"):
+                    raise ServiceError(400, "LLM-as-a-judge is switched off for this paper.")
                 chosen = (state.get("models") or {}).get("judge", config["defaults"].get("judge"))
                 if chosen in (None, NO_JUDGE):
                     raise ServiceError(400, "Choose a judge model first.")
@@ -828,6 +843,8 @@ class ReviewService:
         on a verdict - it is written onto the findings for a reviewer to read.
         """
         store = self.store
+        if not self.switched_on(identifier, "judge"):
+            return "LLM-as-a-judge is switched off, so the sentences were not judged."
         if judge is None:
             return "No judge model is selected, so the sentences were not judged."
         try:
@@ -865,6 +882,8 @@ class ReviewService:
         nothing; acceptance stays a person's decision.
         """
         store = self.store
+        if not self.switched_on(identifier, "judge"):
+            return "LLM-as-a-judge is switched off, so the annotations were not judged."
         if judge is None:
             return "No judge model is selected, so the annotations were not judged."
         try:
@@ -934,6 +953,8 @@ class ReviewService:
         a controlled sentence, so the line this returns is a count of what
         parsed, not of what was produced.
         """
+        if not self.switched_on(identifier, "cnl"):
+            return "Controlled sentences are switched off, so none was written."
         store = self.store
         caller = self.caller_for(profile, "extract") if profile else None
         if caller is None:

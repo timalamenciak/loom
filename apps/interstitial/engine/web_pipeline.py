@@ -132,10 +132,13 @@ class Vocabulary:
         return sorted(found - self.terms.keys())
 
 
-def make_caller(profile, step):
+def make_caller(profile, step, api_key=None):
+    """`api_key`, when given, is used as is; otherwise the key is read from the
+    profile's `api_key_env`. A host keeps keys out of the profile, which is
+    copied into jobs and paper state."""
     backend = profile.get("backend", "ollama")
     key_env = profile.get("api_key_env")
-    key = os.environ.get(key_env, "") if key_env else ""
+    key = api_key or (os.environ.get(key_env, "") if key_env else "")
     if key_env and not key:
         raise ValueError(f"Set {key_env} before using this model.")
     options = dict(model=profile["model"],
