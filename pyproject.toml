@@ -112,9 +112,8 @@ ignore = ["E501"]
 line-length = 88
 target-version = ["py312"]
 # The interstitial engine came in from its own repo unformatted; formatting it
-# is a separate change, so the move stays reviewable. apps/warp/core was
-# moved out of it the same way.
-extend-exclude = "^/(apps/interstitial/engine|apps/warp/core|tests/interstitial)/"
+# is a separate change, so the move stays reviewable.
+extend-exclude = "^/(apps/interstitial/engine|tests/interstitial)/"
 
 [tool.mypy]
 python_version = "3.12"

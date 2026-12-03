@@ -23,6 +23,7 @@ What the adapter decides, and records as `AUTHORING_POLICY`:
 Everything that imports WARP's scripts runs in `warp_worker.py`, never here;
 this module only reads files, so two snapshots can be open in one process.
 """
+
 from __future__ import annotations
 
 import re
@@ -43,14 +44,32 @@ AUTHORING_POLICY = "warp-authoring/1"
 DIGEST_VERSION = "warp-digest/1"
 
 # Filled by application code from facts it holds, never by a model.
-TOOL_FILLED = frozenset({
-    "id", "type", "contributions", "recordMetadata", "reportedIn", "dateAuthored",
-    "original_text", "source_spans", "camo_edge_id", "profile_version",
-})
+TOOL_FILLED = frozenset(
+    {
+        "id",
+        "type",
+        "contributions",
+        "recordMetadata",
+        "reportedIn",
+        "dateAuthored",
+        "original_text",
+        "source_spans",
+        "camo_edge_id",
+        "profile_version",
+    }
+)
 # CAMO marks the node slots loom fills itself; the same roles camo_digest skips.
 LOOM_FILLED_ROLES = frozenset({"auto_generated", "calculated", "hidden"})
-CAMO_TOOL_SLOTS = frozenset({"annotator", "annotation_timestamp", "annotation_confidence",
-                             "annotation_notes", "source_document", "original_sentence"})
+CAMO_TOOL_SLOTS = frozenset(
+    {
+        "annotator",
+        "annotation_timestamp",
+        "annotation_confidence",
+        "annotation_notes",
+        "source_document",
+        "original_sentence",
+    }
+)
 # The model writes these references as local handles; assembly resolves them.
 HANDLE_HELP = {
     "proposition": "a statement handle such as @s2; assembly links it to the derived proposition",
@@ -63,8 +82,21 @@ HANDLE_HELP = {
 }
 DERIVED_MARK = re.compile(r"\bDERIVED\b")
 PLACEHOLDER = re.compile(r"\{([A-Za-z_]\w*)")
-_LITERALS = {"string", "integer", "float", "double", "decimal", "boolean", "date",
-             "datetime", "uri", "uriorcurie", "curie", "ncname", "time"}
+_LITERALS = {
+    "string",
+    "integer",
+    "float",
+    "double",
+    "decimal",
+    "boolean",
+    "date",
+    "datetime",
+    "uri",
+    "uriorcurie",
+    "curie",
+    "ncname",
+    "time",
+}
 
 
 def _annotation(element: Any, key: str) -> Any:
@@ -111,11 +143,13 @@ class SlotView:
     inlined: bool
     identifier: bool
     pattern: str | None
-    kind: str                  # class | reference | enum | curie | literal
+    kind: str  # class | reference | enum | curie | literal
     description: str
     allowed_prefixes: tuple[str, ...] = ()
-    role: str = "authored"     # authored | unused | derived | tool_filled
-    reference_target: str | None = None  # proposition | document | statement | node | agent | ...
+    role: str = "authored"  # authored | unused | derived | tool_filled
+    reference_target: str | None = (
+        None  # proposition | document | statement | node | agent | ...
+    )
 
     @property
     def authorable(self) -> bool:
@@ -135,6 +169,7 @@ class Problem:
 @dataclass
 class Inspection:
     """What a StatementSet holds, read through the schema (no derivation)."""
+
     groups: dict[str, dict[str, int]] = field(default_factory=dict)
     collections: dict[str, int] = field(default_factory=dict)
     unknown: list[Problem] = field(default_factory=list)
@@ -162,8 +197,11 @@ class WarpSchema:
         return str(self.sv.schema.version)
 
     def provenance(self) -> dict[str, Any]:
-        return {**self.snapshot.provenance(), "adapter": ADAPTER_VERSION,
-                "authoring_policy": AUTHORING_POLICY}
+        return {
+            **self.snapshot.provenance(),
+            "adapter": ADAPTER_VERSION,
+            "authoring_policy": AUTHORING_POLICY,
+        }
 
     # --- registry -------------------------------------------------------------
 
@@ -176,33 +214,56 @@ class WarpSchema:
             if not group:
                 continue
             predicate = self.induced(name).get("predicate")
-            enum = predicate.range if predicate is not None and predicate.range in self.sv.all_enums() else None
+            enum = (
+                predicate.range
+                if predicate is not None and predicate.range in self.sv.all_enums()
+                else None
+            )
             extras = str(_annotation(cls, "warp_identity_extras") or "").split()
-            found.append(Group(
-                name=str(group), statement_class=name,
-                statements_slot=str(_annotation(cls, "warp_statements_slot")),
-                propositions_slot=str(_annotation(cls, "warp_propositions_slot")),
-                proposition_class=str(_annotation(cls, "warp_proposition_class")),
-                identity_extras=tuple(extras),
-                identity_rule=_annotation(cls, "warp_identity_rule"),
-                derived_by=_annotation(cls, "warp_derived_by"),
-                predicate_enum=enum,
-                predicates=tuple(self.sv.get_enum(enum).permissible_values) if enum else ()))
+            found.append(
+                Group(
+                    name=str(group),
+                    statement_class=name,
+                    statements_slot=str(_annotation(cls, "warp_statements_slot")),
+                    propositions_slot=str(_annotation(cls, "warp_propositions_slot")),
+                    proposition_class=str(_annotation(cls, "warp_proposition_class")),
+                    identity_extras=tuple(extras),
+                    identity_rule=_annotation(cls, "warp_identity_rule"),
+                    derived_by=_annotation(cls, "warp_derived_by"),
+                    predicate_enum=enum,
+                    predicates=(
+                        tuple(self.sv.get_enum(enum).permissible_values) if enum else ()
+                    ),
+                )
+            )
         # The order the schema lists the StatementSet collections in.
         order = list(self.induced("StatementSet"))
-        return tuple(sorted(found, key=lambda g: order.index(g.statements_slot)
-                            if g.statements_slot in order else len(order)))
+        return tuple(
+            sorted(
+                found,
+                key=lambda g: (
+                    order.index(g.statements_slot)
+                    if g.statements_slot in order
+                    else len(order)
+                ),
+            )
+        )
 
     def group(self, name: str) -> Group:
         for group in self.groups:
             if group.name == name:
                 return group
-        raise KeyError(f"No predicate group {name!r} in WARP {self.version}; "
-                       f"registered: {', '.join(g.name for g in self.groups)}")
+        raise KeyError(
+            f"No predicate group {name!r} in WARP {self.version}; "
+            f"registered: {', '.join(g.name for g in self.groups)}"
+        )
 
     def group_of_class(self, class_name: str) -> Group | None:
         for group in self.groups:
-            if group.statement_class == class_name or group.statement_class in self.sv.class_ancestors(class_name):
+            if (
+                group.statement_class == class_name
+                or group.statement_class in self.sv.class_ancestors(class_name)
+            ):
                 return group
         return None
 
@@ -211,7 +272,9 @@ class WarpSchema:
     def induced(self, class_name: str) -> dict[str, Any]:
         with self._lock:
             if class_name not in self._induced:
-                self._induced[class_name] = {s.name: s for s in self.sv.class_induced_slots(class_name)}
+                self._induced[class_name] = {
+                    s.name: s for s in self.sv.class_induced_slots(class_name)
+                }
             return self._induced[class_name]
 
     def is_class(self, name: str | None) -> bool:
@@ -239,8 +302,12 @@ class WarpSchema:
         return [self.slot(class_name, name) for name in self.induced(class_name)]
 
     def _view(self, owner: str, slot: Any) -> SlotView:
-        ranges = tuple(r for r in ([slot.range] if slot.range else []) +
-                       [alt.range for alt in (slot.any_of or []) if alt.range] if r)
+        ranges = tuple(
+            r
+            for r in ([slot.range] if slot.range else [])
+            + [alt.range for alt in (slot.any_of or []) if alt.range]
+            if r
+        )
         # SchemaView reports range string next to an any_of; the any_of is the truth.
         if slot.any_of:
             ranges = tuple(dict.fromkeys(alt.range for alt in slot.any_of if alt.range))
@@ -256,12 +323,20 @@ class WarpSchema:
         else:
             kind = "literal"
         prefixes = tuple(str(_annotation(slot, "warp_allowed_prefixes") or "").split())
-        view = SlotView(owner=owner, name=slot.name, range=primary, ranges=ranges,
-                        required=bool(slot.required), multivalued=bool(slot.multivalued),
-                        inlined=inlined, identifier=bool(slot.identifier),
-                        pattern=slot.pattern, kind=kind,
-                        description=" ".join(str(slot.description or "").split()),
-                        allowed_prefixes=prefixes)
+        view = SlotView(
+            owner=owner,
+            name=slot.name,
+            range=primary,
+            ranges=ranges,
+            required=bool(slot.required),
+            multivalued=bool(slot.multivalued),
+            inlined=inlined,
+            identifier=bool(slot.identifier),
+            pattern=slot.pattern,
+            kind=kind,
+            description=" ".join(str(slot.description or "").split()),
+            allowed_prefixes=prefixes,
+        )
         view.role = self._role(owner, slot, view)
         if kind == "reference":
             view.reference_target = self._reference_target(primary)
@@ -271,14 +346,20 @@ class WarpSchema:
         if self.renderer_usage(owner).get(view.name) == "unused":
             return "unused"
         if owner == "StatementSet" and (
-                view.name in {g.propositions_slot for g in self.groups} or view.name == "assessments"):
+            view.name in {g.propositions_slot for g in self.groups}
+            or view.name == "assessments"
+        ):
             return "derived"
         if DERIVED_MARK.search(str(slot.description or "")):
             return "derived"
         if view.name in TOOL_FILLED and owner != "TemplateFiller":
             return "tool_filled"
         role = _annotation(slot, "loom_role")
-        if role in LOOM_FILLED_ROLES or view.name in CAMO_TOOL_SLOTS or bool(slot.deprecated):
+        if (
+            role in LOOM_FILLED_ROLES
+            or view.name in CAMO_TOOL_SLOTS
+            or bool(slot.deprecated)
+        ):
             return "tool_filled"
         if view.name == "source_spans":
             return "tool_filled"
@@ -286,10 +367,16 @@ class WarpSchema:
 
     def _reference_target(self, range_name: str) -> str:
         lineage = set(self.ancestors(range_name))
-        for target, marker in (("proposition", "EcoProposition"), ("statement", "EcoStatement"),
-                               ("document", "EcoDocument"), ("agent", "EcoAgent"),
-                               ("site", "SiteDefinition"), ("strategy", "StrategyDefinition"),
-                               ("node", "CausalNode"), ("criteria_set", "CriteriaSet")):
+        for target, marker in (
+            ("proposition", "EcoProposition"),
+            ("statement", "EcoStatement"),
+            ("document", "EcoDocument"),
+            ("agent", "EcoAgent"),
+            ("site", "SiteDefinition"),
+            ("strategy", "StrategyDefinition"),
+            ("node", "CausalNode"),
+            ("criteria_set", "CriteriaSet"),
+        ):
             if marker in lineage or range_name == marker:
                 return target
         return range_name
@@ -298,15 +385,23 @@ class WarpSchema:
 
     @cached_property
     def rosetta(self) -> dict[str, Any]:
-        return yaml.safe_load(self.snapshot.rosetta_path.read_text(encoding="utf-8")) or {}
+        return (
+            yaml.safe_load(self.snapshot.rosetta_path.read_text(encoding="utf-8")) or {}
+        )
 
     def _chain(self, class_name: str) -> list[dict[str, Any]]:
         classes = self.rosetta.get("classes") or {}
-        lineage = self.ancestors(class_name) if self.is_class(class_name) else [class_name]
+        lineage = (
+            self.ancestors(class_name) if self.is_class(class_name) else [class_name]
+        )
         return [classes[name] for name in lineage if name in classes]
 
     def _unused_union(self, class_name: str) -> set[str]:
-        return {slot for entry in self._chain(class_name) for slot in entry.get("unused") or []}
+        return {
+            slot
+            for entry in self._chain(class_name)
+            for slot in entry.get("unused") or []
+        }
 
     def _mentioned_union(self, class_name: str) -> set[str]:
         """Slots some entry in the chain renders, quotes, sets aside or claims.
@@ -319,7 +414,15 @@ class WarpSchema:
         for entry in self._chain(class_name):
             mentioned |= set(entry.get("quoted") or []) | set(entry.get("claim") or [])
             mentioned |= set((entry.get("elsewhere") or {}).keys())
-            for key in ("template", "sentence", "record", "clauses", "label", "variants", "frame"):
+            for key in (
+                "template",
+                "sentence",
+                "record",
+                "clauses",
+                "label",
+                "variants",
+                "frame",
+            ):
                 if entry.get(key):
                     mentioned |= set(PLACEHOLDER.findall(yaml.safe_dump(entry[key])))
         return mentioned
@@ -330,8 +433,9 @@ class WarpSchema:
         `reachable`): the group statement classes and the config's roots, then
         the ranges of their inlined slots, except through unused slots. Its
         `--check` makes `unused` binding for exactly these classes."""
-        roots = [g.statement_class for g in self.groups] + \
-            [c for c in self.rosetta.get("roots") or [] if self.is_class(c)]
+        roots = [g.statement_class for g in self.groups] + [
+            c for c in self.rosetta.get("roots") or [] if self.is_class(c)
+        ]
         seen: list[str] = []
         todo = list(roots)
         while todo:
@@ -341,7 +445,11 @@ class WarpSchema:
             seen.append(name)
             unused = self._unused_union(name)
             for slot in self.induced(name).values():
-                if slot.name not in unused and self.is_class(slot.range) and self.sv.is_inlined(slot):
+                if (
+                    slot.name not in unused
+                    and self.is_class(slot.range)
+                    and self.sv.is_inlined(slot)
+                ):
                     todo.append(slot.range)
         return frozenset(seen)
 
@@ -363,9 +471,12 @@ class WarpSchema:
         enum = self.sv.get_enum(enum_name)
         out = {}
         for key, value in (enum.permissible_values or {}).items():
-            out[key] = {"description": " ".join(str(value.description or "").split()),
-                        "meaning": value.meaning, "title": getattr(value, "title", None),
-                        "rosetta_template": _annotation(value, "rosetta_template")}
+            out[key] = {
+                "description": " ".join(str(value.description or "").split()),
+                "meaning": value.meaning,
+                "title": getattr(value, "title", None),
+                "rosetta_template": _annotation(value, "rosetta_template"),
+            }
         return out
 
     def rules(self, class_name: str) -> list[str]:
@@ -384,12 +495,18 @@ class WarpSchema:
 
     @cached_property
     def templates(self) -> dict[str, dict[str, Any]]:
-        raw = yaml.safe_load(self.snapshot.templates_path.read_text(encoding="utf-8")) or {}
+        raw = (
+            yaml.safe_load(self.snapshot.templates_path.read_text(encoding="utf-8"))
+            or {}
+        )
         return {t["id"]: t for t in raw.get("templates") or []}
 
     @cached_property
     def template_terms(self) -> dict[str, dict[str, Any]]:
-        raw = yaml.safe_load(self.snapshot.templates_path.read_text(encoding="utf-8")) or {}
+        raw = (
+            yaml.safe_load(self.snapshot.templates_path.read_text(encoding="utf-8"))
+            or {}
+        )
         return {t["id"]: t for t in raw.get("terms") or []}
 
     # --- authoring view -------------------------------------------------------
@@ -407,7 +524,11 @@ class WarpSchema:
             classes.append(name)
             for view in self.authoring_slots(name):
                 for rng in view.ranges:
-                    if self.is_class(rng) and view.kind == "class" and rng not in classes:
+                    if (
+                        self.is_class(rng)
+                        and view.kind == "class"
+                        and rng not in classes
+                    ):
                         todo.append(rng)
                     elif self.is_enum(rng) and rng not in enums:
                         enums.append(rng)
@@ -418,21 +539,30 @@ class WarpSchema:
     def checker(self, target_class: str = "StatementSet") -> LinkmlChecker:
         with self._lock:
             if target_class not in self._checkers:
-                self._checkers[target_class] = LinkmlChecker(self.snapshot.schema_path, target_class)
+                self._checkers[target_class] = LinkmlChecker(
+                    self.snapshot.schema_path, target_class
+                )
             return self._checkers[target_class]
 
-    def validate(self, instance: dict[str, Any], target_class: str = "StatementSet") -> tuple[bool | None, list[str]]:
+    def validate(
+        self, instance: dict[str, Any], target_class: str = "StatementSet"
+    ) -> tuple[bool | None, list[str]]:
         """LinkML validation, closed world. None means the validator could not run."""
         return self.checker(target_class).check(instance)
 
     def concrete_class(self, obj: Any, declared: str) -> str:
         declared_type = obj.get("type") if isinstance(obj, dict) else None
-        if isinstance(declared_type, str) and self.is_class(declared_type) and \
-                declared in self.ancestors(declared_type):
+        if (
+            isinstance(declared_type, str)
+            and self.is_class(declared_type)
+            and declared in self.ancestors(declared_type)
+        ):
             return declared_type
         return declared
 
-    def walk(self, obj: Any, class_name: str, path: str = "") -> Iterable[tuple[str, str, SlotView | None, Any]]:
+    def walk(
+        self, obj: Any, class_name: str, path: str = ""
+    ) -> Iterable[tuple[str, str, SlotView | None, Any]]:
         """(path, class, slot view or None for an unknown field, value) for every field."""
         if not isinstance(obj, dict):
             return
@@ -446,29 +576,50 @@ class WarpSchema:
             items = value if isinstance(value, list) else [value]
             for index, item in enumerate(items):
                 if isinstance(item, dict):
-                    yield from self.walk(item, view.range, f"{here}[{index}]" if isinstance(value, list) else here)
+                    yield from self.walk(
+                        item,
+                        view.range,
+                        f"{here}[{index}]" if isinstance(value, list) else here,
+                    )
 
-    def unknown_fields(self, obj: dict[str, Any], class_name: str = "StatementSet") -> list[Problem]:
-        return [Problem(path, f"{owner} has no slot {path.rsplit('.', 1)[-1]!r}")
-                for path, owner, view, _ in self.walk(obj, class_name) if view is None]
+    def unknown_fields(
+        self, obj: dict[str, Any], class_name: str = "StatementSet"
+    ) -> list[Problem]:
+        return [
+            Problem(path, f"{owner} has no slot {path.rsplit('.', 1)[-1]!r}")
+            for path, owner, view, _ in self.walk(obj, class_name)
+            if view is None
+        ]
 
-    def inspect(self, statement_set: dict[str, Any], validate: bool = True) -> Inspection:
+    def inspect(
+        self, statement_set: dict[str, Any], validate: bool = True
+    ) -> Inspection:
         result = Inspection()
         for group in self.groups:
             statements = statement_set.get(group.statements_slot) or []
             propositions = statement_set.get(group.propositions_slot) or []
             if statements or propositions:
-                result.groups[group.name] = {"statements": len(statements),
-                                             "propositions": len(propositions)}
+                result.groups[group.name] = {
+                    "statements": len(statements),
+                    "propositions": len(propositions),
+                }
         for name, view in ((n, self.slot("StatementSet", n)) for n in statement_set):
             if view is not None and view.multivalued:
                 result.collections[name] = len(statement_set.get(name) or [])
         for path, owner, view, value in self.walk(statement_set, "StatementSet"):
             if view is None:
-                result.unknown.append(Problem(path, f"{owner} has no slot {path.rsplit('.', 1)[-1]!r}"))
+                result.unknown.append(
+                    Problem(path, f"{owner} has no slot {path.rsplit('.', 1)[-1]!r}")
+                )
             elif view.role == "unused" and value not in (None, [], {}, ""):
-                result.unused.append(Problem(path, f"WARP does not use {owner}.{view.name}"))
-            elif view.role == "derived" and value not in (None, [], {}, "") and "." not in path:
+                result.unused.append(
+                    Problem(path, f"WARP does not use {owner}.{view.name}")
+                )
+            elif (
+                view.role == "derived"
+                and value not in (None, [], {}, "")
+                and "." not in path
+            ):
                 result.derived_present.append(path.split("[")[0])
         result.derived_present = sorted(set(result.derived_present))
         if validate:
@@ -478,12 +629,13 @@ class WarpSchema:
 
 # --- digests -------------------------------------------------------------------
 
+
 def _first_sentence(text: str, limit: int = 200) -> str:
     text = " ".join(str(text or "").split())
     text = text.replace("e.g.", "e․g․").replace("i.e.", "i․e․")
     match = re.match(r"(.+?[.!?])(\s|$)", text)
     sentence = (match.group(1) if match else text).replace("․", ".")
-    return sentence if len(sentence) <= limit else sentence[:limit - 3] + "..."
+    return sentence if len(sentence) <= limit else sentence[: limit - 3] + "..."
 
 
 def _slot_line(schema: WarpSchema, view: SlotView) -> str:
@@ -505,9 +657,13 @@ def _slot_line(schema: WarpSchema, view: SlotView) -> str:
     return f"  - {view.name}: {rng}{flag_text} -- {_first_sentence(view.description)}"
 
 
-def build_digest(schema: WarpSchema, groups: Iterable[str] | None = None,
-                 templates: Iterable[str] | None = None, shared: bool = True,
-                 enum_limit: int = 60) -> str:
+def build_digest(
+    schema: WarpSchema,
+    groups: Iterable[str] | None = None,
+    templates: Iterable[str] | None = None,
+    shared: bool = True,
+    enum_limit: int = 60,
+) -> str:
     """Compact text for a fitting prompt: the selected groups' statement
     classes and everything an annotation of them can contain.
 
@@ -515,29 +671,49 @@ def build_digest(schema: WarpSchema, groups: Iterable[str] | None = None,
     with the handle the model writes instead of a final ID. Rules are given in
     full, because the condition is the point.
     """
-    chosen = [schema.group(name) for name in groups] if groups is not None else list(schema.groups)
+    chosen = (
+        [schema.group(name) for name in groups]
+        if groups is not None
+        else list(schema.groups)
+    )
     roots = [g.statement_class for g in chosen]
     if shared:
         roots += ["EcoEvidenceLine", "NodeDefinition", "CausalNode"]
-        roots += [name for name in ("EcoStudyResult", "StrategyDefinition", "SiteDefinition",
-                                    "CriteriaSet") if schema.is_class(name)]
+        roots += [
+            name
+            for name in (
+                "EcoStudyResult",
+                "StrategyDefinition",
+                "SiteDefinition",
+                "CriteriaSet",
+            )
+            if schema.is_class(name)
+        ]
     classes, enums = schema.reachable(roots)
-    out = [f"WARP digest ({DIGEST_VERSION}), schema {schema.version}, "
-           f"release {schema.snapshot.commit[:12]}, policy {AUTHORING_POLICY}",
-           "Groups: " + ", ".join(g.name for g in chosen),
-           "",
-           "REFERENCES. Write local handles, never final identifiers:"]
+    out = [
+        f"WARP digest ({DIGEST_VERSION}), schema {schema.version}, "
+        f"release {schema.snapshot.commit[:12]}, policy {AUTHORING_POLICY}",
+        "Groups: " + ", ".join(g.name for g in chosen),
+        "",
+        "REFERENCES. Write local handles, never final identifiers:",
+    ]
     out += [f"  - {target}: {text}" for target, text in HANDLE_HELP.items()]
-    out += ["Each record you create (node, statement, site, strategy, study result) takes a",
-            "local handle as its id (node:h1, @s1, site:h1); the tool assigns final identifiers.",
-            "Identifiers, provenance, quotations (original_text, source_spans), contributions,",
-            "reportedIn and record metadata are filled by the tool. Propositions, projects,",
-            "canonical strategies and synthesis assessments are derived, never written.", "",
-            "CLASSES"]
+    out += [
+        "Each record you create (node, statement, site, strategy, study result) takes a",
+        "local handle as its id (node:h1, @s1, site:h1); the tool assigns final identifiers.",
+        "Identifiers, provenance, quotations (original_text, source_spans), contributions,",
+        "reportedIn and record metadata are filled by the tool. Propositions, projects,",
+        "canonical strategies and synthesis assessments are derived, never written.",
+        "",
+        "CLASSES",
+    ]
     for name in classes:
         group = schema.group_of_class(name)
-        heading = f"{name}" + (f" (group {group.name}, list {group.statements_slot})"
-                               if group and group.statement_class == name else "")
+        heading = f"{name}" + (
+            f" (group {group.name}, list {group.statements_slot})"
+            if group and group.statement_class == name
+            else ""
+        )
         out += ["", f"{heading}: {_first_sentence(schema.class_description(name))}"]
         for view in schema.authoring_slots(name):
             out.append(_slot_line(schema, view))
@@ -546,9 +722,16 @@ def build_digest(schema: WarpSchema, groups: Iterable[str] | None = None,
     out += ["", "ENUMS"]
     for name in enums:
         values = list(schema.enum_values(name))
-        shown = values if len(values) <= enum_limit else values[:enum_limit] + [f"... ({len(values)} values)"]
-        out += ["", f"{name}: {_first_sentence(schema.sv.get_enum(name).description or '')}",
-                "  " + ", ".join(shown)]
+        shown = (
+            values
+            if len(values) <= enum_limit
+            else values[:enum_limit] + [f"... ({len(values)} values)"]
+        )
+        out += [
+            "",
+            f"{name}: {_first_sentence(schema.sv.get_enum(name).description or '')}",
+            "  " + ", ".join(shown),
+        ]
     if templates:
         out += ["", template_digest(schema, templates)]
     return "\n".join(out)
@@ -560,17 +743,24 @@ def template_digest(schema: WarpSchema, ids: Iterable[str]) -> str:
         template = schema.templates.get(identifier)
         if not template:
             raise KeyError(f"No node template {identifier!r} in WARP {schema.version}")
-        out += ["", f"{identifier} [{template.get('kind', 'class_expression')}, "
-                    f"camo_entity_type {template.get('camo_entity_type', '-')}]: "
-                    f"{_first_sentence(template.get('description', ''))}",
-                f"  name: {template.get('name', '')}"]
+        out += [
+            "",
+            f"{identifier} [{template.get('kind', 'class_expression')}, "
+            f"camo_entity_type {template.get('camo_entity_type', '-')}]: "
+            f"{_first_sentence(template.get('description', ''))}",
+            f"  name: {template.get('name', '')}",
+        ]
         for var in template.get("vars") or []:
             prefixes = " ".join(var.get("allowed_prefixes") or [])
-            out.append(f"  - var {var['name']}: range {var.get('range', '-')}"
-                       + (f" [prefixes {prefixes}]" if prefixes else "")
-                       + f" -- {_first_sentence(var.get('description', ''))}")
+            out.append(
+                f"  - var {var['name']}: range {var.get('range', '-')}"
+                + (f" [prefixes {prefixes}]" if prefixes else "")
+                + f" -- {_first_sentence(var.get('description', ''))}"
+            )
         for refinement in template.get("refinements") or []:
-            out.append(f"  - refinement: {refinement if isinstance(refinement, str) else yaml.safe_dump(refinement).strip()}")
+            out.append(
+                f"  - refinement: {refinement if isinstance(refinement, str) else yaml.safe_dump(refinement).strip()}"
+            )
     return "\n".join(out)
 
 
@@ -593,7 +783,10 @@ def open_schema(snapshot: warp_snapshot.Snapshot | None = None) -> WarpSchema:
 def main(argv: list[str] | None = None) -> int:
     import argparse
     import json
-    parser = argparse.ArgumentParser(description="Inspect or digest the pinned WARP snapshot.")
+
+    parser = argparse.ArgumentParser(
+        description="Inspect or digest the pinned WARP snapshot."
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     digest = sub.add_parser("digest")
     digest.add_argument("--group", action="append")
@@ -607,17 +800,28 @@ def main(argv: list[str] | None = None) -> int:
         print(build_digest(schema, args.group, args.template))
     elif args.command == "groups":
         for group in schema.groups:
-            print(f"{group.name}: {group.statement_class} -> {group.statements_slot}, "
-                  f"{len(group.predicates)} predicates, derived by {group.derivation_script}")
+            print(
+                f"{group.name}: {group.statement_class} -> {group.statements_slot}, "
+                f"{len(group.predicates)} predicates, derived by {group.derivation_script}"
+            )
     else:
         status = 0
         for path in args.files:
             result = schema.inspect(yaml.safe_load(path.read_text(encoding="utf-8")))
-            print(json.dumps({"file": str(path), "groups": result.groups, "valid": result.valid,
-                              "messages": result.validation_messages[:5],
-                              "unknown": [p.as_dict() for p in result.unknown],
-                              "unused": [p.as_dict() for p in result.unused],
-                              "derived_present": result.derived_present}, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "file": str(path),
+                        "groups": result.groups,
+                        "valid": result.valid,
+                        "messages": result.validation_messages[:5],
+                        "unknown": [p.as_dict() for p in result.unknown],
+                        "unused": [p.as_dict() for p in result.unused],
+                        "derived_present": result.derived_present,
+                    },
+                    indent=2,
+                )
+            )
             status |= result.valid is False or bool(result.unknown)
         return int(status)
     return 0
