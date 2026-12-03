@@ -391,24 +391,6 @@ def _derive_name(data: dict) -> str:
     return name or "Unnamed node"
 
 
-def _unflatten_post(post_dict: dict) -> dict:
-    """Convert __ -separated POST keys to nested dicts.
-
-    {'mediation__has_mediator': 'true'} → {'mediation': {'has_mediator': 'true'}}
-    """
-    result: dict = {}
-    for key, value in post_dict.items():
-        if "__" in key:
-            parent, child = key.split("__", 1)
-            if parent not in result:
-                result[parent] = {}
-            if isinstance(result[parent], dict):
-                result[parent][child] = value
-        else:
-            result[key] = value
-    return result
-
-
 def _preprocess_source_document(data: dict) -> dict:
     """Preprocess source document data, calculating derived fields."""
     result = data.copy()

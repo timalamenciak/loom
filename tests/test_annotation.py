@@ -15,27 +15,6 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
-class TestUnflattenPost:
-    def test_flat(self):
-        from apps.annotation.services import _unflatten_post
-
-        data = {"predicate": "positive", "claim_strength": "causal"}
-        assert _unflatten_post(data) == data
-
-    def test_nested(self):
-        from apps.annotation.services import _unflatten_post
-
-        data = {"mediation__has_mediator": "true", "predicate": "positive"}
-        result = _unflatten_post(data)
-        assert result["predicate"] == "positive"
-        assert result["mediation"] == {"has_mediator": "true"}
-
-    def test_empty(self):
-        from apps.annotation.services import _unflatten_post
-
-        assert _unflatten_post({}) == {}
-
-
 class TestDictGetFilter:
     def test_simple_key(self):
         from apps.annotation.templatetags.annotation_extras import dict_get

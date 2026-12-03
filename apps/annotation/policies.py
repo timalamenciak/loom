@@ -7,7 +7,7 @@ surface; they may annotate a document only when they also have an assignment.
 
 from django.core.exceptions import PermissionDenied
 
-from apps.projects.models import Assignment, ProjectMembership
+from apps.projects.models import Assignment, ProjectMembership, Workflow
 
 EDITABLE_ASSIGNMENT_STATUSES = frozenset(
     {
@@ -18,15 +18,21 @@ EDITABLE_ASSIGNMENT_STATUSES = frozenset(
 )
 
 
-def require_annotation_assignment(document, user) -> Assignment:
-    """Return the user's assignment for *document* or deny access."""
+def require_annotation_assignment(
+    document, user, workflow=Workflow.GRAPH
+) -> Assignment:
+    """Return the user's assignment for *document* or deny access.
+
+    An assignment belongs to one workflow; each workflow's views pass their
+    own, so graph views refuse interstitial assignments and the reverse.
+    """
     if not ProjectMembership.objects.filter(
         project=document.project,
         user=user,
     ).exists():
         raise PermissionDenied("You are not a member of this project.")
     try:
-        return Assignment.objects.select_related("graph").get(
+        assignment = Assignment.objects.select_related("graph").get(
             document=document,
             project=document.project,
             annotator=user,
@@ -35,6 +41,13 @@ def require_annotation_assignment(document, user) -> Assignment:
         raise PermissionDenied(
             "This document is not assigned to you for annotation."
         ) from exc
+    if assignment.workflow != workflow:
+        raise PermissionDenied(
+            "This document is assigned to you for "
+            f"{assignment.get_workflow_display().lower()}, not "
+            f"{Workflow(workflow).label.lower()}."
+        )
+    return assignment
 
 
 def assignment_is_editable(assignment: Assignment) -> bool:

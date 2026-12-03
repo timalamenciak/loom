@@ -6,7 +6,7 @@ from apps.schemas.models import SchemaVersion
 from apps.schemas.ontology_inference import infer_ontologies
 from apps.schemas.services import validate_schema_yaml
 
-from .models import Project, ProjectMembership
+from .models import Project, ProjectMembership, Workflow
 from .upload_validation import (
     UploadValidationError,
     validate_bundle_upload,
@@ -55,6 +55,23 @@ class ProjectSettingsForm(forms.ModelForm):
         required=False,
         help_text="Additional configured ontology names or prefixes, comma-separated.",
     )
+    # Defaults for new interstitial papers, kept in Project.interstitial_settings.
+    interstitial_predicate_group = forms.ChoiceField(
+        required=False, label="Default predicate group"
+    )
+    interstitial_extract_model = forms.ChoiceField(
+        required=False, label="Sentence generation model"
+    )
+    interstitial_annotate_model = forms.ChoiceField(
+        required=False, label="Annotation model"
+    )
+    interstitial_judge_model = forms.ChoiceField(required=False, label="Judge model")
+
+    INTERSTITIAL_MODEL_FIELDS = {
+        "extract": "interstitial_extract_model",
+        "annotate": "interstitial_annotate_model",
+        "judge": "interstitial_judge_model",
+    }
 
     class Meta:
         model = Project
@@ -64,6 +81,7 @@ class ProjectSettingsForm(forms.ModelForm):
             "active_schema",
             "auto_infer_ontologies",
             "ontology_names",
+            "interstitial_enabled",
         ]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
@@ -78,12 +96,47 @@ class ProjectSettingsForm(forms.ModelForm):
             (entry["name"], f'{entry["description"]} ({entry["prefix"]})')
             for entry in entries
         ]
+        self._init_interstitial()
         if not self.is_bound and self.project:
             initial_names = set(self.project.ontology_names or [])
             if self.project.auto_infer_ontologies and self.project.active_schema:
                 inferred = infer_ontologies(self.project.active_schema)
                 initial_names.update(item["name"] for item in inferred["matched"])
             self.initial["ontology_names"] = sorted(initial_names)
+
+    def _init_interstitial(self):
+        from apps.interstitial.choices import defaults_choices
+
+        groups, models, judges = defaults_choices()
+        self.fields["interstitial_predicate_group"].choices = groups
+        self.fields["interstitial_extract_model"].choices = models
+        self.fields["interstitial_annotate_model"].choices = models
+        self.fields["interstitial_judge_model"].choices = judges
+        chosen = (self.project.interstitial_settings or {}) if self.project else {}
+        self.initial.setdefault(
+            "interstitial_predicate_group", chosen.get("predicate_group", "")
+        )
+        for step, name in self.INTERSTITIAL_MODEL_FIELDS.items():
+            self.initial.setdefault(name, (chosen.get("models") or {}).get(step, ""))
+
+    def interstitial_settings(self) -> dict:
+        """The chosen defaults, as Project.interstitial_settings keeps them."""
+        cleaned = self.cleaned_data
+        settings = {}
+        if cleaned.get("interstitial_predicate_group"):
+            settings["predicate_group"] = cleaned["interstitial_predicate_group"]
+        models = {
+            step: cleaned[name]
+            for step, name in self.INTERSTITIAL_MODEL_FIELDS.items()
+            if cleaned.get(name)
+        }
+        if models:
+            settings["models"] = models
+        return settings
+
+    def save(self, commit=True):
+        self.instance.interstitial_settings = self.interstitial_settings()
+        return super().save(commit=commit)
 
     def clean_schema_file(self):
         upload = self.cleaned_data.get("schema_file")
@@ -216,11 +269,22 @@ class AssignmentForm(forms.Form):
             label="Assign to",
             empty_label="— select member —",
         )
+        self.fields["workflow"] = forms.ChoiceField(
+            choices=[("", "The member's default")] + list(Workflow.choices),
+            required=False,
+            label="Workflow",
+            help_text="Overrides the member's default for this document only.",
+        )
 
 
 class AddMemberForm(forms.Form):
     username = forms.CharField(max_length=150, label="Username")
     role = forms.ChoiceField(choices=ProjectMembership.ROLE_CHOICES)
+    workflow = forms.ChoiceField(
+        choices=Workflow.choices,
+        initial=Workflow.GRAPH,
+        help_text="How this member annotates the documents assigned to them.",
+    )
 
     def clean_username(self):
         username = self.cleaned_data["username"]

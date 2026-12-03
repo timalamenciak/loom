@@ -1,0 +1,45 @@
+from django.contrib import admin
+
+from .models import InterstitialJob, InterstitialPaper
+
+
+@admin.register(InterstitialPaper)
+class InterstitialPaperAdmin(admin.ModelAdmin):
+    """Read-only: papers change only through the workflow, which audits it."""
+
+    list_display = ["identifier", "assignment", "predicate_group", "busy", "updated_at"]
+    list_filter = ["busy", "predicate_group"]
+    search_fields = ["identifier", "assignment__document__title"]
+    readonly_fields = [
+        "identifier",
+        "assignment",
+        "state",
+        "predicate_group",
+        "busy",
+        "warp_commit",
+        "created_at",
+        "updated_at",
+    ]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(InterstitialJob)
+class InterstitialJobAdmin(admin.ModelAdmin):
+    list_display = ["pk", "paper", "step", "status", "requested_by", "created_at"]
+    list_filter = ["status", "step"]
+    readonly_fields = [
+        "paper",
+        "step",
+        "profile",
+        "status",
+        "requested_by",
+        "error",
+        "created_at",
+        "started_at",
+        "finished_at",
+    ]
+
+    def has_add_permission(self, request):
+        return False

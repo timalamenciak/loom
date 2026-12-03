@@ -11,9 +11,15 @@
   <h1>{{ document.title }}</h1>
   <div class="header-actions">
     {% for a in assignments %}{% if a.annotator == request.user %}
+    {% if a.workflow == "interstitial" %}
+    <a href="{% url 'interstitial-review' a.pk %}"
+       class="btn btn-primary"
+       title="Open the interstitial sentences workspace for this paper">Start annotating</a>
+    {% else %}
     <a href="{% url 'annotate' pk=project.pk doc_pk=document.pk %}"
        class="btn btn-primary"
        title="Open the annotation workspace for this paper">Start annotating</a>
+    {% endif %}
     {% endif %}{% endfor %}
     {% if not document.has_pdf %}
     <a href="{% url 'document-attach-pdf' project.pk document.pk %}"
@@ -53,12 +59,17 @@
 {% if assignments %}
 <table class="data-table" style="max-width:600px">
   <thead>
-    <tr><th>Annotator</th><th>Status</th><th>Assigned</th><th>Last activity</th></tr>
+    <tr><th>Annotator</th><th>Workflow</th><th>Status</th><th>Assigned</th><th>Last activity</th></tr>
   </thead>
   <tbody>
     {% for a in assignments %}
     <tr>
       <td>{{ a.annotator.username }}</td>
+      <td class="muted">
+        {% if a.workflow == "interstitial" and a.status != "assigned" %}
+        <a href="{% url 'interstitial-reviewer' a.pk %}">{{ a.get_workflow_display }}</a>
+        {% else %}{{ a.get_workflow_display }}{% endif %}
+      </td>
       <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
       <td class="muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
       <td class="muted">{{ a.updated_at|timesince }} ago</td>

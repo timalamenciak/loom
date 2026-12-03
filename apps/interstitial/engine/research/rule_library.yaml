@@ -1,0 +1,493 @@
+format: corpus-rule-library/1
+rules_version: corpus-rules/1
+name: starter
+library_version: 5
+created: '2026-11-30T10:43:06.152226+00:00'
+rules:
+  rule:core:0001:
+    rule_id: rule:core:0001
+    versions:
+    - format: corpus-rule/1
+      rules_version: corpus-rules/1
+      rule_id: rule:core:0001
+      version: 1
+      name: active transitive directed effect
+      status: experimental
+      pattern_families: []
+      match:
+        voice: active
+        root:
+          pos:
+          - VERB
+          lemma:
+          - decrease
+          - enhance
+          - improve
+          - increase
+          - lower
+          - raise
+          - reduce
+        dependency:
+        - from: root
+          dep: nsubj
+          pos:
+          - NOUN
+          - PROPN
+          bind: source
+        - from: root
+          dep: dobj
+          pos:
+          - NOUN
+          - PROPN
+          bind: target
+        require:
+          negation: false
+        exclude:
+        - lemma_anywhere:
+          - associate
+          - correlate
+      assign:
+        source_entity:
+          from: source
+          span: subtree
+        target_entity:
+          from: target
+          span: subtree
+        predicate:
+          from: root
+          span: token
+      predicate:
+        from: root
+        by:
+          lemma:
+            increase: INCREASES
+            enhance: INCREASES
+            raise: INCREASES
+            improve: INCREASES
+            reduce: DECREASES
+            decrease: DECREASES
+            lower: DECREASES
+      modality:
+        from: parse
+        default: OBSERVED
+      output:
+        controlled_sentence: built from the assigned roles
+        sentence: '{source_entity} {predicate} {target_entity}.'
+      notes: 'The commonest result sentence in the corpus: a treatment as the subject,
+        a measured variable as the object, and a verb of increase or decrease. Example:
+        "The grazing treatment increased plant diversity." Association wording is
+        excluded so a correlation cannot be read as a cause.'
+      provenance:
+        author: human
+        author_name: interstitial sentences tool
+        generation_method: written by hand against the parser's labels (PARSING.md)
+          and the predicate registry (CNL.md), then checked against real parses
+        created: '2026-11-30T10:43:06.152226+00:00'
+        source_examples: []
+        positive_examples: []
+        negative_examples: []
+        revisions:
+        - at: '2026-11-30T10:43:06.152226+00:00'
+          version: 1
+          author: human
+          author_name: interstitial sentences tool
+          reason: created
+        status_history:
+        - at: '2026-11-30T10:43:06.152226+00:00'
+          status: proposed
+          by: interstitial sentences tool
+          reason: created
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: experimental
+          by: interstitial sentences tool
+          reason: hand-written and checked against real parses; not yet evaluated
+            on a corpus of distinct documents, so not promoted
+          from: proposed
+          version: 1
+        validation: []
+        known_failures:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"The revised protocol increased the sampling effort." (a methods
+            sentence)'
+          expected: 'nothing: neither the subject nor the object is an ecological
+            variable'
+          produced: '[The revised protocol] OBSERVED INCREASES [the sampling effort]
+            . The rule has no notion of what a study entity is, so a sentence about
+            the study design reads as a finding. A pronoun subject is already excluded
+            by the NOUN/PROPN constraint; a noun one is not.'
+          by: written by hand
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"The grazing treatment increased plant diversity in the uplands."'
+          expected: INCREASES with WHERE [in the uplands]
+          produced: 'INCREASES with no context: this rule writes no contextual qualifier,
+            so the restriction to the uplands is lost'
+          by: written by hand
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"The grazing treatment altered plant diversity."'
+          expected: INFLUENCES
+          produced: 'nothing: en_core_web_sm tags ''altered'' as an adjective, leaving
+            the sentence with no verbal root (see PARSING.md)'
+          by: written by hand
+    current: 1
+  rule:core:0002:
+    rule_id: rule:core:0002
+    versions:
+    - format: corpus-rule/1
+      rules_version: corpus-rules/1
+      rule_id: rule:core:0002
+      version: 1
+      name: negated active transitive directed effect
+      status: experimental
+      pattern_families: []
+      match:
+        voice: active
+        root:
+          pos:
+          - VERB
+          lemma:
+          - decrease
+          - enhance
+          - improve
+          - increase
+          - lower
+          - raise
+          - reduce
+        dependency:
+        - from: root
+          dep: nsubj
+          pos:
+          - NOUN
+          - PROPN
+          bind: source
+        - from: root
+          dep: dobj
+          pos:
+          - NOUN
+          - PROPN
+          bind: target
+        require:
+          negation: true
+        exclude:
+        - lemma_anywhere:
+          - associate
+          - correlate
+      assign:
+        source_entity:
+          from: source
+          span: subtree
+        target_entity:
+          from: target
+          span: subtree
+        predicate:
+          from: root
+          span: token
+      predicate:
+        from: root
+        by:
+          lemma:
+            increase: INCREASES
+            enhance: INCREASES
+            raise: INCREASES
+            improve: INCREASES
+            reduce: DECREASES
+            decrease: DECREASES
+            lower: DECREASES
+      modality:
+        from: parse
+        default: OBSERVED
+      output:
+        controlled_sentence: built from the assigned roles
+        sentence: '{source_entity} {predicate} {target_entity}.'
+      notes: 'The same structure with the negation the parse found, written as NOT
+        in the controlled sentence. Example: "The grazing treatment did not increase
+        plant diversity." Kept as a separate rule from rule:core:0001 so neither can
+        fire on the other''s sentences, and so a denied claim is never silently turned
+        into a measured null - NO_DETECTED_EFFECT_ON is a different predicate and
+        no rule here produces it.'
+      provenance:
+        author: human
+        author_name: interstitial sentences tool
+        generation_method: written by hand against the parser's labels (PARSING.md)
+          and the predicate registry (CNL.md), then checked against real parses
+        created: '2026-11-30T10:43:06.152863+00:00'
+        source_examples: []
+        positive_examples: []
+        negative_examples: []
+        revisions:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          author: human
+          author_name: interstitial sentences tool
+          reason: created
+        status_history:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: proposed
+          by: interstitial sentences tool
+          reason: created
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: experimental
+          by: interstitial sentences tool
+          reason: hand-written and checked against real parses; not yet evaluated
+            on a corpus of distinct documents, so not promoted
+          from: proposed
+          version: 1
+        validation: []
+        known_failures:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"The grazing treatment did not increase plant diversity in the uplands."'
+          expected: NOT INCREASES, with WHERE [in the uplands]
+          produced: 'NOT INCREASES with no context: this rule writes no contextual
+            qualifier'
+          by: written by hand
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"The grazing treatment showed no detectable effect on plant diversity."'
+          expected: NO_DETECTED_EFFECT_ON, a measured null
+          produced: 'nothing: ''showed'' is not in this rule''s lemma table, and that
+            is deliberate - a measured null is a different predicate from a denied
+            claim and no rule here produces it'
+          by: written by hand
+    current: 1
+  rule:core:0003:
+    rule_id: rule:core:0003
+    versions:
+    - format: corpus-rule/1
+      rules_version: corpus-rules/1
+      rule_id: rule:core:0003
+      version: 1
+      name: passive directed effect with an agent
+      status: experimental
+      pattern_families: []
+      match:
+        voice: passive
+        root:
+          pos:
+          - VERB
+          lemma:
+          - decrease
+          - enhance
+          - improve
+          - increase
+          - lower
+          - raise
+          - reduce
+        dependency:
+        - from: root
+          dep: agent
+          lemma:
+          - by
+          bind: via
+        - from: via
+          dep: pobj
+          pos:
+          - NOUN
+          - PROPN
+          bind: source
+        - from: root
+          dep: nsubjpass
+          pos:
+          - NOUN
+          - PROPN
+          bind: target
+        require:
+          negation: false
+        exclude:
+        - lemma_anywhere:
+          - associate
+          - correlate
+      assign:
+        source_entity:
+          from: source
+          span: subtree
+        target_entity:
+          from: target
+          span: subtree
+        predicate:
+          from: root
+          span: token
+      predicate:
+        from: root
+        by:
+          lemma:
+            increase: INCREASES
+            enhance: INCREASES
+            raise: INCREASES
+            improve: INCREASES
+            reduce: DECREASES
+            decrease: DECREASES
+            lower: DECREASES
+      modality:
+        from: parse
+        default: OBSERVED
+      output:
+        controlled_sentence: built from the assigned roles
+        sentence: '{source_entity} {predicate} {target_entity}.'
+      notes: 'The passive form, where the agent is the source and the grammatical
+        subject is the target. Example: "Plant diversity was increased by the grazing
+        treatment." The point of having it is directionality: reading the subject
+        as the source here would reverse every claim it produces.'
+      provenance:
+        author: human
+        author_name: interstitial sentences tool
+        generation_method: written by hand against the parser's labels (PARSING.md)
+          and the predicate registry (CNL.md), then checked against real parses
+        created: '2026-11-30T10:43:06.152863+00:00'
+        source_examples: []
+        positive_examples: []
+        negative_examples: []
+        revisions:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          author: human
+          author_name: interstitial sentences tool
+          reason: created
+        status_history:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: proposed
+          by: interstitial sentences tool
+          reason: created
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: experimental
+          by: interstitial sentences tool
+          reason: hand-written and checked against real parses; not yet evaluated
+            on a corpus of distinct documents, so not promoted
+          from: proposed
+          version: 1
+        validation: []
+        known_failures:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"Plant diversity was increased."'
+          expected: nothing, or an INCREASES with an unresolved source
+          produced: 'nothing: there is no agent to bind, so the rule abstains'
+          by: written by hand
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"Plant diversity was increased by grazing in the uplands."'
+          expected: INCREASES with WHERE [in the uplands]
+          produced: 'INCREASES with no context, like rule:core:0001: no rule in this
+            library writes a contextual qualifier'
+          by: written by hand
+    current: 1
+  rule:core:0004:
+    rule_id: rule:core:0004
+    versions:
+    - format: corpus-rule/1
+      rules_version: corpus-rules/1
+      rule_id: rule:core:0004
+      version: 1
+      name: passive association with a prepositional object
+      status: experimental
+      pattern_families: []
+      match:
+        voice: passive
+        root:
+          pos:
+          - VERB
+          lemma:
+          - associate
+          - correlate
+        dependency:
+        - from: root
+          dep: nsubjpass
+          pos:
+          - NOUN
+          - PROPN
+          bind: source
+        - from: root
+          dep: prep
+          lemma:
+          - with
+          bind: via
+        - from: via
+          dep: pobj
+          pos:
+          - NOUN
+          - PROPN
+          bind: target
+        require:
+          negation: false
+      assign:
+        source_entity:
+          from: source
+          span: subtree
+        target_entity:
+          from: target
+          span: subtree
+        predicate:
+          from: root
+          span: token
+      predicate:
+        normalize: ASSOCIATED_WITH
+      modality:
+        from: parse
+        default: OBSERVED
+      output:
+        controlled_sentence: built from the assigned roles
+        sentence: '{source_entity} is associated with {target_entity}.'
+      notes: '"X was associated with Y" and "X was correlated with Y", normalized
+        to ASSOCIATED_WITH and never to a causal predicate. Example: "Soil moisture
+        was associated with seedling survival."'
+      provenance:
+        author: human
+        author_name: interstitial sentences tool
+        generation_method: written by hand against the parser's labels (PARSING.md)
+          and the predicate registry (CNL.md), then checked against real parses
+        created: '2026-11-30T10:43:06.152863+00:00'
+        source_examples: []
+        positive_examples: []
+        negative_examples: []
+        revisions:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          author: human
+          author_name: interstitial sentences tool
+          reason: created
+        status_history:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: proposed
+          by: interstitial sentences tool
+          reason: created
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          status: experimental
+          by: interstitial sentences tool
+          reason: hand-written and checked against real parses; not yet evaluated
+            on a corpus of distinct documents, so not promoted
+          from: proposed
+          version: 1
+        validation: []
+        known_failures:
+        - at: '2026-11-30T10:43:06.152863+00:00'
+          version: 1
+          case: '"Soil moisture was associated with seedling survival, but only in
+            wet years."'
+          expected: ASSOCIATED_WITH with a contextual qualifier
+          produced: 'ASSOCIATED_WITH with no qualifier: this rule writes no context,
+            so the restriction is lost'
+          by: written by hand
+    current: 1
+history:
+- at: '2026-11-30T10:43:06.152863+00:00'
+  action: added
+  rule_id: rule:core:0001
+  version: 1
+  status: experimental
+- at: '2026-11-30T10:43:06.152863+00:00'
+  action: added
+  rule_id: rule:core:0002
+  version: 1
+  status: experimental
+- at: '2026-11-30T10:43:06.152863+00:00'
+  action: added
+  rule_id: rule:core:0003
+  version: 1
+  status: experimental
+- at: '2026-11-30T10:43:06.152863+00:00'
+  action: added
+  rule_id: rule:core:0004
+  version: 1
+  status: experimental

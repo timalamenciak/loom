@@ -31,3 +31,8 @@ htmlcov/
 # OS
 .DS_Store
 Thumbs.db
+
+# Interstitial engine: the WARP snapshot is acquired, not authored
+# (python manage.py interstitial warp_snapshot acquire), and is hash-verified
+# against config/interstitial/warp_dependency.yaml on every load.
+config/interstitial/warp_snapshots/

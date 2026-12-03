@@ -59,7 +59,7 @@
           <span class="tag tag-none">None</span>
         {% endif %}
       </td>
-      <td>{{ a.annotator.username|default:"—" }}</td>
+      <td>{{ a.annotator.username|default:"—" }}{% if a.workflow == "interstitial" %} <span class="muted" title="Interstitial sentences">(IS)</span>{% endif %}</td>
       <td>
         {% if a %}
           <span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span>
@@ -79,7 +79,11 @@
         <a href="{% url 'document-attach-pdf' project.pk doc.pk %}" class="action-link">Attach PDF</a>
         {% endif %}
         {% if a and a.status != "assigned" %}
+        {% if a.workflow == "interstitial" %}
+        <a href="{% url 'interstitial-reviewer' a.pk %}" class="action-link">Review</a>
+        {% else %}
         <a href="{% url 'review-document' project.pk doc.pk %}" class="action-link">Review</a>
+        {% endif %}
         {% endif %}
       </td>
     </tr>
@@ -103,17 +107,18 @@
 {% if my_assignments %}
 <table class="data-table">
   <thead>
-    <tr><th>Title</th><th>Text</th><th>Status</th><th>Assigned</th></tr>
+    <tr><th>Title</th><th>Text</th><th>Workflow</th><th>Status</th><th>Assigned</th></tr>
   </thead>
   <tbody>
     {% for a in my_assignments %}
     <tr>
-      <td><a href="{% url 'document-detail' project.pk a.document.pk %}">{{ a.document.title|truncatechars:70 }}</a></td>
+      <td>{% if a.workflow == "interstitial" %}<a href="{% url 'interstitial-review' a.pk %}">{% else %}<a href="{% url 'document-detail' project.pk a.document.pk %}">{% endif %}{{ a.document.title|truncatechars:70 }}</a></td>
       <td>
         {% if a.document.text_source == "pdf" %}<span class="tag tag-pdf">PDF</span>
         {% elif a.document.text_source == "abstract" %}<span class="tag tag-abs">Abstract</span>
         {% else %}<span class="tag tag-none">None</span>{% endif %}
       </td>
+      <td class="muted">{{ a.get_workflow_display }}</td>
       <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
       <td class="muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
     </tr>

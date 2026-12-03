@@ -1,0 +1,179 @@
+CAMO digest, schema version 0.9.0
+
+CLASSES
+
+CausalNode: A node in the labeled property graph representing a causally active ecological entity — specifically, a state or change in state of an environmental variable...
+  - id: uriorcurie [required] -- Unique node identifier.
+  - name: string [required, free text] -- Human-readable composed label for the node.
+  - entity_type: EntityTypeEnum -- High-level category of the ecological entity, for semantic disambiguation.
+  - entity_term: uriorcurie | string [required] -- The core ecological entity as an ontology CURIE, or free text when no cached ontology term matches yet.
+  - measured_attribute: uriorcurie | string -- The measurable attribute of the entity that participates in the causal relationship.
+  - state_or_change_qualifier: StateOrChangeQualifierEnum -- Qualifier indicating the state or change in the attribute, including cases where the attribute is present, absent, or unchanged.
+  - applied_to: AppliedToEntity [list] -- The entity or entities that this node is directed at, acts upon, or whose scope the measurement spans.
+  - components: QuantityValue [list] -- For management_intervention nodes that apply a mixture or package, what it contained: one entry per component, with the taxon or material in counted_entity a...
+  - spatial_grain: QuantityValue -- For environmental_variable nodes, the area of the sampling unit the measurement was made on, e.g. 1 m2 quadrats.
+  - nativeness_basis: NativenessBasisEnum -- For nodes whose applied_to names native or non-native species, how nativeness was assigned.
+
+CausalEdge: An edge in the labeled property graph representing a causal relationship.
+  - id: string [required, free text] -- Unique edge identifier.
+  - subject: CausalNode [required] -- Node ID of the cause entity.
+  - predicate: CausalPredicateEnum [required] -- Edge type from controlled vocabulary.
+  - object: CausalNode [required] -- Node ID of the effect entity.
+  - negated: boolean -- True if the source reports that the relationship does NOT hold — a null result.
+  - causal_language: ClaimStrengthEnum [required] -- How strong is the causal language used?
+  - ecosystem_context: EcosystemFunctionalGroupEnum -- The IUCN Global Ecosystem Typology Level 3 ecosystem functional group in which this causal relationship was observed, represented by an ELMO ecosystem type t...
+  - comparator: ComparatorAnnotation [list] -- What the effect described by this edge was assessed relative to.
+  - dose: QuantityValue -- The level or range of the subject intervention or driver that this edge reports on, e.g. an initial planting density of 5 to 11 ramets/m2.
+  - philosophical_accounts: PhilosophicalAccountEnum [required, list] -- Which philosophical account(s) of causation does this claim invoke?
+  - necessity: FeatureAssertionEnum -- Whether the cause is characterized as necessary for the effect.
+  - sufficiency: FeatureAssertionEnum -- Whether the cause is characterized as sufficient for the effect.
+  - direction: DirectionAnnotation -- Annotation of causal direction and evidence for direction.
+  - temporal_ordering: FeatureAssertionEnum -- Whether temporal ordering between cause and effect is addressed.
+  - mediation: MediationAnnotation -- Annotation of any mediating pathway between cause and effect.
+  - moderation: ModerationAnnotation -- Annotation of any moderator or effect modifier for the causal relationship.
+  - strength: StrengthAnnotation -- Annotation of the reported strength or magnitude of the causal relationship.
+  - specificity: FeatureAssertionEnum -- Whether the causal relationship is characterized as specific to particular causes or effects.
+  - stability: FeatureAssertionEnum -- Whether the causal relationship is characterized as stable across contexts or conditions.
+  - scope: ScopeEnum -- What the claim is about: one case (assertional), some cases under stated conditions (contingent), typical cases (prototypical) or all cases (universal).
+  - determinism: DeterminismEnum -- Whether the causal relationship frames the underlying process as deterministic or indeterministic, or uses probability only to express epistemic uncertainty.
+  - proximate_distal: ProximateDistalEnum -- Whether the cause is positioned as proximate, distal, or both.
+  - contributing_sole: ContributingSoleEnum -- Whether the cause is presented as a sole cause or contributing cause.
+  - reversibility: ReversibilityEnum -- Whether removing the cause is characterized as reversing the effect.
+  - proportionality: FeatureAssertionEnum -- Whether the cause is characterized at a proportional level of specificity.
+  - context_dependence: ContextAnnotation -- Annotation of scope conditions or context dependence for the causal relationship.
+  - evidential_basis: EvidentialBasis -- Annotation of the evidence type and evidence object supporting the claim.
+  - temporal_extent: TemporalExtent -- The temporal window over which this causal effect was observed.
+
+AppliedToEntity: A structured entity reference used by the CausalNode.applied_to slot.
+  - entity_type: EntityTypeEnum -- High-level category of the target entity.
+  - entity_term: uriorcurie | string [required] -- The target entity as an ontology CURIE (preferred) or free text.
+
+QuantityValue: A reported quantity: a single value or a range, its unit, and the entity being counted or measured.
+  - numeric_value: float -- A single reported value.
+  - minimum_value: float -- Lower bound of a reported range or threshold, inclusive.
+  - maximum_value: float -- Upper bound of a reported range, inclusive.
+  - unit: uriorcurie -- Unit of the value, as a QUDT unit (preferred) or UO term, matching ParameterOption.unit.
+  - counted_entity: AppliedToEntity -- What is counted or measured, when the unit alone does not say, e.g. ramets of Sanguinaria canadensis in "9 ramets/m2".
+  - verbatim: string [free text] -- The quantity as the source states it, e.g. '9 and 11 ramets/m2'.
+
+ComparatorAnnotation: One comparison arm of a causal edge; an edge lists one per arm (see CausalEdge.comparator).
+  - status: FeatureAssertionEnum -- Assertion status for the comparator annotation.
+  - comparator_type: ComparatorTypeEnum -- The basis against which the effect was assessed.
+  - comparator_description: string [free text] -- The comparison arm as the source names it, verbatim or near-verbatim.
+  - comparator_node_id: uriorcurie -- Node ID of the comparison arm, where that arm is itself annotated as a node.
+
+DirectionAnnotation: Direction and asymmetry of the causal relationship.
+  - status: DirectionStatusEnum -- Assertion status for the direction annotation.
+  - evidence_for_direction: DirectionEvidenceEnum -- Evidence used to establish the direction of causation.
+
+MediationAnnotation: Whether a mediating pathway is identified between cause and effect.
+  - status: FeatureAssertionEnum -- Assertion status for the mediation annotation.
+  - mediator_node_ids: uriorcurie [list] -- Node IDs of mediating entities.
+  - pathway_description: string [free text] -- Free-text description of the mediating pathway.
+
+ModerationAnnotation: Whether effect modification by a third variable is noted.
+  - status: FeatureAssertionEnum -- Assertion status for the moderation annotation.
+  - moderator_node_ids: uriorcurie [list] -- Node IDs of moderating entities.
+  - interaction_type: InteractionTypeEnum -- Type of interaction or effect modification described.
+
+StrengthAnnotation: Effect size, magnitude, or dose-response characterization.
+  - status: FeatureAssertionEnum -- Assertion status for the strength annotation.
+  - quantitative_value: string [free text] -- Effect size as reported: 'RR = 2.0', 'd = 0.8', '60% reduction'.
+  - quantitative_numeric: float -- Numeric value extracted for computation (e.g., FCM weight derivation).
+  - effect_metric: EffectMetricEnum -- Metric of quantitative_numeric.
+  - interval_lower: float -- Lower bound of the reported interval around quantitative_numeric.
+  - interval_upper: float -- Upper bound of the reported interval around quantitative_numeric.
+  - interval_level: float -- Coverage of the interval as a proportion, e.g. 0.95.
+  - interval_type: IntervalTypeEnum -- Kind of interval reported.
+  - qualitative_descriptor: StrengthQualitativeEnum -- Qualitative descriptor of the causal relationship strength.
+  - dose_response: boolean -- Is a dose-response or gradient relationship described?
+  - dose_response_shape: DoseResponseShapeEnum -- Shape of the dose-response relationship, when one is described.
+
+ContextAnnotation: Scope conditions or enabling conditions for the causal relationship.
+  - status: FeatureAssertionEnum -- Assertion status for the context annotation.
+  - scope_conditions: uriorcurie | string [list] -- Named conditions under which the relationship holds.
+  - geographic_scope: string [free text] -- Geographic scope of the claim.
+  - temporal_scope: string [free text] -- Temporal scope of the claim.
+  - ecosystem_scope: EcosystemFunctionalGroupEnum -- Ecosystem type scope, mapped to IUCN GET.
+
+EvidentialBasis: Operationalizes Illari's type/object distinction and the Russo-Williamson Thesis at the article-annotation level.
+  - evidence_types: EvidenceTypeEnum [list] -- TYPE of evidence: what kind of study or reasoning.
+  - evidence_objects: EvidenceObjectEnum [list] -- OBJECT of evidence: whether it supports correlation, mechanism, or both.
+
+TemporalExtent: The temporal window over which a causal effect was observed or measured.
+  - duration_months: float -- Duration of the observed causal effect in months.
+  - duration_text: string [free text] -- Free-text description of the temporal extent as stated in the source.
+  - lag_months: float -- Time lag between the cause and the onset of the effect, in months.
+  - observation_grain: string [free text] -- The temporal grain at which the effect was measured.
+  - observation_seasons: string [list, free text] -- Seasons during which the effect was observed, if seasonally restricted.
+
+ENUMS
+
+EntityTypeEnum: The type of ecological entity at the core of a node, following ELMO's distinction between environmental variables and environmental processes.
+  environmental_variable, environmental_process, management_intervention, taxon
+
+StateOrChangeQualifierEnum: Qualifier indicating the state or change in the variable's attribute.
+  increased, decreased, present, absent, introduced, removed, unchanged, occurred, initiated, terminated, ongoing, interrupted, aborted
+
+NativenessBasisEnum: How the source decided which taxa counted as native.
+  regional_flora_or_fauna, national_checklist, author_judgement, not_reported
+
+CausalPredicateEnum: Controlled predicate vocabulary for causal edges, grounded primarily in CAMO and cross-linked to Biolink / RO where possible.
+  causes, contributes_to, associated_with, prevents, enables, disrupts, regulates, mediates, moderates, precedes, correlated_with
+
+ClaimStrengthEnum: Four-level causal language strength scale, adapted from Yu et al.
+  no_relationship, associational, uncertain_causal, direct_causal
+
+EcosystemFunctionalGroupEnum: IUCN Global Ecosystem Typology Level 3 ecosystem functional groups as represented by ELMO ecosystem type terms.
+  tropical_subtropical_lowland_rainforests, tropical_subtropical_dry_forests_and_thickets, tropical_subtropical_montane_rainforests, tropical_heath_forests, boreal_and_temperate_high_montane_forests_and_woodlands, deciduous_temperate_forests, oceanic_cool_temperate_rainforests, warm_temperate_laurophyll_forests, temperate_pyric_humid_forests, temperate_pyric_sclerophyll_forests_and_woodlands, seasonally_dry_tropical_shrublands, seasonally_dry_temperate_heaths_and_shrublands, cool_temperate_heathlands, young_rocky_pavements_screes_and_lava_flows, trophic_savannas, pyric_tussock_savannas, hummock_savannas, temperate_woodlands, temperate_subhumid_grasslands, semi_desert_steppe, succulent_or_thorny_deserts_and_semi_deserts, sclerophyll_hot_deserts_and_semi_deserts, cool_deserts_and_semi_deserts, hyper_arid_deserts, ice_sheets_glaciers_and_perennial_snowfields, polar_alpine_cliffs_screes_outcrops_and_lava_flows, polar_tundra_and_deserts, temperate_alpine_grasslands_and_shrublands, sown_pastures_and_fields, plantations, urban_and_industrial_ecosystems, derived_semi_natural_pastures_and_oldfields, aerobic_caves, endolithic_systems, anthropogenic_subterranean_voids, underground_streams_and_pools, groundwater_ecosystems, water_pipes_and_subterranean_canals, flooded_mines_and_other_voids, anchialine_caves, anchialine_pools, sea_caves, tropical_flooded_forests_and_peat_forests, subtropical_temperate_forested_wetlands, permanent_marshes, seasonal_floodplain_marshes, episodic_arid_floodplains, boreal_temperate_and_montane_peat_bogs, boreal_and_temperate_fens, permanent_upland_streams, permanent_lowland_rivers, freeze_thaw_rivers_and_streams, seasonal_upland_streams, seasonal_lowland_rivers, episodic_arid_rivers, large_lowland_rivers, large_permanent_freshwater_lakes, small_permanent_freshwater_lakes, seasonal_freshwater_lakes, freeze_thaw_freshwater_lakes, ephemeral_freshwater_lakes, permanent_salt_and_soda_lakes, ephemeral_salt_lakes, artesian_springs_and_oases, geothermal_pools_and_wetlands, subglacial_lakes, large_reservoirs, rice_paddies, freshwater_aquafarms, canals_ditches_and_drains, deepwater_coastal_inlets, permanently_open_riverine_estuaries_and_bays, intermittently_closed_and_open_lakes_and_lagoons, seagrass_meadows, kelp_forests, photic_coral_reefs, shellfish_beds_and_reefs, photo_limited_marine_animal_forests, subtidal_rocky_reefs, subtidal_sand_beds, subtidal_mud_plains, upwelling_zones, rhodolith_maerl_beds, epipelagic_ocean_waters, mesopelagic_ocean_waters, bathypelagic_ocean_waters, abyssopelagic_ocean_waters, sea_ice, continental_and_island_slopes, submarine_canyons, abyssal_plains, seamounts_ridges_and_plateaus, deepwater_biogenic_beds, hadal_trenches_and_troughs, chemosynthetically_based_ecosystems, submerged_artificial_structures, rocky_shorelines, muddy_shorelines, sandy_shorelines, boulder_and_cobble_shores, coastal_shrublands_and_grasslands, large_seabird_and_pinniped_colonies, artificial_shorelines, coastal_river_deltas, intertidal_forests_and_shrublands, coastal_saltmarshes_and_reedbeds, tropical_alpine_grasslands_and_herbfields, annual_croplands, constructed_lacustrine_wetlands, marine_aquafarms
+
+PhilosophicalAccountEnum: The philosophical account of causation invoked by a causal claim, per Illari and Russo's (2014) mosaic.
+  counterfactual, probabilistic, interventionist, transmission, mechanistic, regularity, inus_component, agency
+
+FeatureAssertionEnum: Four-value assertion status for causal features.
+  explicitly_asserted, implicitly_assumed, explicitly_denied, not_addressed
+
+ScopeEnum: What a claim is about, following Vogt's semantic unit types.
+  assertional, contingent, prototypical, universal, unclear
+
+DeterminismEnum: Whether the causal relationship frames the underlying process as deterministic or indeterministic, or uses probability only to express epistemic uncertainty.
+  deterministic_process, indeterministic_process, epistemic_probability_only, ambiguous, not_addressed
+
+ProximateDistalEnum: Whether the cause is positioned as proximate, distal, or both.
+  proximate, distal, both_specified, not_addressed
+
+ContributingSoleEnum: Whether the cause is presented as the sole cause or a contributing cause.
+  sole_cause, contributing_cause, not_addressed
+
+ReversibilityEnum: Whether removing the cause undoes the effect.
+  reversible, irreversible, partially_reversible, hysteresis, not_addressed
+
+ComparatorTypeEnum: The basis against which the effect described by an edge was assessed — what the claim is relative to.
+  untreated_control, reference_undisturbed, pre_treatment_baseline, alternative_treatment, passive_management_arm, spatial_or_temporal_control, not_reported, not_applicable
+
+DirectionStatusEnum: Whether and how the direction of causation is stated.
+  asserted, uncertain, bidirectional, not_addressed
+
+DirectionEvidenceEnum: How direction of causation is established.
+  experimental, temporal_precedence, theoretical, natural_experiment, structural_model
+
+InteractionTypeEnum: The kind of interaction or effect modification described.
+  synergistic, antagonistic, qualitative, quantitative, not_specified
+
+EffectMetricEnum: The metric of a reported effect size.
+  raw_mean_difference, standardized_mean_difference, log_response_ratio, percent_change, risk_ratio, odds_ratio, correlation_coefficient, regression_coefficient, other
+
+IntervalTypeEnum: The kind of uncertainty interval reported around an effect size.
+  confidence, credible, standard_error_range, standard_deviation_range
+
+StrengthQualitativeEnum: Qualitative categories for the reported strength of a causal relationship.
+  strong, moderate, weak, negligible, not_specified
+
+DoseResponseShapeEnum: The shape of a reported dose-response relationship.
+  monotonic, threshold, saturating, unimodal, none, not_reported
+
+EvidenceTypeEnum: TYPE of evidence per Illari's type/object distinction: what kind of study or reasoning produced the evidence.
+  randomized_experiment, natural_experiment, quasi_experiment, observational_longitudinal, observational_cross_sectional, mechanistic_study, structural_equation_model, meta_analysis, systematic_review, modeling_simulation, expert_judgment, case_study, theoretical, indigenous_knowledge, practitioner_experience
+
+EvidenceObjectEnum: OBJECT of evidence per the Russo-Williamson Thesis: whether the evidence supports correlation (difference-making), mechanism (production), or both.
+  correlation, mechanism, both

@@ -1,0 +1,36 @@
+{
+  "model": "gemma4:31b",
+  "backend": "ollama",
+  "result": {
+    "action": "reuse",
+    "target_id": "ecoskos:0000001",
+    "broader": "",
+    "definition": "Deliberate human movement of living plants, or whole rooted plant material, from one site to another, as when a species is transplanted into a restoration site.",
+    "synonyms": [
+      "transplanting",
+      "plant translocation process"
+    ],
+    "reason": "The concept 'transplanting' is an exact match for the EcoSKOS concept 'plant translocation' (ecoskos:0000001), which explicitly includes 'transplanting' as a synonym and shares the same definition of moving whole rooted plants into a restoration site."
+  },
+  "guarded_result": {
+    "action": "reuse",
+    "target_id": "ecoskos:0000001",
+    "broader": "",
+    "definition": "Deliberate human movement of living plants, or whole rooted plant material, from one site to another, as when a species is transplanted into a restoration site.",
+    "synonyms": [
+      "transplanting",
+      "plant translocation process"
+    ],
+    "reason": "The concept 'transplanting' is an exact match for the EcoSKOS concept 'plant translocation' (ecoskos:0000001), which explicitly includes 'transplanting' as a synonym and shares the same definition of moving whole rooted plants into a restoration site."
+  },
+  "problems": [],
+  "usage": {
+    "stop_reason": "end_turn",
+    "attempts": 1,
+    "input_tokens": 1166,
+    "output_tokens": 162,
+    "cache_read_input_tokens": null,
+    "cache_creation_input_tokens": null,
+    "temperature": 0.0
+  }
+}

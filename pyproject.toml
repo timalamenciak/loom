@@ -8,14 +8,13 @@ dynamic = ["version"]
 description = "Causal Mosaic annotation workbench"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 authors = [
     {name = "Tim Alamenciak", email = "tim.alamenciak@gmail.com"},
 ]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
@@ -33,6 +32,21 @@ dependencies = [
     "pdfplumber>=0.11",
     # Server-side markdown rendering for canonical_markdown in annotation view
     "markdown>=3.6",
+    # The interstitial engine (apps/interstitial/engine). Light enough for the
+    # web image; the heavy parts are the `interstitial` extra below.
+    "pydantic>=2.0",
+    # Imported at the top of warp_adapter through linkml_runtime; stated rather
+    # than inherited.
+    "rdflib>=7,<8",
+    # Validates every model stage's output.
+    "jsonschema>=4.0",
+    # 1.x has output_config, so --effort takes effect.
+    "anthropic>=1.0",
+    # warp_snapshot checks the pinned WARP release's requirements against this
+    # interpreter; without it that check quietly disappears.
+    "packaging>=23",
+    # Parses the controlled language (corpus_cnl).
+    "lark>=1.1",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +54,20 @@ marker = [
     # Heavy ML dependency — only install when Marker-based PDF extraction is needed.
     # Requires: pip install "loom[marker]"
     "marker-pdf>=1.0",
+]
+interstitial = [
+    # What the interstitial worker needs and the web image does not. Every one
+    # is imported inside the function that uses it, so the web process and the
+    # tests run without them (tests that need one skip).
+    # PDF to sectioned markdown; pulls in PyTorch. 2.151 has the heading-
+    # hierarchy stage the "docling" and "docling+font" conversions use.
+    "docling>=2.151",
+    # The `font` conversion reads each line's type size and face.
+    "PyMuPDF>=1.24",
+    # The linguistic layer: python -m spacy download en_core_web_sm
+    "spacy>=3.7",
+    # Only for an OpenAI-compatible endpoint (vLLM, LiteLLM, Ollama).
+    "openai>=1.0",
 ]
 dev = [
     "ruff>=0.4",
@@ -58,18 +86,25 @@ version = {attr = "loom.__version__"}
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# `f = lambda ...` is a deliberate idiom in the interstitial engine's tests.
+"tests/interstitial/*" = ["E731"]
+
 [tool.black]
 line-length = 88
-target-version = ["py311"]
+target-version = ["py312"]
+# The interstitial engine came in from its own repo unformatted; formatting it
+# is a separate change, so the move stays reviewable.
+extend-exclude = "^/(apps/interstitial/engine|tests/interstitial)/"
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 ignore_missing_imports = true
 warn_unused_ignores = true
 
@@ -83,4 +118,9 @@ show_missing = true
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "loom.settings.dev"
 testpaths = ["tests"]
-addopts = "--create-db"
+# `slow` tests run WARP's own check scripts in a worker process (minutes, not
+# seconds); `pytest -m slow` runs them, `pytest -m "slow or not slow"` all.
+addopts = "--create-db -m 'not slow'"
+markers = [
+    "slow: runs WARP's scripts for real; excluded by default",
+]

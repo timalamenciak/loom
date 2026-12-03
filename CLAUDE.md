@@ -22,6 +22,14 @@ and assigns documents to annotators. Loom tracks who is responsible for each
 file and what they have done to it. A seam for LLM-proposed annotations and
 their human review exists but is **disabled by default**.
 
+A second workflow, **interstitial sentences** (`apps/interstitial`), sits
+beside graph annotation. A model reads chosen sections of a paper and writes
+short "interstitial" sentences, each stating one finding; the annotator
+verifies or edits each sentence, the model fits it to a WARP statement, and
+the annotator accepts each statement. The admin decides, per annotator and
+per document, which workflow an assignment uses. WARP is the SEPIO profile
+that is superseding CAMO.
+
 Primary audience: **students annotating at speed** (e.g. Evidence Jam). Ease
 and correctness of annotation is the product. Everything else is plumbing.
 
@@ -75,6 +83,10 @@ source of truth.
    it never lands a `complete` or `gold` edge on its own. Deterministic
    rendering (Rosetta Statements, FCM weights) is exempt: it is computed output,
    not a causal claim.
+   The interstitial workflow is model-assisted by design and has its **own
+   per-project switch**, independent of `LLM_PROPOSALS_ENABLED`. Its models
+   only propose: every sentence is verified and every statement accepted by a
+   human, a reviewer reviews at submission, and nothing unaccepted is exported.
 
 6. **Scope discipline.** Loom annotates the **causal (universal) graph only** —
    generalised claims extracted from literature. Observational particulars
@@ -96,6 +108,16 @@ source of truth.
    export time. This breaks the "any LinkML schema" principle intentionally —
    CAMO always has a `SourceDocument` class. Do not extend this special-casing
    to any other class without a documented rationale.
+
+9. **The interstitial engine is a deliberate schema-driven exception.**
+   `apps/interstitial/engine` names WARP classes and slots in Python. It is
+   pinned to one WARP release (`config/interstitial/warp_dependency.yaml`),
+   loads that release from a hash-verified snapshot, and checks its output with
+   WARP's own scripts in a worker process, so the pin, not a `SchemaVersion`,
+   is its source of truth. The engine imports no Django (a test asserts it):
+   views, the worker and `manage.py interstitial` all drive
+   `review_service.ReviewService`. Don't extend Loom's CAMO form engine from
+   the engine, or the engine from the form engine.
 
 ---
 
@@ -119,6 +141,12 @@ source of truth.
   search), OLS fallback.
 - **Export** (`apps/export`): LinkML validation, YAML serialization, Rosetta /
   FCM rendering, schema-migration assistant.
+- **Interstitial** (`apps/interstitial`): the interstitial sentences workflow.
+  `engine/` is the framework-free workflow brought in from the former
+  stand-alone tool (`engine/research/` holds its command-line and research
+  tools); the Django app around it adds storage, views, the job worker and
+  audit. Settings in `config/interstitial/`; runtime state in
+  `media/interstitial/`.
 - **LLM seam** (`apps/llm`): a pluggable `Proposer` interface that emits *draft*
   nodes/edges for human review. Ships with a no-op proposer and is gated off by
   `LLM_PROPOSALS_ENABLED = False`.
@@ -157,6 +185,8 @@ loom/
     annotation/               # CausalGraph, Node, Edge, annotation views/templates
     ontology/                 # OntologyTerm, loaders, search
     export/                   # serializer, linkml validation, renderers, migration assistant
+    interstitial/             # interstitial sentences workflow (WARP)
+      engine/                 #   framework-free workflow; research/ = CLI + research tools
     llm/                      # Proposer seam (no-op default; disabled by flag)
     audit/                    # AuditEvent
     accounts/                 # users, roles
@@ -164,6 +194,7 @@ loom/
     schema/                   # canonical CAMO LinkML files, e.g. camo-0.4.0.yaml
     loom_ui.yaml              # UI hints sidecar (ontology routing, layer groups, widgets)
     ontologies.yaml           # ontology sources + which to preload
+    interstitial/             # model profiles, WARP pin (+ acquired warp_snapshots/)
   static/js/                  # pdf-viewer.js, span-select.js, ontology-autocomplete.js
   templates/
   tests/
@@ -195,8 +226,14 @@ python manage.py export_graph <graph_id> --format yaml --validate -o out.yaml
 # Schema migration assistant (move an existing graph to a newer schema)
 python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
 
+# Interstitial workflow
+python manage.py interstitial warp_snapshot acquire       # fetch the pinned WARP release
+python manage.py process_interstitial_jobs --watch        # the job worker (docker: interstitial-worker)
+python manage.py interstitial warp_cli --help             # engine tools; each takes its own arguments
+
 # Quality
 ruff check . && black --check . && pytest
+pytest -m slow                            # tests that run WARP's scripts for real
 ```
 
 ---

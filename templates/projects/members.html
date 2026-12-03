@@ -10,9 +10,9 @@
   <h1>Members</h1>
 </div>
 
-<table class="data-table" style="max-width:600px;margin-bottom:2rem">
+<table class="data-table" style="max-width:720px;margin-bottom:2rem">
   <thead>
-    <tr><th>Username</th><th>Name</th><th>Role</th><th>Added</th><th></th></tr>
+    <tr><th>Username</th><th>Name</th><th>Role</th><th>Workflow</th><th>Added</th><th></th></tr>
   </thead>
   <tbody>
     {% for m in members %}
@@ -20,6 +20,7 @@
       <td>{{ m.user.username }}</td>
       <td class="muted">{{ m.user.get_full_name }}</td>
       <td><span class="badge badge-role-{{ m.role }}">{{ m.get_role_display }}</span></td>
+      <td class="muted">{{ m.get_workflow_display }}</td>
       <td class="muted">{{ m.added_at|date:"Y-m-d" }}</td>
       <td>
         {% if m.user != request.user %}
@@ -37,17 +38,20 @@
 </table>
 
 <div class="form-wrap" style="max-width:420px">
-  <h2>Add member</h2>
+  <h2>Add or update member</h2>
+  <p class="muted">The workflow is copied to each new assignment; you can override it per document when assigning.
+  {% if not project.interstitial_enabled %}Interstitial sentences is turned off for this project (Settings).{% endif %}</p>
   <form method="post">
     {% csrf_token %}
     {% for field in form %}
     <div class="field">
       <label for="{{ field.id_for_label }}">{{ field.label }}</label>
       {{ field }}
+      {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
       {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
     </div>
     {% endfor %}
-    <button type="submit" class="btn btn-primary">Add</button>
+    <button type="submit" class="btn btn-primary">Save</button>
   </form>
 </div>
 {% endblock %}

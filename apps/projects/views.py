@@ -288,6 +288,8 @@ class ProjectSettingsView(LoginRequiredMixin, View):
             "active_schema_id": project.active_schema_id,
             "ontology_names": list(project.ontology_names or []),
             "auto_infer_ontologies": project.auto_infer_ontologies,
+            "interstitial_enabled": project.interstitial_enabled,
+            "interstitial_settings": dict(project.interstitial_settings or {}),
         }
         configured = form.save(commit=False)
         if form.cleaned_data.get("schema_file"):
@@ -316,6 +318,8 @@ class ProjectSettingsView(LoginRequiredMixin, View):
                     "active_schema_id": configured.active_schema_id,
                     "ontology_names": configured.ontology_names,
                     "auto_infer_ontologies": configured.auto_infer_ontologies,
+                    "interstitial_enabled": configured.interstitial_enabled,
+                    "interstitial_settings": configured.interstitial_settings,
                 },
             },
         )
@@ -406,6 +410,7 @@ class ProjectMembersView(LoginRequiredMixin, View):
         if form.is_valid():
             user = form.cleaned_data["username"]  # cleaned to User instance
             role = form.cleaned_data["role"]
+            workflow = form.cleaned_data["workflow"]
             if (
                 user.pk == project.created_by_id
                 and role != ProjectMembership.ROLE_ADMIN
@@ -416,11 +421,24 @@ class ProjectMembersView(LoginRequiredMixin, View):
                     "projects/members.html",
                     {"project": project, "members": members, "form": form},
                 )
-            _, created = ProjectMembership.objects.update_or_create(
-                project=project, user=user, defaults={"role": role}
+            membership, created = ProjectMembership.objects.update_or_create(
+                project=project,
+                user=user,
+                defaults={"role": role, "workflow": workflow},
             )
-            verb = "Added" if created else "Updated role for"
-            messages.success(request, f"{verb} {user.username} as {role}.")
+            AuditEvent.objects.create(
+                actor=request.user,
+                action="membership.update",
+                target_type="Project",
+                target_id=str(project.pk),
+                diff={"user": user.pk, "role": role, "workflow": workflow},
+            )
+            verb = "Added" if created else "Updated"
+            messages.success(
+                request,
+                f"{verb} {user.username} as {role} "
+                f"({membership.get_workflow_display().lower()}).",
+            )
             return redirect("project-members", pk=project.pk)
 
         return render(
@@ -665,9 +683,23 @@ class AssignDocumentView(LoginRequiredMixin, View):
         form = AssignmentForm(request.POST, project=project)
         if form.is_valid():
             annotator = form.cleaned_data["annotator"]
-            assign_document(project, doc, annotator, request.user)
-            messages.success(request, f"Assigned to {annotator.username}.")
-            return redirect("project-detail", pk=project.pk)
+            try:
+                assignment = assign_document(
+                    project,
+                    doc,
+                    annotator,
+                    request.user,
+                    workflow=form.cleaned_data.get("workflow") or None,
+                )
+            except ValueError as exc:
+                form.add_error("workflow", str(exc))
+            else:
+                messages.success(
+                    request,
+                    f"Assigned to {annotator.username} "
+                    f"({assignment.get_workflow_display().lower()}).",
+                )
+                return redirect("project-detail", pk=project.pk)
         existing = Assignment.objects.filter(document=doc).select_related("annotator")
         return render(
             request,
@@ -930,6 +962,7 @@ class TimeReportView(LoginRequiredMixin, View):
                 "assignment__document__id",
                 "assignment__document__title",
                 "annotator__username",
+                "assignment__workflow",
             )
             .annotate(
                 session_count=Count("id"),
@@ -953,6 +986,10 @@ class TimeReportView(LoginRequiredMixin, View):
                 "active_seconds",
                 "active_minutes",
                 "open_seconds",
+                # Appended, so existing readers of the columns above are
+                # unaffected: graph (manual) or interstitial (model-assisted)
+                # time, the comparison the time measure exists for.
+                "workflow",
             ]
         )
         for r in rows:
@@ -966,6 +1003,7 @@ class TimeReportView(LoginRequiredMixin, View):
                     active,
                     round(active / 60, 1),
                     r["open_seconds"] or 0,
+                    r["assignment__workflow"],
                 ]
             )
         return resp

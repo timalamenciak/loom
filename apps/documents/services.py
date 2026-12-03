@@ -2,10 +2,8 @@
 
 import html as _html
 import logging as _logging
-import os as _os
 from pathlib import Path as _Path
 
-from django.conf import settings as _django_settings
 from django.db import transaction
 
 from .models import TextSpan
@@ -82,73 +80,10 @@ def set_abstract_as_canonical(document) -> bool:
 
 
 def _extract_markdown_with_marker(pdf_path: str) -> str | None:
-    """Convert a PDF to Markdown using marker-pdf (>=1.0).
-
-    Respects MARKER_LLM_* settings for an optional OpenAI-compatible LLM boost
-    (e.g. a local Qwen endpoint). Returns the Markdown string, or None when
-    marker-pdf is not installed or conversion fails.
-
-    LLM service env vars (OPENAI_BASE_URL, OPENAI_API_KEY) are set temporarily
-    around the call and restored on exit so they don't leak to other threads.
-    Marker 1.x passes these to its internal litellm-backed OpenAI service.
-    """
     # DISABLED: Marker runs off-process on a separate GPU machine.
     # Use helper-scripts/marker_convert.py to produce .md sidecars, then run
     # python manage.py extract_markdown to ingest them.
-    #
-    # TO RE-ENABLE in-process Marker:
-    #   1. Delete the "return None" line immediately below.
-    #   2. Un-comment the MARKER_* settings block in loom/settings/base.py.
-    #   3. Un-comment the pip install step in Dockerfile.
     return None
-
-    # --- original in-process body (preserved for re-enable) ---
-    try:
-        from marker.config.parser import ConfigParser
-        from marker.converters.pdf import PdfConverter
-        from marker.models import create_model_dict
-    except ImportError:
-        _logger.warning(
-            "MARKER_ENABLED=True but marker-pdf is not installed. "
-            "Run: pip install 'loom[marker]'"
-        )
-        return None
-    except Exception:
-        _logger.exception("marker-pdf import failed unexpectedly (version mismatch?)")
-        return None
-
-    config: dict = {"force_ocr": False}
-    env_overrides: dict[str, str] = {}
-
-    if getattr(_django_settings, "MARKER_LLM_ENABLED", False) and getattr(
-        _django_settings, "MARKER_LLM_BASE_URL", ""
-    ):
-        config["use_llm"] = True
-        config["default_llm_service"] = "marker.services.openai.OpenAIService"
-        env_overrides["OPENAI_BASE_URL"] = _django_settings.MARKER_LLM_BASE_URL
-        env_overrides["OPENAI_API_KEY"] = _django_settings.MARKER_LLM_API_KEY or "nokey"
-        if model := getattr(_django_settings, "MARKER_LLM_MODEL", ""):
-            config["openai_model"] = model
-
-    old_env = {k: _os.environ.get(k) for k in env_overrides}
-    try:
-        _os.environ.update(env_overrides)
-        config_parser = ConfigParser(config)
-        converter = PdfConverter(
-            config=config_parser.generate_config_dict(),
-            artifact_dict=create_model_dict(),
-        )
-        rendered = converter(pdf_path)
-        return rendered.markdown
-    except Exception:
-        _logger.exception("marker-pdf conversion failed for %s", pdf_path)
-        return None
-    finally:
-        for k, v in old_env.items():
-            if v is None:
-                _os.environ.pop(k, None)
-            else:
-                _os.environ[k] = v
 
 
 def extract_markdown_from_pdf(document) -> bool:

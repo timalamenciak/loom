@@ -15,7 +15,7 @@ from django.db import transaction
 from apps.annotation.models import Edge, Node
 from apps.audit.models import AuditEvent
 
-from .models import Assignment, Document, Project
+from .models import Assignment, Document, Project, ProjectMembership, Workflow
 from .upload_validation import (
     validate_bundle_upload,
     validate_pdf_upload,
@@ -365,8 +365,29 @@ def assign_document(
     document: Document,
     annotator,
     assigned_by,
+    workflow: str | None = None,
 ) -> Assignment:
-    """Create or replace an assignment for (document, annotator)."""
+    """Create or replace an assignment for (document, annotator).
+
+    The workflow is the annotator's membership default unless the admin
+    chose one for this document. The interstitial workflow needs the project
+    switch on and a PDF to read; ValueError says which is missing.
+    """
+    if not workflow:
+        membership = ProjectMembership.objects.filter(
+            project=project, user=annotator
+        ).first()
+        workflow = membership.workflow if membership else Workflow.GRAPH
+    if workflow == Workflow.INTERSTITIAL:
+        if not project.interstitial_enabled:
+            raise ValueError(
+                "The interstitial workflow is turned off for this project. "
+                "The project owner can turn it on in Settings."
+            )
+        if not document.has_pdf:
+            raise ValueError(
+                "The interstitial workflow reads the paper's PDF; attach one first."
+            )
     assignment, _ = Assignment.objects.update_or_create(
         document=document,
         annotator=annotator,
@@ -374,6 +395,7 @@ def assign_document(
             "project": project,
             "assigned_by": assigned_by,
             "status": Assignment.STATUS_ASSIGNED,
+            "workflow": workflow,
         },
     )
     return assignment

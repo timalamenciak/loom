@@ -1,5 +1,6 @@
 """Phase 5 annotation views — full annotation surface, session timer, node/edge CRUD."""
 
+import functools
 import hashlib
 import json
 import logging
@@ -77,6 +78,7 @@ def _auto_edge_id() -> str:
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
 
+@functools.lru_cache(maxsize=1)
 def _load_ui_config():
     from pathlib import Path
 
@@ -89,13 +91,6 @@ def _load_ui_config():
             return yaml.safe_load(f) or {}
     except FileNotFoundError:
         return {}
-
-
-def _get_active_schema():
-    sv = SchemaVersion.get_active()
-    if not sv:
-        return None, None
-    return sv, get_schema_view(sv)
 
 
 def _is_htmx(request):
@@ -1434,7 +1429,10 @@ class AdjudicateEdgeView(LoginRequiredMixin, View):
 
 class SchemaDemoView(LoginRequiredMixin, View):
     def get(self, request):
-        schema_version, lsv = _get_active_schema()
+        if not settings.DEBUG:
+            raise Http404
+        schema_version = SchemaVersion.get_active()
+        lsv = get_schema_view(schema_version) if schema_version else None
         if not lsv:
             return render(
                 request, "annotation/schema_demo.html", {"schema_version": None}
@@ -1454,17 +1452,6 @@ class SchemaDemoView(LoginRequiredMixin, View):
                 "all_classes": lsv.class_names(),
             },
         )
-
-
-# ── Legacy stub (redirects to Phase 5 surface) ───────────────────────────────
-
-
-class GraphView(LoginRequiredMixin, View):
-    def get(self, request, pk, doc_pk):
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-    def post(self, request, pk, doc_pk):
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
 
 
 # ── GeoNames lookup endpoint ─────────────────────────────────────────────────────

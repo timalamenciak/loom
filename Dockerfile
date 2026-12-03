@@ -1,4 +1,8 @@
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
+
+# Optional extras, e.g. "[interstitial]" for the interstitial worker image
+# (docling, PyMuPDF, spaCy: gigabytes the web image does not need).
+ARG LOOM_EXTRAS=""
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
@@ -17,10 +21,10 @@ COPY pyproject.toml README.md ./
 RUN mkdir -p apps loom && \
     touch apps/__init__.py && \
     echo '__version__ = "0.0.0"' > loom/__init__.py
-RUN python -m pip wheel --wheel-dir /wheels .
+RUN python -m pip wheel --wheel-dir /wheels ".${LOOM_EXTRAS}"
 
 
-FROM python:3.11-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

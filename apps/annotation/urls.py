@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path
 
 from apps.annotation.views import (
@@ -11,7 +12,6 @@ from apps.annotation.views import (
     GeoNamesLookupView,
     GraphOntologySnapshotUpgradeView,
     GraphPanelView,
-    GraphView,
     HeartbeatView,
     NodeCreateView,
     NodeDeleteView,
@@ -26,8 +26,6 @@ from apps.annotation.views import (
 )
 
 urlpatterns = [
-    # Schema-driven form demo (Phase 2 acceptance test)
-    path("demo/", SchemaDemoView.as_view(), name="schema-demo"),
     # Session heartbeat
     path(
         "sessions/<int:session_pk>/heartbeat/",
@@ -122,12 +120,6 @@ urlpatterns = [
         SubmitAnnotationView.as_view(),
         name="submit-annotation",
     ),
-    # Legacy graph-view URL (redirects to annotate)
-    path(
-        "<int:pk>/documents/<int:doc_pk>/graph/",
-        GraphView.as_view(),
-        name="graph-view",
-    ),
     # Reviewer views (Phase 7)
     path(
         "<int:pk>/documents/<int:doc_pk>/review/",
@@ -145,3 +137,9 @@ urlpatterns = [
         name="adjudicate-edge",
     ),
 ]
+
+if settings.DEBUG:
+    urlpatterns += [
+        # Schema-driven form demo (Phase 2 acceptance test)
+        path("demo/", SchemaDemoView.as_view(), name="schema-demo"),
+    ]

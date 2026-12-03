@@ -2,6 +2,14 @@ from django.conf import settings
 from django.db import models
 
 
+class Workflow(models.TextChoices):
+    """How an annotator works a document. Set per membership by an admin and
+    copied to each assignment, where the admin can override it per document."""
+
+    GRAPH = "graph", "Graph annotation"
+    INTERSTITIAL = "interstitial", "Interstitial sentences"
+
+
 class Project(models.Model):
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -28,6 +36,17 @@ class Project(models.Model):
     auto_infer_ontologies = models.BooleanField(default=True)
     source_document_rollup = models.JSONField(default=list, blank=True)
     hidden_slots = models.JSONField(default=list, blank=True)
+    # The interstitial workflow's own switch (CLAUDE.md, principle 5): it is
+    # model-assisted by design, so it is off until the owner turns it on, and
+    # independent of LLM_PROPOSALS_ENABLED.
+    interstitial_enabled = models.BooleanField(
+        default=False,
+        help_text="Allow assignments in the model-assisted interstitial "
+        "sentences workflow.",
+    )
+    # Defaults for new interstitial papers: predicate_group, and the model
+    # profile for each step (extract, annotate, judge) by name.
+    interstitial_settings = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -64,6 +83,11 @@ class ProjectMembership(models.Model):
         related_name="project_memberships",
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_ANNOTATOR)
+    # The workflow this member's new assignments use. Separate from the role:
+    # it says how they annotate, not what they may do.
+    workflow = models.CharField(
+        max_length=20, choices=Workflow.choices, default=Workflow.GRAPH
+    )
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -191,6 +215,11 @@ class Assignment(models.Model):
     assigned_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default=STATUS_ASSIGNED
+    )
+    # Copied from the annotator's membership when assigned; an admin may
+    # override it for this document. Each workflow's views refuse the other's.
+    workflow = models.CharField(
+        max_length=20, choices=Workflow.choices, default=Workflow.GRAPH
     )
     updated_at = models.DateTimeField(auto_now=True)
 

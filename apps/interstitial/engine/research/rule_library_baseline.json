@@ -1,0 +1,248 @@
+{
+  "format": "corpus-rule-eval-report/1",
+  "version": "corpus-rule-eval/1",
+  "rules_version": "corpus-rules/1",
+  "name": "rule_library fixture corpus",
+  "at": "2026-11-30T10:45:19.154158+00:00",
+  "reference_level": "accepted",
+  "reference_validated": true,
+  "mode": "rule-only",
+  "criteria": {
+    "strict": "all of source_entity, target_entity, predicate, direction, modality, negation match exactly (entities after whitespace, case and edge punctuation are folded)",
+    "relaxed": "all of predicate, direction, modality, negation match and each entity shares at least 0.5 token F1 with its reference"
+  },
+  "library": [
+    {
+      "rule_id": "rule:core:0001",
+      "version": 1,
+      "status": "experimental"
+    },
+    {
+      "rule_id": "rule:core:0002",
+      "version": 1,
+      "status": "experimental"
+    },
+    {
+      "rule_id": "rule:core:0003",
+      "version": 1,
+      "status": "experimental"
+    },
+    {
+      "rule_id": "rule:core:0004",
+      "version": 1,
+      "status": "experimental"
+    }
+  ],
+  "library_digest": "35b444111ac17049",
+  "corpus_digest": "084ef4972754cf30",
+  "items": 8,
+  "documents": 4,
+  "note": "the eight-sentence fixture corpus in test_rule_library.py, parsed by the installed parser. Not a benchmark.",
+  "caveats": [
+    "A result is about the corpus it ran on. Four papers are four papers, and a precision measured over them is not a precision over the literature.",
+    "The reference is the corpus's own controlled sentences. At reference_level 'accepted' that reference is a person's validated reading; at 'parsed' it is a model's unreviewed output, and agreement with it is not accuracy.",
+    "llm_calls_avoided counts the items the rules covered, one call per item in the rule-first arm. The token figures are the tokens the corpus recorded for the calls that produced those references, attributed equally across the findings that shared a call. They are an attribution over past spending, not a measured saving.",
+    "Specificity is measured only over paragraphs a person confirmed hold no finding. A corpus where nobody has done that review has no specificity, and the report says so rather than defaulting it to 1.0.",
+    "A rule's own provenance records the evaluation it was measured in (corpus_rules.record_validation). A rule with no validation entry has never been measured, whatever the library's reported totals."
+  ],
+  "produced": 6,
+  "abstained": 2,
+  "conflicted": 0,
+  "spurious": 0,
+  "programmatic_coverage": 0.75,
+  "abstention_rate": 0.25,
+  "true_positive_strict": 6,
+  "false_positive_strict": 0,
+  "false_negative_strict": 2,
+  "precision_strict": 1.0,
+  "recall_strict": 0.75,
+  "f1_strict": 0.8571,
+  "claims_strict": 6,
+  "false_positive_rate_strict": 0.0,
+  "false_negative_rate_strict": 0.25,
+  "true_positive_relaxed": 6,
+  "false_positive_relaxed": 0,
+  "false_negative_relaxed": 2,
+  "precision_relaxed": 1.0,
+  "recall_relaxed": 0.75,
+  "f1_relaxed": 0.8571,
+  "claims_relaxed": 6,
+  "false_positive_rate_relaxed": 0.0,
+  "false_negative_rate_relaxed": 0.25,
+  "components": {
+    "source_entity": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0,
+      "mean_overlap": 1.0
+    },
+    "target_entity": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0,
+      "mean_overlap": 1.0
+    },
+    "predicate": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0
+    },
+    "direction": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0
+    },
+    "modality": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0,
+      "hedging_accuracy": 1.0
+    },
+    "negation": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0
+    },
+    "contexts": {
+      "compared": 6,
+      "matched": 6,
+      "accuracy": 1.0,
+      "mean_fidelity": 1.0,
+      "dropped": 0,
+      "added": 0
+    }
+  },
+  "predicate_accuracy": 1.0,
+  "direction_accuracy": 1.0,
+  "modality_accuracy": 1.0,
+  "negation_accuracy": 1.0,
+  "contextual_fidelity": 1.0,
+  "entity_accuracy": 1.0,
+  "predicate_confusion": {},
+  "direction_reversals": 0,
+  "abstention_reasons": {
+    "voice is active, not passive": 4,
+    "the root does not satisfy match.root": 2,
+    "negation is False, not True": 2
+  },
+  "by_family": {
+    "pat:depe:A": {
+      "items": 8,
+      "produced": 6,
+      "programmatic_coverage": 0.75,
+      "true_positive_strict": 6,
+      "precision_strict": 1.0,
+      "recall_strict": 0.75,
+      "documents": 4
+    }
+  },
+  "by_journal": {
+    "Ecology": {
+      "items": 4,
+      "produced": 4,
+      "programmatic_coverage": 1.0,
+      "true_positive_strict": 4,
+      "precision_strict": 1.0,
+      "recall_strict": 1.0,
+      "documents": 2
+    },
+    "Oikos": {
+      "items": 4,
+      "produced": 2,
+      "programmatic_coverage": 0.5,
+      "true_positive_strict": 2,
+      "precision_strict": 1.0,
+      "recall_strict": 0.5,
+      "documents": 2
+    }
+  },
+  "by_domain": {
+    "None": {
+      "items": 8,
+      "produced": 6,
+      "programmatic_coverage": 0.75,
+      "true_positive_strict": 6,
+      "precision_strict": 1.0,
+      "recall_strict": 0.75,
+      "documents": 4
+    }
+  },
+  "by_section": {
+    "results": {
+      "items": 8,
+      "produced": 6,
+      "programmatic_coverage": 0.75,
+      "true_positive_strict": 6,
+      "precision_strict": 1.0,
+      "recall_strict": 0.75,
+      "documents": 4
+    }
+  },
+  "by_rule": {
+    "rule:core:0001": {
+      "version": 1,
+      "status": "experimental",
+      "fired": 2,
+      "correct_strict": 2,
+      "correct_relaxed": 2,
+      "wrong": [],
+      "precision_strict": 1.0
+    },
+    "rule:core:0002": {
+      "version": 1,
+      "status": "experimental",
+      "fired": 1,
+      "correct_strict": 1,
+      "correct_relaxed": 1,
+      "wrong": [],
+      "precision_strict": 1.0
+    },
+    "rule:core:0003": {
+      "version": 1,
+      "status": "experimental",
+      "fired": 1,
+      "correct_strict": 1,
+      "correct_relaxed": 1,
+      "wrong": [],
+      "precision_strict": 1.0
+    },
+    "rule:core:0004": {
+      "version": 1,
+      "status": "experimental",
+      "fired": 2,
+      "correct_strict": 2,
+      "correct_relaxed": 2,
+      "wrong": [],
+      "precision_strict": 1.0
+    }
+  },
+  "llm": {
+    "items": 8,
+    "calls_avoided": 6,
+    "calls_still_needed": 2,
+    "call_reduction": 0.75,
+    "note": "one call per item in the rule-first arm. This is arithmetic over the items the rules covered, not a measured saving: no model was called in this evaluation.",
+    "tokens_attributed": null,
+    "tokens_note": "no token costs were supplied, so the token figures were not computed. `load_token_costs(papers)` reads them from the calls the corpus recorded."
+  },
+  "negatives": {
+    "items": 3,
+    "true_negative": 2,
+    "false_positive": 1,
+    "specificity": 0.6667,
+    "false_positives": [
+      {
+        "unit_id": "txt:f/s3/p3",
+        "doc_id": "doc:f",
+        "claims": [
+          "[The revised protocol] OBSERVED INCREASES [the sampling effort]"
+        ],
+        "rules": [
+          "rule:core:0001"
+        ]
+      }
+    ],
+    "note": "paragraphs a person recorded as confirmed_absent. A rule firing here is a false positive against a labelled negative, not an uncovered passage."
+  },
+  "specificity": 0.6667
+}

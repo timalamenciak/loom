@@ -15,11 +15,12 @@
   {% if existing %}
   <h3>Current assignments</h3>
   <table class="data-table" style="max-width:500px;margin-bottom:1.5rem">
-    <thead><tr><th>Annotator</th><th>Status</th></tr></thead>
+    <thead><tr><th>Annotator</th><th>Workflow</th><th>Status</th></tr></thead>
     <tbody>
       {% for a in existing %}
       <tr>
         <td>{{ a.annotator.username }}</td>
+        <td class="muted">{{ a.get_workflow_display }}</td>
         <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
       </tr>
       {% endfor %}
@@ -33,6 +34,7 @@
     <div class="field">
       <label for="{{ field.id_for_label }}">{{ field.label }}</label>
       {{ field }}
+      {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
       {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
     </div>
     {% endfor %}
