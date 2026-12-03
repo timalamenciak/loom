@@ -8,14 +8,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from apps.interstitial.engine import warp_adapter
-from apps.interstitial.engine.vocab_sources import write_json
-from apps.interstitial.engine.warp_grounding import (
-    GROUNDING_VERSION,
-    PrefixMap,
-    Target,
-    TargetedGateway,
-)
+from apps.interstitial.engine.warp_grounding import GROUNDING_VERSION
+from apps.warp.core import warp_adapter
+from apps.warp.core.vocab_sources import write_json
+from apps.warp.core.warp_identifiers import PrefixMap, Target
+from apps.warp.core.warp_terms import TargetedGateway
 
 # IDs checked against provider records on 2026-11-25; retrieval must still
 # discover them by name, never inject these expected IDs into the candidates.

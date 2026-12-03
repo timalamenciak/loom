@@ -8,10 +8,10 @@ import copy
 
 import pytest
 
-from apps.interstitial.engine import warp_assemble as wa
-from apps.interstitial.engine import warp_fit as wf
-from apps.interstitial.engine import warp_validate as wv
-from apps.interstitial.engine import warp_worker
+from apps.warp.core import warp_assemble as wa
+from apps.warp.core import warp_fragment
+from apps.warp.core import warp_validate as wv
+from apps.warp.core.worker import warp_worker
 from tests.interstitial.test_warp_assemble import (
     CREATED,
     HEIGHT,
@@ -44,7 +44,7 @@ def finding(fid, sentence=None, status="exact"):
 
 def make(schema, fid, statements, grounding):
     groups = sorted({s["group"] for s in statements})
-    return wf.build_fragment(schema, paper(), finding(fid), {"fit": "lossy", "residue": [], "statements": statements},
+    return warp_fragment.build_fragment(schema, paper(), finding(fid), {"fit": "lossy", "residue": [], "statements": statements},
                              {"status": "routed", "groups": groups}, grounding, created=CREATED)
 
 
@@ -131,7 +131,7 @@ def test_criteria_verdict_is_required(warp_schema):
                    "direction": "supports", "scope": "assertional",
                    "predicate_qualifiers": {"criteria_set": "@c1", "assessed_period": {"start": "2018"}}}}]}
     f = {**finding("f1", sentence), "source_span": {"section": "results", "text": sentence}}
-    fragment = wf.build_fragment(warp_schema, paper(), f, payload, {"status": "routed", "groups": ["criteria"]},
+    fragment = warp_fragment.build_fragment(warp_schema, paper(), f, payload, {"status": "routed", "groups": ["criteria"]},
                                  node_grounding(), created=CREATED)
     built = wa.build(warp_schema, paper(), {"f1": fragment}, model="m")
     ok = wv.validate(warp_schema, built["statement_set"], statement_findings=built["statement_findings"],

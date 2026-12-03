@@ -1,9 +1,9 @@
-# The WARP release this tool annotates against (docs/history/dev_plan-11-24-2026.md, Step 1).
+# The WARP release Loom annotates against (docs/interstitial/history/dev_plan-11-24-2026.md, Step 1).
 #
 # The runtime never reads the checkout below. It reads an immutable snapshot
-# in warp_snapshots/<commit>/, copied from the Git objects of `commit` and
+# in snapshots/<commit>/, copied from the Git objects of `commit` and
 # verified against its manifest on every load. Changing the dependency is an
-# explicit act: `python warp_snapshot.py acquire --revision <rev> --pin`.
+# explicit act: `python manage.py warp acquire --revision <rev> --pin`.
 format: warp-dependency/1
 repository: https://github.com/timalamenciak/warp
 tag: draft-0.7.0
@@ -32,7 +32,7 @@ acquisition:
     - ~/Documents/RacoonLab/repos/warp
 
 # Relative to this file.
-snapshot_root: warp_snapshots
+snapshot_root: snapshots
 
 known_limitations:
   - id: owl-dl-schema

@@ -58,9 +58,9 @@ from apps.interstitial.engine import (
     warp_extract,
     warp_judge,
     warp_pipeline,
-    warp_snapshot,
-    warp_validate,
 )
+from apps.warp.core import paths as warp_paths
+from apps.warp.core import warp_snapshot, warp_validate
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -1185,7 +1185,7 @@ def cmd_fit_run(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--warp-config", default=str(paths.warp_dependency()))
+    parser.add_argument("--warp-config", default=str(warp_paths.warp_dependency()))
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p, model=True):

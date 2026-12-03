@@ -46,7 +46,7 @@ upstream status without what it needs (`to_request` needs a target,
 `not_appropriate` a reason, ...). It never writes into the snapshot. After a
 real apply, review and commit the change in the WARP working copy, run its
 `make vocab` and checks, then pin the new commit here with
-`python manage.py interstitial warp_snapshot acquire --revision <commit> --pin`; annotation keeps
+`python manage.py warp acquire --revision <commit> --pin`; annotation keeps
 using the old snapshot until then.
 
 ## EcoSKOS terms (legacy and independent)

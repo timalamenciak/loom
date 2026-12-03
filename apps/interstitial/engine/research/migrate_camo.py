@@ -45,14 +45,8 @@ from typing import Any, Iterable
 
 import yaml
 
-from apps.interstitial.engine import (
-    paths,
-    review_state,
-    warp_adapter,
-    warp_fit,
-    warp_pipeline,
-    warp_snapshot,
-)
+from apps.interstitial.engine import paths, review_state, warp_pipeline
+from apps.warp.core import warp_adapter, warp_fragment, warp_snapshot
 
 MAPPING_VERSION = "warp-from-camo/1"
 QUALIFIERS = ("philosophical_accounts", "necessity", "sufficiency", "temporal_ordering", "mediation",
@@ -274,7 +268,7 @@ def fragment_for(schema: warp_adapter.WarpSchema, state: dict[str, Any], finding
     grounding = {"node_drafts": mapped["records"]["nodes"], "node_definitions": [], "selected_terms": [],
                  "slot_values": []}
     groups = ["causal"] if payload["statements"] else []
-    fragment = warp_fit.build_fragment(schema, state, finding, payload,
+    fragment = warp_fragment.build_fragment(schema, state, finding, payload,
                                        {"status": "routed" if groups else "no_fit", "groups": groups,
                                         "reason": "migrated from CAMO", "by": "migration"}, grounding, created)
     edge_ids = {s["id"]: s.get("camo_edge_id") for s in mapped["records"]["causal_statements"]}
@@ -337,8 +331,8 @@ def migrate_paper(pipeline: warp_pipeline.WarpPipeline, source: dict[str, Any], 
             if validate:
                 pipeline.revalidate(state, finding, envelope)
             else:
-                review_state.record_result(envelope, "validation", warp_fit.check_fragment(
-                    schema, fragment, {}, warp_fit.source_records(state)))
+                review_state.record_result(envelope, "validation", warp_fragment.check_fragment(
+                    schema, fragment, {}, warp_fragment.source_records(state)))
             validation = envelope["validation"]
             validation.setdefault("open_items", []).extend(
                 ["migrated from CAMO: review the converted structure"] + mapped["review"])

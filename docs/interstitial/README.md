@@ -22,11 +22,11 @@ start-up and a tampered, mixed or wrong snapshot stops the tool before any
 model call.
 
 ```powershell
-python manage.py interstitial warp_snapshot acquire
+python manage.py warp acquire
 ```
 
 ```powershell
-python manage.py interstitial warp_snapshot verify
+python manage.py warp verify
 ```
 
 Then use the web interface (`python web_app.py`, see
@@ -436,7 +436,7 @@ tracked file:
 
 | Variable | What it names | Default |
 |---|---|---|
-| `WARP_CHECKOUT` | the WARP checkout `warp_snapshot.py acquire` reads Git objects from | the paths under `acquisition.checkout` in `warp_dependency.yaml`, first that exists |
+| `WARP_CHECKOUT` | the WARP checkout `manage.py warp acquire` reads Git objects from | the paths under `acquisition.checkout` in `warp_dependency.yaml`, first that exists |
 | `CAMO_REPO` | the CAMO checkout the vocabulary stages read (`vocab_helper.py run --repo` overrides it) | `~/Documents/RacoonLab/repos/causalmosaic` |
 | `INTERSTITIAL_DATA_DIR` | the papers saved through the web interface (`web_app.py --data-dir` overrides it) | `web_data/`, beside the code |
 | `INTERSTITIAL_CACHE_DIR` | the CAMO clone and the HTTP caches | `.web_cache/`, beside the code |

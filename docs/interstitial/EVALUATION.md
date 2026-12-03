@@ -178,7 +178,7 @@ CAMO fits used); CAMO side **refitted** with the current prompts
 Both sides then differ only in schema and its prompts: same 40 sentences,
 same model, same endpoint, temperature 0, thinking off, structured output on.
 The CAMO side uses the CAMO 0.10.0 file vendored in the pinned WARP snapshot
-(`warp_snapshots/130d694…/src/warp/schema/upstream/causalmosaic.yaml`,
+(`config/warp/snapshots/130d694…/src/warp/schema/upstream/causalmosaic.yaml`,
 SHA-256 `6a2261c6…`), not the causalmosaic working tree the old run pointed
 at, so it is the exact CAMO that WARP imports.
 

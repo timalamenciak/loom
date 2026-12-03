@@ -56,13 +56,9 @@ from typing import Any, Iterable
 
 import yaml
 
-from apps.interstitial.engine import (
-    warp_adapter,
-    warp_export,
-    warp_grounding,
-    warp_snapshot,
-)
-from apps.interstitial.engine.vocab_sources import normalize
+from apps.interstitial.engine import warp_export
+from apps.warp.core import warp_adapter, warp_identifiers, warp_snapshot
+from apps.warp.core.vocab_sources import normalize
 
 FORMAT = "warp-vocab-proposals/1"
 REVIEW_FIELDS = ["proposal_id", "decision", "action", "id", "label", "definition", "broader", "kind",
@@ -115,8 +111,8 @@ def statement_sets(source: Path) -> Iterable[dict[str, Any]]:
 class Collector:
     def __init__(self, schema: warp_adapter.WarpSchema) -> None:
         self.schema = schema
-        self.register = warp_grounding.Register.load(schema.snapshot)
-        self.prefixes = warp_grounding.PrefixMap(schema)
+        self.register = warp_identifiers.Register.load(schema.snapshot)
+        self.prefixes = warp_identifiers.PrefixMap(schema)
         self.entries: dict[str, dict[str, Any]] = {}
 
     def _entry(self, key: tuple, base: dict[str, Any], occurrence: dict[str, Any]) -> None:
@@ -280,7 +276,7 @@ def register_entry(row: dict[str, str]) -> dict[str, Any]:
     return entry
 
 
-def check_row(row: dict[str, str], proposal: dict[str, Any], register: warp_grounding.Register,
+def check_row(row: dict[str, str], proposal: dict[str, Any], register: warp_identifiers.Register,
               seen: set[str]) -> list[str]:
     problems = []
     prefix = row["id"].split(":", 1)[0] if ":" in row["id"] else ""
@@ -314,7 +310,7 @@ def apply(schema: warp_adapter.WarpSchema, workspace: Path, destination: Path | 
     payload = yaml.safe_load((workspace / "proposals.yaml").read_text(encoding="utf-8")) or {}
     proposals = {p["proposal_id"]: p for p in payload.get("proposals") or []}
     rows = read_worksheet(workspace / "review.tsv")
-    register = warp_grounding.Register.load(schema.snapshot)
+    register = warp_identifiers.Register.load(schema.snapshot)
     approved, problems, seen = [], [], set()
     for proposal_id, row in rows.items():
         if row.get("decision") != "approve":
@@ -352,7 +348,7 @@ def apply(schema: warp_adapter.WarpSchema, workspace: Path, destination: Path | 
         path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
         plan["written"].append(str(path))
     plan["next"] = ("Review and commit the register change in the WARP working copy, run its `make vocab` and "
-                    "checks, then `python manage.py interstitial warp_snapshot acquire --revision <new commit> --pin` here. "
+                    "checks, then `python manage.py warp acquire --revision <new commit> --pin` here. "
                     "Annotations keep using the pinned snapshot until then.")
     return plan
 
@@ -364,7 +360,7 @@ def lookup(schema: warp_adapter.WarpSchema, workspace: Path, gateway: Any = None
     payload = yaml.safe_load((workspace / "proposals.yaml").read_text(encoding="utf-8")) or {}
     if gateway is None:
         from apps.interstitial.engine.web_grounding import Gateway
-        gateway = Gateway(workspace / "http_cache", warp_grounding.PrefixMap(schema).map, {})
+        gateway = Gateway(workspace / "http_cache", warp_identifiers.PrefixMap(schema).map, {})
         gateway.http.offline = offline
     changed = 0
     for entry in payload.get("proposals") or []:

@@ -70,7 +70,7 @@ def test_exported_statement_set_is_valid_attributed_and_consumable(annotated, pi
     # Directly consumable by released WARP tools: the snapshot's own scripts.
     path = tmp_path / "export.yaml"
     path.write_bytes(response.data)
-    from apps.interstitial.engine import warp_worker
+    from apps.warp.core.worker import warp_worker
     worker = warp_worker.worker_for(pipeline.snapshot)
     for script in ("check_statements", "check_refs", "check_values", "check_cost", "check_tolerance",
                    "check_sites"):

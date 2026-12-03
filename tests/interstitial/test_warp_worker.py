@@ -1,7 +1,7 @@
 """Workers must leave immutable ontology releases unchanged."""
 import pytest
 
-from apps.interstitial.engine.warp_worker import WorkerClient
+from apps.warp.core.worker.warp_worker import WorkerClient
 
 
 @pytest.mark.parametrize("persistent", [True, False])

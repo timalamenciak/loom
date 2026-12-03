@@ -18,11 +18,11 @@ selected in the configuration (Spark by default).
 
 New papers are annotated in **WARP**, against the release pinned in
 `warp_dependency.yaml` (draft-0.7.0, schema 0.7.0, CAMO 0.10.0). Startup
-verifies the local snapshot (`warp_snapshots/<commit>/`) and refuses to start,
+verifies the local snapshot (`config/warp/snapshots/<commit>/`) and refuses to start,
 with the reason, if it is missing, tampered with or the wrong release:
 
 ```powershell
-python manage.py interstitial warp_snapshot acquire
+python manage.py warp acquire
 ```
 
 Nothing is fetched from GitHub to start a WARP paper. Options:

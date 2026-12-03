@@ -6,13 +6,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from apps.interstitial.engine.vocab_sources import LookupError
 from apps.interstitial.engine.web_grounding import (
     VERSION,
     Grounder,
     check_identifiers,
     patterned_slots,
 )
+from apps.warp.core.vocab_sources import LookupError
 
 CONCEPT = dict(label='canopy cover', definition='Area covered by plants', synonyms=[],
                kind='quality', slot='measured_attribute', parent_query='area', evidence_text='canopy cover')

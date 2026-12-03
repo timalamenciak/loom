@@ -114,7 +114,7 @@ source of truth.
 
 9. **The interstitial engine is a deliberate schema-driven exception.**
    `apps/interstitial/engine` names WARP classes and slots in Python. It is
-   pinned to one WARP release (`config/interstitial/warp_dependency.yaml`),
+   pinned to one WARP release (`config/warp/warp_dependency.yaml`),
    loads that release from a hash-verified snapshot, and checks its output with
    WARP's own scripts in a worker process, so the pin, not a `SchemaVersion`,
    is its source of truth. The engine imports no Django (a test asserts it):
@@ -197,7 +197,8 @@ loom/
     schema/                   # canonical CAMO LinkML files, e.g. camo-0.4.0.yaml
     loom_ui.yaml              # UI hints sidecar (ontology routing, layer groups, widgets)
     ontologies.yaml           # ontology sources + which to preload
-    interstitial/             # model profiles, WARP pin (+ acquired warp_snapshots/)
+    interstitial/             # model profiles
+    warp/                     # WARP pin (+ acquired snapshots/)
   static/js/                  # pdf-viewer.js, span-select.js, ontology-autocomplete.js
   templates/
   tests/
@@ -230,7 +231,7 @@ python manage.py export_graph <graph_id> --format yaml --validate -o out.yaml
 python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
 
 # Interstitial workflow
-python manage.py interstitial warp_snapshot acquire       # fetch the pinned WARP release
+python manage.py warp acquire       # fetch the pinned WARP release
 python manage.py process_interstitial_jobs --watch        # the job worker (docker: interstitial-worker)
 python manage.py interstitial warp_cli --help             # engine tools; each takes its own arguments
 python manage.py import_llm_endpoints                     # copy web_models.yaml into LLM endpoints (Django admin)

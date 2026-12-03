@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 from apps.interstitial.engine import schema_test_support as support
 from apps.interstitial.engine import vocab_prompts
 from apps.interstitial.engine.vocab_helper import guard_decision
-from apps.interstitial.engine.vocab_sources import (
+from apps.warp.core.vocab_sources import (
     ROUTES,
     HttpCache,
     LookupError,

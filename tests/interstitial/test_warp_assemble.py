@@ -9,9 +9,9 @@ import copy
 import pytest
 import yaml
 
-from apps.interstitial.engine import warp_assemble as wa
-from apps.interstitial.engine import warp_fit as wf
-from apps.interstitial.engine import warp_worker
+from apps.warp.core import warp_assemble as wa
+from apps.warp.core import warp_fragment
+from apps.warp.core.worker import warp_worker
 
 CREATED = "2026-11-24T12:00:00+00:00"
 
@@ -43,7 +43,7 @@ def fragment(schema, finding_id, statements, grounding, attribution="authors_dat
                "source_span": {"section": "results", "text": f"Quotation of {finding_id}."}}
     groups = sorted({s["group"] for s in statements})
     body = {"fit": "lossy", "residue": [], "statements": statements, **payload}
-    return wf.build_fragment(schema, paper(), finding, body, {"status": "routed", "groups": groups},
+    return warp_fragment.build_fragment(schema, paper(), finding, body, {"status": "routed", "groups": groups},
                              grounding, created=CREATED)
 
 

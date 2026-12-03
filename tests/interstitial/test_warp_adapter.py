@@ -7,8 +7,9 @@ import shutil
 import pytest
 import yaml
 
-from apps.interstitial.engine import warp_adapter as wa
-from apps.interstitial.engine import warp_snapshot, warp_worker
+from apps.warp.core import warp_adapter as wa
+from apps.warp.core import warp_snapshot
+from apps.warp.core.worker import warp_worker
 
 GROUPS = ["causal", "interaction", "recommendation", "tolerance", "cost",
           "implementation", "criteria"]

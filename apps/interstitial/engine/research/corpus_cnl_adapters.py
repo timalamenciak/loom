@@ -395,7 +395,7 @@ class WarpAdapter:
         if self.schema is None:
             return _conversion(self, statement, status="unavailable", records=None,
                                missing=[{"slot": "schema", "reason": "the WARP release is not "
-                                         "loaded; run `python manage.py interstitial warp_snapshot acquire`"}],
+                                         "loaded; run `python manage.py warp acquire`"}],
                                unmapped=[], lossy=False, notes=[],
                                provenance=self.provenance())
         mapped = PREDICATE_MAP[statement.predicate]

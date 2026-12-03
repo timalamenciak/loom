@@ -35,8 +35,8 @@ from typing import Any, Iterable
 import yaml
 from linkml_runtime.utils.schemaview import SchemaView
 
-from apps.interstitial.engine import warp_snapshot
-from apps.interstitial.engine.model_support import LinkmlChecker
+from apps.warp.core import warp_snapshot
+from apps.warp.core.linkml_check import LinkmlChecker
 
 ADAPTER_VERSION = "warp-adapter/1"
 AUTHORING_POLICY = "warp-authoring/1"

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from apps.interstitial.engine import vocab_helper as helper
-from apps.interstitial.engine.vocab_sources import (
+from apps.warp.core.vocab_sources import (
     HttpCache,
     LookupError,
     Sources,
@@ -592,7 +592,7 @@ class TaxonRetrievalTests(unittest.TestCase):
     """Taxon queries NCBITaxon can actually answer, and the Wikidata bridge."""
 
     def test_authority_and_open_nomenclature_are_stripped(self):
-        from apps.interstitial.engine.vocab_sources import taxon_queries
+        from apps.warp.core.vocab_sources import taxon_queries
         self.assertEqual(taxon_queries(["Festuca campestris Rydb."]),
                          ["Festuca campestris Rydb.", "Festuca campestris", "Festuca"])
         self.assertEqual(taxon_queries(["Rosa spp."]), ["Rosa spp.", "Rosa"])
@@ -600,7 +600,7 @@ class TaxonRetrievalTests(unittest.TestCase):
                          ["Daphnia longispina complex", "Daphnia longispina", "Daphnia"])
 
     def test_vernacular_name_keeps_no_false_genus(self):
-        from apps.interstitial.engine.vocab_sources import taxon_queries
+        from apps.warp.core.vocab_sources import taxon_queries
         self.assertEqual(taxon_queries(["black spruce"]), ["black spruce"])
 
     def test_wikidata_bridge_verifies_the_ncbi_id_it_is_given(self):
@@ -673,7 +673,7 @@ class TaxonRetrievalTests(unittest.TestCase):
         self.assertEqual(ordered[0]["id"], "ecoskos:0000009")
 
     def test_wikidata_trails_the_ontologies_and_is_capped(self):
-        from apps.interstitial.engine.vocab_sources import TIER_CAPS
+        from apps.warp.core.vocab_sources import TIER_CAPS
         candidates = [{"id": "wd:Q%d" % i, "label": "abundance", "synonyms": [],
                        "provider": "wikidata"} for i in range(TIER_CAPS[3] + 4)]
         candidates.append({"id": "PATO:0000070", "label": "amount", "synonyms": [],

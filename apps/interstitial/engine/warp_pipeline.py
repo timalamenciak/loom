@@ -16,11 +16,14 @@ from typing import Any, Callable, Iterable
 
 from apps.interstitial.engine import (
     review_state,
-    warp_adapter,
-    warp_assemble,
     warp_fit,
     warp_grounding,
     warp_prompts,
+)
+from apps.warp.core import (
+    warp_adapter,
+    warp_assemble,
+    warp_fragment,
     warp_snapshot,
     warp_validate,
 )
@@ -98,7 +101,7 @@ class WarpPipeline:
         grounding = {k: v for k, v in (envelope.get("grounding") or {}).items() if k != "fragment_hash"}
         fragment = envelope["fragment"]
         model = (envelope.get("model") or {}).get("model")
-        structure = warp_fit.check_fragment(self.schema, fragment, grounding, warp_fit.source_records(state))
+        structure = warp_fragment.check_fragment(self.schema, fragment, grounding, warp_fragment.source_records(state))
         try:
             built = warp_assemble.build(self.schema, state, {finding["finding_id"]: fragment}, model=model)
         except Exception:  # validate_fragment reports the failure
@@ -133,7 +136,7 @@ class WarpPipeline:
         envelope["metrics"] = warp_validate.fit_metrics(
             self.schema, fragment, valid=valid, grounding=grounding,
             versions={"prompt": self.prompts.version, "grounding": warp_grounding.GROUNDING_VERSION,
-                      "fit": warp_fit.FIT_VERSION})
+                      "fit": warp_fragment.FIT_VERSION})
 
     def correct(self, state: dict[str, Any], finding: dict[str, Any], *, by: str,
                 corrections: Iterable[dict[str, Any]] = (), records: dict[str, Any] | None = None,
@@ -252,7 +255,7 @@ def _clean_records(schema: warp_adapter.WarpSchema, records: dict[str, Any], ori
                 if handle not in before:
                     removed.append({"path": f"{key}[{handle}]", "reason": "a new statement needs a refit"})
                     continue
-                edited = warp_fit.strip(schema, statement, groups[key].statement_class, handle, removed)
+                edited = warp_fragment.strip(schema, statement, groups[key].statement_class, handle, removed)
                 for slot in ("id", "type", "original_text", "source_spans", "reportedIn", "dateAuthored",
                              "contributions", "recordMetadata", "statementText"):
                     if slot in before[handle]:

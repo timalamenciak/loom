@@ -22,8 +22,8 @@ from datetime import datetime
 from pathlib import Path
 
 from apps.interstitial.engine import vocab_prompts as prompts
-from apps.interstitial.engine import vocab_sources as sources_module
-from apps.interstitial.engine.vocab_sources import (
+from apps.warp.core import vocab_sources as sources_module
+from apps.warp.core.vocab_sources import (
     HttpCache,
     LookupError,
     Sources,

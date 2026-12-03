@@ -275,7 +275,7 @@ class ReviewService:
     def require_schema(self):
         """Refuse new papers when there is nothing to annotate them against."""
         if self.warp is None and not self.camo:
-            raise ServiceError(503, "No schema is loaded. Run `python manage.py interstitial warp_snapshot acquire`, "
+            raise ServiceError(503, "No schema is loaded. Run `python manage.py warp acquire`, "
                                     "then restart.")
 
     def upload(self, filename, content):

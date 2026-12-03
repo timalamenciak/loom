@@ -4,7 +4,7 @@ The local WARP checkout is only an acquisition source, found from
 $WARP_CHECKOUT or from `acquisition.checkout` in the configuration -- the
 first path that exists, so no one workstation's layout has to be committed.
 `acquire` copies the Git objects of one commit (never the working tree, which
-may be on another branch) into `warp_snapshots/<commit>/`, preserving relative
+may be on another branch) into `config/warp/snapshots/<commit>/`, preserving relative
 paths so WARP's scripts find their own defaults, and writes `manifest.json`
 with a SHA-256 for every file. `load` verifies a snapshot against its manifest and against the
 expectations in `warp_dependency.yaml` before anything else runs, so a
@@ -12,10 +12,10 @@ tampered, incomplete or mixed snapshot fails with a message instead of
 producing annotations against the wrong schema. Loading needs no network and
 no checkout.
 
-    python manage.py interstitial warp_snapshot acquire              # the configured commit
-    python manage.py interstitial warp_snapshot acquire --revision <rev> [--pin]
-    python manage.py interstitial warp_snapshot verify
-    python manage.py interstitial warp_snapshot show
+    python manage.py warp acquire              # the configured commit
+    python manage.py warp acquire --revision <rev> [--pin]
+    python manage.py warp verify
+    python manage.py warp show
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from typing import Any
 
 import yaml
 
-from apps.interstitial.engine import paths
+from apps.warp.core import paths
 
 FORMAT = "warp-snapshot/1"
 CONFIG_FORMAT = "warp-dependency/1"
@@ -201,7 +201,7 @@ def load_config(path: Path | str | None = None) -> DependencyConfig:
         candidates = (str(configured),)
     else:
         candidates = tuple(str(item) for item in configured if str(item).strip())
-    root = Path(raw.get("snapshot_root") or "warp_snapshots")
+    root = Path(raw.get("snapshot_root") or "snapshots")
     required = tuple(raw["required"]) if raw.get("required") else REQUIRED
     return DependencyConfig(
         path=path, repository=str(raw.get("repository") or ""), tag=raw.get("tag"),
@@ -515,7 +515,7 @@ def verify_snapshot(directory: Path, config: DependencyConfig, commit: str | Non
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file():
         raise SnapshotError(f"{directory} has no manifest.json; it is not a WARP snapshot. "
-                            "Run `python manage.py interstitial warp_snapshot acquire`.")
+                            "Run `python manage.py warp acquire`.")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -622,7 +622,7 @@ def load(config: DependencyConfig | Path | str | None = None, *, cache: bool = T
         return _LOADED[key]
     if not directory.is_dir():
         raise SnapshotError(f"No WARP snapshot for {config.commit} in {config.snapshot_root}. "
-                            "Run `python manage.py interstitial warp_snapshot acquire` (needs the local WARP "
+                            "Run `python manage.py warp acquire` (needs the local WARP "
                             "checkout, not the network).")
     snapshot = Snapshot(directory.resolve(), verify_snapshot(directory, config), config)
     if cache:

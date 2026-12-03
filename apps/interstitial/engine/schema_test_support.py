@@ -32,7 +32,6 @@ from apps.interstitial.engine.camo_digest import class_attributes
 # `import schema_test_support as support` keeps every name it always had.
 from apps.interstitial.engine.model_support import *  # noqa: F401,F403
 from apps.interstitial.engine.model_support import (  # noqa: F401  (names `import *` skips)
-    LinkmlChecker,
     _block_after_heading,
     _fenced_block,
     _Response,
@@ -41,6 +40,15 @@ from apps.interstitial.engine.model_support import (  # noqa: F401  (names `impo
     _TextBlock,
     normalize,
 )
+from apps.warp.core.linkml_check import LinkmlChecker as _LinkmlChecker
+
+
+class LinkmlChecker(_LinkmlChecker):
+    """The CAMO path checks whole graphs, so its default target is CausalGraph."""
+
+    def __init__(self, schema_path: Path, target_class: str = "CausalGraph") -> None:
+        super().__init__(schema_path, target_class)
+
 
 # --------------------------------------------------------------------------- #
 # CAMO schema introspection                                                   #

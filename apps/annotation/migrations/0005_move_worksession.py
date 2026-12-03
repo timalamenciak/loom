@@ -8,9 +8,7 @@ def _relabel(apps, old_app, new_app, model):
     ContentType = apps.get_model("contenttypes", "ContentType")
     if ContentType.objects.filter(app_label=new_app, model=model).exists():
         return
-    ContentType.objects.filter(app_label=old_app, model=model).update(
-        app_label=new_app
-    )
+    ContentType.objects.filter(app_label=old_app, model=model).update(app_label=new_app)
 
 
 def forwards(apps, schema_editor):

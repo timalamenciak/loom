@@ -1,6 +1,5 @@
 """Run one of the interstitial engine's command-line tools.
 
-    python manage.py interstitial warp_snapshot acquire
     python manage.py interstitial warp_cli validate papers/<id>
     python manage.py interstitial extract_findings paper.pdf --dry-run
 
@@ -15,8 +14,6 @@ from django.core.management.base import BaseCommand, CommandError
 
 ENGINE = "apps.interstitial.engine"
 TOOLS = {
-    "warp_snapshot": f"{ENGINE}.warp_snapshot",
-    "warp_adapter": f"{ENGINE}.warp_adapter",
     "warp_vocab": f"{ENGINE}.warp_vocab",
     "extract_findings": f"{ENGINE}.extract_findings",
     "vocab_helper": f"{ENGINE}.vocab_helper",

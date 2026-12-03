@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import yaml
 
-from apps.interstitial.engine import paths
 from apps.interstitial.engine.review_service import NO_JUDGE
+from apps.warp.core import paths
 
 
 def predicate_groups() -> list[str]:

@@ -31,14 +31,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from apps.interstitial.engine import (
-    paths,
-    review_state,
-    warp_grounding,
-    warp_pipeline,
-    warp_snapshot,
-    warp_validate,
-)
+from apps.interstitial.engine import paths, review_state, warp_grounding, warp_pipeline
+from apps.warp.core import warp_fragment, warp_snapshot, warp_validate
 
 EVAL_VERSION = "warp-eval/1"
 
@@ -127,10 +121,9 @@ def fit(frozen_path: Path, pipeline: warp_pipeline.WarpPipeline, profile: dict[s
 
 
 def versions(pipeline: warp_pipeline.WarpPipeline, profile: dict[str, Any]) -> dict[str, Any]:
-    from apps.interstitial.engine import warp_fit
     return {"schema": pipeline.schema.version, "warp_commit": pipeline.snapshot.commit,
             "prompt": pipeline.prompts.version, "grounding": warp_grounding.GROUNDING_VERSION,
-            "fit": warp_fit.FIT_VERSION, "metrics": warp_validate.METRICS_RUBRIC,
+            "fit": warp_fragment.FIT_VERSION, "metrics": warp_validate.METRICS_RUBRIC,
             "model": {k: profile.get(k) for k in ("backend", "model", "base_url", "effort")}}
 
 

@@ -206,8 +206,8 @@ def test_a_slot_the_schema_requires_and_the_language_lacks_is_named():
 def camo_checker():
     if not CAMO_SCHEMA.is_file():
         pytest.skip(f"{CAMO_SCHEMA} is not on this machine; run the app with --camo once")
-    from apps.interstitial.engine import model_support as support
-    checker = support.LinkmlChecker(CAMO_SCHEMA)
+    from apps.warp.core.linkml_check import LinkmlChecker
+    checker = LinkmlChecker(CAMO_SCHEMA, "CausalGraph")
     valid, messages = checker.check({"graph_id": "g", "schema_version": "0.10.0",
                                      "nodes": [], "edges": []})
     if valid is None:
@@ -252,7 +252,7 @@ def test_an_invented_slot_would_be_caught(camo_checker):
 def test_the_warp_adapter_reports_itself_unavailable_without_the_release():
     conversion = ad.WarpAdapter(None).convert(statement(CASES["influence"]))
     assert conversion["status"] == "unavailable" and conversion["records"] is None
-    assert "interstitial warp_snapshot acquire" in conversion["missing"][0]["reason"]
+    assert "warp acquire" in conversion["missing"][0]["reason"]
 
 
 def test_the_warp_adapter_uses_the_releases_own_predicate_enum(warp_schema):

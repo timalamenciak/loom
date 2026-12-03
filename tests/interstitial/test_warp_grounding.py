@@ -9,6 +9,7 @@ import json
 
 from apps.interstitial.engine import model_support as support
 from apps.interstitial.engine import warp_grounding as wg
+from apps.warp.core import warp_identifiers
 
 SENTENCE = ("Hand-pulling Alliaria petiolata reduced the population density of Alliaria "
             "petiolata in Ontario woodlots of the northern Great Plains.")
@@ -253,7 +254,7 @@ def categories(problems):
 
 
 def test_legitimate_references_and_selected_terms_pass(warp_schema):
-    assert wg.check_identifiers(fragment(), warp_schema, GROUNDED) == []
+    assert warp_identifiers.check_identifiers(fragment(), warp_schema, GROUNDED) == []
 
 
 def test_invented_identifiers_are_caught_by_slot(warp_schema):
@@ -265,7 +266,7 @@ def test_invented_identifiers_are_caught_by_slot(warp_schema):
     data["node_definitions"][0]["fillers"] = [{"var": "action", "value": "ELMO:TODO_planting"},
                                               {"var": "taxon", "value": "ENVO:9000003"}]
     data["causal_statements"][0]["place"].append("place:not-in-register")
-    problems = categories(wg.check_identifiers(data, warp_schema, GROUNDED))
+    problems = categories(warp_identifiers.check_identifiers(data, warp_schema, GROUNDED))
     assert problems == [
         ("causal_statements[0].place[0]", "unverified_term"),
         ("causal_statements[0].place[1]", "prefix_not_allowed"),
@@ -281,4 +282,4 @@ def test_contributor_orcid_and_documents_are_records(warp_schema):
     data = fragment()
     data["causal_statements"][0]["contributions"][0]["contributor"] = "orcid:0000-0000-0000-0000"
     data["causal_statements"][0]["reportedIn"] = ["doi:10.9999/test"]
-    assert wg.check_identifiers(data, warp_schema, GROUNDED) == []
+    assert warp_identifiers.check_identifiers(data, warp_schema, GROUNDED) == []

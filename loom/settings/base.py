@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     # Loom apps — uncomment as each phase lands
     "apps.accounts",
     "apps.projects",  # Phase 1
+    "apps.warp",  # WARP, Loom's schema: snapshots, schema reading, validation
     "apps.schemas",  # Phase 2
     "apps.annotation",  # Phase 2 (models) — full UI in Phase 5
     "apps.documents",  # Phase 3

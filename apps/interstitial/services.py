@@ -92,7 +92,8 @@ def paper_switches(identifier: str) -> dict[str, bool]:
 def load_warp():
     """The pinned WARP release, or None when it is not acquired (the service
     then refuses new papers with the command that fixes it)."""
-    from apps.interstitial.engine import warp_pipeline, warp_snapshot
+    from apps.interstitial.engine import warp_pipeline
+    from apps.warp.core import warp_snapshot
 
     try:
         return warp_pipeline.WarpPipeline(warp_snapshot.load())

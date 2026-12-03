@@ -23,6 +23,7 @@ Protocol: one JSON object per line. Request `{"script": "check_refs", "argv":
 [...]}`; reply `{"ok": true, "exit": 0, "stdout": "...", "stderr": "..."}` or
 `{"ok": false, "error": "..."}`. Run as `python warp_worker.py --serve ROOT`.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -57,8 +58,13 @@ class ScriptResult:
         return self.exit == 0
 
     def as_dict(self) -> dict[str, Any]:
-        return {"script": self.script, "argv": self.argv, "exit": self.exit,
-                "stdout": self.stdout, "stderr": self.stderr}
+        return {
+            "script": self.script,
+            "argv": self.argv,
+            "exit": self.exit,
+            "stdout": self.stdout,
+            "stderr": self.stderr,
+        }
 
 
 class WorkerError(RuntimeError):
@@ -66,6 +72,7 @@ class WorkerError(RuntimeError):
 
 
 # --- the child side ------------------------------------------------------------
+
 
 def _run_in_child(script: str, argv: list[str]) -> dict[str, Any]:
     if not SCRIPT_NAME.fullmatch(script):
@@ -80,13 +87,22 @@ def _run_in_child(script: str, argv: list[str]) -> dict[str, Any]:
             returned = module.main(list(argv))
             code = returned if isinstance(returned, int) else 0
         except SystemExit as exc:
-            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+            code = (
+                exc.code
+                if isinstance(exc.code, int)
+                else (0 if exc.code is None else 1)
+            )
             if exc.code not in (None, 0) and not isinstance(exc.code, int):
                 print(exc.code, file=sys.stderr)
         except Exception:  # a script's own failure is a result, not a worker crash
             traceback.print_exc()
             code = 1
-    return {"ok": True, "exit": code, "stdout": out.getvalue(), "stderr": err.getvalue()}
+    return {
+        "ok": True,
+        "exit": code,
+        "stdout": out.getvalue(),
+        "stderr": err.getvalue(),
+    }
 
 
 def _task_in_child(task: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -102,14 +118,26 @@ def _task_in_child(task: str, args: dict[str, Any]) -> dict[str, Any]:
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             import warp_worker_tasks
+
             function = getattr(warp_worker_tasks, task, None)
             if function is None or task.startswith("_"):
                 return {"ok": False, "error": f"no task {task!r}"}
             result = function(**args)
     except Exception:
-        return {"ok": True, "exit": 1, "stdout": out.getvalue(),
-                "stderr": err.getvalue() + traceback.format_exc(), "result": None}
-    return {"ok": True, "exit": 0, "stdout": out.getvalue(), "stderr": err.getvalue(), "result": result}
+        return {
+            "ok": True,
+            "exit": 1,
+            "stdout": out.getvalue(),
+            "stderr": err.getvalue() + traceback.format_exc(),
+            "result": None,
+        }
+    return {
+        "ok": True,
+        "exit": 0,
+        "stdout": out.getvalue(),
+        "stderr": err.getvalue(),
+        "result": result,
+    }
 
 
 def serve(root: Path) -> int:
@@ -119,8 +147,17 @@ def serve(root: Path) -> int:
         return 2
     os.chdir(root)
     sys.path.insert(0, str(scripts))
-    print(json.dumps({"ok": True, "ready": WORKER_VERSION, "root": str(root.resolve()),
-                      "python": sys.version.split()[0]}), flush=True)
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "ready": WORKER_VERSION,
+                "root": str(root.resolve()),
+                "python": sys.version.split()[0],
+            }
+        ),
+        flush=True,
+    )
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -129,7 +166,9 @@ def serve(root: Path) -> int:
             if "task" in request:
                 reply = _task_in_child(str(request["task"]), request.get("args") or {})
             else:
-                reply = _run_in_child(str(request["script"]), [str(a) for a in request.get("argv") or []])
+                reply = _run_in_child(
+                    str(request["script"]), [str(a) for a in request.get("argv") or []]
+                )
         except Exception as exc:
             reply = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         sys.stdout.write(json.dumps(reply) + "\n")
@@ -138,6 +177,7 @@ def serve(root: Path) -> int:
 
 
 # --- the parent side -------------------------------------------------------------
+
 
 def _child_env() -> dict[str, str]:
     env = dict(os.environ)
@@ -150,8 +190,12 @@ def _child_env() -> dict[str, str]:
 class WorkerClient:
     """Calls into one snapshot's scripts. Thread-safe; one request at a time."""
 
-    def __init__(self, root: Path | str, persistent: bool = True,
-                 timeout: float = DEFAULT_TIMEOUT) -> None:
+    def __init__(
+        self,
+        root: Path | str,
+        persistent: bool = True,
+        timeout: float = DEFAULT_TIMEOUT,
+    ) -> None:
         self.root = Path(root).resolve()
         self.persistent = persistent
         self.timeout = timeout
@@ -162,8 +206,15 @@ class WorkerClient:
     def _start(self) -> subprocess.Popen[str]:
         process = subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), "--serve", str(self.root)],
-            cwd=str(self.root), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", env=_child_env(), bufsize=1)
+            cwd=str(self.root),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            env=_child_env(),
+            bufsize=1,
+        )
         ready = self._read(process)
         if not ready.get("ok"):
             process.kill()
@@ -202,7 +253,9 @@ class WorkerClient:
                     self._process = self._start()
                 try:
                     assert self._process.stdin is not None
-                    self._process.stdin.write(json.dumps({"script": script, "argv": arguments}) + "\n")
+                    self._process.stdin.write(
+                        json.dumps({"script": script, "argv": arguments}) + "\n"
+                    )
                     self._process.stdin.flush()
                     reply = self._read(self._process)
                     break
@@ -212,7 +265,9 @@ class WorkerClient:
                         raise
         if not reply.get("ok"):
             raise WorkerError(reply.get("error") or "worker error")
-        return ScriptResult(script, arguments, int(reply["exit"]), reply["stdout"], reply["stderr"])
+        return ScriptResult(
+            script, arguments, int(reply["exit"]), reply["stdout"], reply["stderr"]
+        )
 
     def task(self, task: str, **args: Any) -> Any:
         """Call a warp_worker_tasks function in this snapshot's worker."""
@@ -224,7 +279,9 @@ class WorkerClient:
                     self._process = self._start()
                 try:
                     assert self._process.stdin is not None
-                    self._process.stdin.write(json.dumps({"task": task, "args": args}, default=str) + "\n")
+                    self._process.stdin.write(
+                        json.dumps({"task": task, "args": args}, default=str) + "\n"
+                    )
                     self._process.stdin.flush()
                     reply = self._read(self._process)
                     break
@@ -241,9 +298,17 @@ class WorkerClient:
     def _run_once(self, script: str, argv: list[str]) -> ScriptResult:
         completed = subprocess.run(
             [sys.executable, str(self.root / "scripts" / f"{script}.py"), *argv],
-            cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
-            env=_child_env(), timeout=self.timeout, check=False)
-        return ScriptResult(script, argv, completed.returncode, completed.stdout, completed.stderr)
+            cwd=str(self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_child_env(),
+            timeout=self.timeout,
+            check=False,
+        )
+        return ScriptResult(
+            script, argv, completed.returncode, completed.stdout, completed.stderr
+        )
 
     def close_locked(self) -> None:
         if self._process is not None:

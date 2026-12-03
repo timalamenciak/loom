@@ -1,8 +1,8 @@
 """Where the engine's settings and runtime state live inside a Loom checkout.
 
 Settings are config, not code (CLAUDE.md, principle 2): the model profiles
-and the pinned WARP release sit in `config/interstitial/`, and the acquired
-WARP snapshot under it. Papers and caches are runtime state and go under
+sit in `config/interstitial/` (WARP's pin and snapshots are in `config/warp/`;
+see apps.warp.core.paths). Papers and caches are runtime state and go under
 `media/interstitial/`, which is Loom's media volume in Docker and gitignored
 in a checkout. Each has an environment override, read when asked, so a test
 or a deployment can move it without touching a tracked file.
@@ -40,11 +40,6 @@ def config_dir() -> Path:
 def models_config() -> Path:
     """The model profiles every step chooses from."""
     return config_dir() / "web_models.yaml"
-
-
-def warp_dependency() -> Path:
-    """The pinned WARP release; its snapshot_root is read against this file."""
-    return config_dir() / "warp_dependency.yaml"
 
 
 def work_dir() -> Path:

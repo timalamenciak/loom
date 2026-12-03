@@ -52,8 +52,9 @@ from typing import Any, Iterable
 
 import yaml
 
-from apps.interstitial.engine import warp_adapter, warp_fit, warp_worker
-from apps.interstitial.engine.vocab_sources import normalize
+from apps.warp.core import warp_adapter, warp_fragment, warp_identifiers
+from apps.warp.core.vocab_sources import normalize
+from apps.warp.core.worker import warp_worker
 
 ASSEMBLY_FORMAT = "warp-assembly/1"
 IDENTITY_RULE = "warp-tool-identity/1"
@@ -101,10 +102,9 @@ def _canonical_filler(value: str, prefixes: Any) -> str:
 class Assembler:
     def __init__(self, schema: warp_adapter.WarpSchema, state: dict[str, Any],
                  reviewer: str | None = None) -> None:
-        from apps.interstitial.engine import warp_grounding
         self.schema, self.state = schema, state
         self.paper = paper_key(state)
-        self.prefixes = warp_grounding.PrefixMap(schema)
+        self.prefixes = warp_identifiers.PrefixMap(schema)
         self.ids = Identities()
         self.reviewer = reviewer
 
@@ -129,7 +129,7 @@ class Assembler:
                  accepted: Iterable[str] = (), include: Iterable[str] | None = None) -> dict[str, Any]:
         """The StatementSet before derivation, plus what was excluded and why."""
         chosen = sorted(include if include is not None else fragments, key=_finding_order)
-        source = warp_fit.source_records(self.state)
+        source = warp_fragment.source_records(self.state)
         out: dict[str, list[dict[str, Any]]] = {}
         handle_map: dict[str, str] = {}      # "f1/@s1" -> statement id, "f1/node:h1" -> node id ...
         statement_finding: dict[str, str] = {}
@@ -142,7 +142,7 @@ class Assembler:
                    for n, a in enumerate(source["authors"], 1)}
         annotator_id = self.ids.mint(f"warp:agent/tool/{_slug(model or 'unknown-model')}",
                                      {"model": model or "unknown model"})
-        annotator = {**warp_fit.annotator_agent({"model": model}), "id": annotator_id}
+        annotator = {**warp_fragment.annotator_agent({"model": model}), "id": annotator_id}
         paper_handles = {"@source": doc_id, "@annotator": annotator_id,
                          **{h: a["id"] for h, a in authors.items()}}
         out["documents"] = [document]

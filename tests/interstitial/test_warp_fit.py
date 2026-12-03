@@ -11,6 +11,7 @@ import pytest
 from apps.interstitial.engine import model_support as support
 from apps.interstitial.engine import review_state as rs
 from apps.interstitial.engine import warp_fit as wf
+from apps.warp.core import warp_fragment
 
 
 def state():
@@ -202,7 +203,7 @@ def test_no_authors_means_no_invented_contribution(warp_schema):
 
 
 def test_source_metadata_without_a_warp_field_stays_out_of_the_document():
-    source = wf.source_records(state())
+    source = warp_fragment.source_records(state())
     assert source["document"] == {"id": "@source", "type": "EcoDocument", "doi": "10.9999/dune",
                                   "title": "Restoring a dune", "dateAuthored": "2019"}
     assert source["unmapped"]["journal"] == {"value": "Journal of Dunes", "provenance": {"source": "crossref"}}

@@ -82,7 +82,7 @@ def article_text(sections: list[tuple[str, str]], depths: list[int] | None,
 def group_description(predicate_group: str, schema=None) -> str:
     """Describe the requested sentence type from the same schema used for fitting."""
     if schema is None:
-        from apps.interstitial.engine.warp_adapter import open_schema
+        from apps.warp.core.warp_adapter import open_schema
         schema = open_schema()
     group = schema.group(predicate_group)
     lines = [f"Predicate group: {group.name}", schema.class_description(group.statement_class)]

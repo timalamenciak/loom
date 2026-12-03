@@ -9,7 +9,7 @@ import subprocess
 import pytest
 import yaml
 
-from apps.interstitial.engine import warp_snapshot as ws
+from apps.warp.core import warp_snapshot as ws
 
 GROUPS = ["causal", "interaction", "recommendation", "tolerance", "cost",
           "implementation", "criteria"]
@@ -227,7 +227,7 @@ def test_expectation_mismatch_names_the_difference(tmp_path, release):
 def test_unacquired_snapshot_says_how_to_fix(tmp_path, release):
     repo, commit = release
     config = make_config(tmp_path, repo, commit)
-    with pytest.raises(ws.SnapshotError, match="interstitial warp_snapshot acquire"):
+    with pytest.raises(ws.SnapshotError, match="warp acquire"):
         ws.load(config, cache=False)
 
 
@@ -255,7 +255,7 @@ def test_configured_release_if_acquired():
     """The real pinned snapshot, when this workstation has acquired it."""
     config = ws.load_config()
     if not config.snapshot_dir.is_dir():
-        pytest.skip("run `python manage.py interstitial warp_snapshot acquire` to check the real snapshot")
+        pytest.skip("run `python manage.py warp acquire` to check the real snapshot")
     snapshot = ws.load(config, cache=False)
     assert snapshot.commit == "130d694d9247c6bc7679411303f5933f1572160c"
     assert snapshot.schema_version == "0.7.0"

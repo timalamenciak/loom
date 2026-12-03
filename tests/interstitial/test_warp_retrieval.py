@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from apps.interstitial.engine.vocab_sources import LookupError, Sources
-from apps.interstitial.engine.warp_grounding import Target, TargetedGateway
+from apps.warp.core.vocab_sources import LookupError, Sources
+from apps.warp.core.warp_identifiers import Target
+from apps.warp.core.warp_terms import TargetedGateway
 
 
 class FakeSources:

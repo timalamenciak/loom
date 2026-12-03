@@ -18,6 +18,19 @@ fit their schema are archived too. Run it on this release before upgrading to
 WARP-only Loom, which drops CAMO-era data; the procedure is in
 `docs/upgrade-to-warp.md`.
 
+### WARP core moved to `apps/warp`
+
+The parts of the interstitial engine that are about WARP rather than about
+models now live in `apps/warp/core`: the snapshot, the schema adapter,
+fragments, identifiers and term lookup, assembly, validation and the worker
+that runs WARP's scripts. The pin and its snapshots moved from
+`config/interstitial/` to `config/warp/` (`snapshots/` replaces
+`warp_snapshots/`; move an acquired snapshot or acquire it again). The
+snapshot tools are now `manage.py warp acquire|verify|show|groups|digest|inspect`,
+replacing `manage.py interstitial warp_snapshot` and `warp_adapter`.
+`$WARP_CONFIG_DIR` replaces `$INTERSTITIAL_CONFIG_DIR` for the pin. No version
+of any rule changed, so no paper goes stale.
+
 ## [1.1.0] — 2026-08-28
 
 ### Submission never blocked by validation errors

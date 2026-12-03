@@ -1010,7 +1010,8 @@ def records(state: dict[str, Any], directory: Path, *, with_drafts: bool = False
     context = None
     if review_state.annotation_kind(state) == "warp":
         try:
-            from apps.interstitial.engine import warp_pipeline, warp_snapshot
+            from apps.interstitial.engine import warp_pipeline
+            from apps.warp.core import warp_snapshot
             # Against the model the annotation was made with, not whichever one
             # the interface is configured for today: the corpus reports what an
             # annotation's standing is, and a model changed in the dropdown

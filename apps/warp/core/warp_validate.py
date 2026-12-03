@@ -45,7 +45,8 @@ from typing import Any, Iterable
 
 import yaml
 
-from apps.interstitial.engine import warp_adapter, warp_grounding, warp_worker
+from apps.warp.core import warp_adapter, warp_fragment, warp_identifiers
+from apps.warp.core.worker import warp_worker
 
 VALIDATOR_VERSION = "warp-validate/1"
 METRICS_RUBRIC = "warp-fit-metrics/1"
@@ -125,8 +126,8 @@ def validate(schema: warp_adapter.WarpSchema, statement_set: dict[str, Any], *,
                                    schema.snapshot.commit[:12], False,
                                    [_message("warning", f"could not run: {exc}", statements)]))
     grounding = {"selected_terms": [t for g in (groundings or {}).values() for t in g.get("selected_terms") or []]}
-    identifiers = warp_grounding.check_identifiers(statement_set, schema, grounding)
-    results.append(_result("terminology", "identifiers", "warp_grounding", warp_grounding.CHECKER_VERSION, True,
+    identifiers = warp_identifiers.check_identifiers(statement_set, schema, grounding)
+    results.append(_result("terminology", "identifiers", "warp_grounding", warp_identifiers.CHECKER_VERSION, True,
                            [_message("error", f"{p.path}: {p.value}: {p.message} ({p.category})", statements,
                                      path=p.path, statement_id=_statement_at(statement_set, schema, p.path))
                             for p in identifiers]))
@@ -203,8 +204,8 @@ def render(schema: warp_adapter.WarpSchema, statement_set: dict[str, Any],
 def term_labels(schema: warp_adapter.WarpSchema, statement_set: dict[str, Any],
                 groundings: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """Label and definition for every identifier a reviewer will see."""
-    prefixes = warp_grounding.PrefixMap(schema)
-    register = warp_grounding.Register.load(schema.snapshot)
+    prefixes = warp_identifiers.PrefixMap(schema)
+    register = warp_identifiers.Register.load(schema.snapshot)
     known: dict[str, dict[str, Any]] = {}
     for term in schema.template_terms.values():
         known[term["id"]] = {"label": term.get("label"), "definition": None, "source": "node template terms"}
@@ -247,7 +248,7 @@ def classify(schema: warp_adapter.WarpSchema, record: dict[str, Any], class_name
                 counts["wording_provenance"] += 1
             elif view.kind in ("enum", "curie", "reference") or isinstance(item, (int, float, bool)):
                 counts["structured"] += 1
-            elif isinstance(item, str) and warp_grounding.CURIE.match(item) and " " not in item:
+            elif isinstance(item, str) and warp_identifiers.CURIE.match(item) and " " not in item:
                 counts["structured"] += 1
             else:
                 counts["prose"] += 1
@@ -266,7 +267,7 @@ def fit_metrics(schema: warp_adapter.WarpSchema, fragment: dict[str, Any], *, va
     for node in records.get("nodes") or []:
         defined = node["id"] in {d["node"] for d in records.get("node_definitions") or []}
         term = node.get("entity_term", "")
-        support["structured" if defined or warp_grounding.CURIE.match(str(term)) else "prose"] += 1
+        support["structured" if defined or warp_identifiers.CURIE.match(str(term)) else "prose"] += 1
     total = sum(per_group.values(), Counter()) + support
     omitted = sum(1 for item in fragment.get("residue") or []
                   if str(item.get("placed_in", "")).lower() in ("dropped", "drop", "", "none"))
@@ -309,8 +310,8 @@ def validate_fragment(schema: warp_adapter.WarpSchema, state: dict[str, Any], fi
                       structure: dict[str, Any] | None = None, built: dict[str, Any] | None = None) -> dict[str, Any]:
     """Every layer for one fragment: assembled alone (so its handles resolve to
     real records) and derived, then validated as a whole set would be."""
-    from apps.interstitial.engine import warp_assemble, warp_fit
-    structure = structure or warp_fit.check_fragment(schema, fragment, grounding, warp_fit.source_records(state))
+    from apps.warp.core import warp_assemble
+    structure = structure or warp_fragment.check_fragment(schema, fragment, grounding, warp_fragment.source_records(state))
     finding_id = finding["finding_id"]
     try:
         built = built or warp_assemble.build(schema, state, {finding_id: fragment}, model=model)

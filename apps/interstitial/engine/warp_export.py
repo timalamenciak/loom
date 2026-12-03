@@ -28,7 +28,8 @@ from typing import Any
 
 import yaml
 
-from apps.interstitial.engine import review_state, warp_fit
+from apps.interstitial.engine import review_state
+from apps.warp.core import warp_fragment
 
 # /2 adds each sentence's judgement and the judging runs (warp_judge.py).
 # Additive, but bumped rather than smuggled in: in a /1 bundle a missing
@@ -110,7 +111,7 @@ def review_bundle(pipeline: Any, state: dict[str, Any], *, profile: dict[str, An
             # at, which is what this bundle is for.
             "judgement": copy.deepcopy(finding.get("judgement")),
             "annotation": copy.deepcopy(finding.get("annotation"))})
-    source = warp_fit.source_records(state)
+    source = warp_fragment.source_records(state)
     return {"format": BUNDLE_FORMAT, "exported_at": review_state.now(), "paper": {
                 "id": state.get("id"), "filename": state.get("filename"), "citation": state.get("citation")},
             "dependency": pipeline.provenance(), "snapshot_manifest_sha256": pipeline.snapshot.manifest.get("files_sha256"),

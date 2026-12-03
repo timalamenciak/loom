@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from apps.interstitial.engine.vocab_sources import HttpCache, LookupError, normalize
+from apps.warp.core.vocab_sources import HttpCache, LookupError, normalize
 
 VERSION = "camo-source-document/1"
 CROSSREF = "https://api.crossref.org/works"
