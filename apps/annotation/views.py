@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 import uuid
 
 from django.conf import settings
@@ -11,6 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from django.views import View
@@ -22,7 +24,13 @@ from apps.export.serializer import serialize_graph
 from apps.export.validators import validate_graph_data
 from apps.ontology.adhoc import resolve_wd_curies_in_data
 from apps.ontology.validation import add_ontology_errors
-from apps.projects.models import Assignment, Document, Project, ProjectMembership
+from apps.projects.models import (
+    Assignment,
+    Document,
+    Project,
+    ProjectMembership,
+    Workflow,
+)
 from apps.schemas.models import SchemaVersion
 from apps.schemas.schema_engine import get_schema_view
 from apps.schemas.ui_config import load_ui_config as _load_ui_config
@@ -1377,6 +1385,113 @@ def _is_project_admin(request, project) -> bool:
     )
 
 
+def _match_key(name: str) -> str:
+    """Case- and whitespace-insensitive key used to line up annotators' work."""
+    return " ".join((name or "").split()).casefold()
+
+
+def _compare_annotations(annotator_data):
+    """Line up claims and entities across annotators of one document.
+
+    Claims match when subject name, predicate and object name agree
+    (case-insensitive). Uses only the relational columns Loom promotes
+    (``Node.name``, ``Edge.predicate``), never CAMO slots in JSONB.
+    """
+    columns = [row for row in annotator_data if row["graph"]]
+    claims: dict[tuple, dict] = {}
+    entities: dict[str, dict] = {}
+    claim_sets = []
+
+    for col_idx, row in enumerate(columns):
+        keys = set()
+        for edge in row["edges"]:
+            key = (
+                _match_key(edge.subject.name),
+                edge.predicate or "",
+                _match_key(edge.object.name),
+            )
+            keys.add(key)
+            claim = claims.setdefault(
+                key,
+                {
+                    "subject": edge.subject.name,
+                    "predicate": edge.predicate,
+                    "object": edge.object.name,
+                    "cells": [
+                        {
+                            "edges": [],
+                            "graph": col["graph"],
+                            "swatch": col["swatch"],
+                            "can_adjudicate": col["can_adjudicate"],
+                        }
+                        for col in columns
+                    ],
+                },
+            )
+            claim["cells"][col_idx]["edges"].append(edge)
+        claim_sets.append(keys)
+        for node in row["nodes"]:
+            entity = entities.setdefault(
+                _match_key(node.name),
+                {
+                    "name": node.name,
+                    "cells": [
+                        {"present": False, "swatch": col["swatch"]} for col in columns
+                    ],
+                },
+            )
+            entity["cells"][col_idx]["present"] = True
+
+    total = len(columns)
+    claim_rows = []
+    for i, claim in enumerate(claims.values()):
+        claim["id"] = f"claim-{i}"
+        claim["agreement"] = sum(1 for cell in claim["cells"] if cell["edges"])
+        claim["unanimous"] = claim["agreement"] == total
+        claim_rows.append(claim)
+    claim_rows.sort(key=lambda c: (-c["agreement"], _match_key(c["subject"])))
+
+    entity_rows = []
+    for entity in entities.values():
+        entity["agreement"] = sum(1 for cell in entity["cells"] if cell["present"])
+        entity_rows.append(entity)
+    entity_rows.sort(key=lambda e: (-e["agreement"], _match_key(e["name"])))
+
+    pairs = []
+    for i in range(total):
+        for j in range(i + 1, total):
+            union = claim_sets[i] | claim_sets[j]
+            shared = claim_sets[i] & claim_sets[j]
+            pairs.append(
+                {
+                    "a": columns[i]["assignment"].annotator.username,
+                    "b": columns[j]["assignment"].annotator.username,
+                    "shared": len(shared),
+                    "union": len(union),
+                    "percent": round(100 * len(shared) / len(union)) if union else None,
+                }
+            )
+
+    return {
+        "columns": columns,
+        "claims": claim_rows,
+        "entities": entity_rows,
+        "pairs": pairs,
+        "unanimous_count": sum(1 for c in claim_rows if c["unanimous"]),
+    }
+
+
+# Fragment ids a review form may return to after a POST (keeps the reviewer's
+# place on the page instead of jumping back to the top).
+_RETURN_TO = re.compile(r"^[a-z]+-[\w-]+$")
+
+
+def _review_redirect(request, pk, doc_pk):
+    url = reverse("review-document", kwargs={"pk": pk, "doc_pk": doc_pk})
+    fragment = request.POST.get("return_to", "")
+    return redirect(url + "#" + fragment if _RETURN_TO.match(fragment) else url)
+
+
 class ReviewDocumentView(LoginRequiredMixin, View):
     """Reviewer/admin view: all annotators' graphs for one document."""
 
@@ -1394,7 +1509,12 @@ class ReviewDocumentView(LoginRequiredMixin, View):
         )
 
         annotator_data = []
+        interstitial = []
         for assignment in assignments:
+            # Interstitial work is reviewed on its own page, not compared here.
+            if assignment.workflow == Workflow.INTERSTITIAL:
+                interstitial.append(assignment)
+                continue
             graph = assignment.graph
             nodes, edges = _graph_nodes_edges(graph) if graph else ([], [])
             active = (
@@ -1411,6 +1531,9 @@ class ReviewDocumentView(LoginRequiredMixin, View):
                     "edges": edges,
                     "active_seconds": active,
                     "active_minutes": round(active / 60, 1),
+                    "swatch": len(annotator_data) % 6,
+                    # Work still with its annotator can't be adjudicated yet.
+                    "can_adjudicate": not assignment_is_editable(assignment),
                 }
             )
 
@@ -1423,7 +1546,9 @@ class ReviewDocumentView(LoginRequiredMixin, View):
                 "project": project,
                 "document": document,
                 "annotator_data": annotator_data,
+                "comparison": _compare_annotations(annotator_data),
                 "is_admin": is_admin,
+                "interstitial_assignments": interstitial,
             },
         )
 
@@ -1465,7 +1590,7 @@ class ReturnAssignmentView(LoginRequiredMixin, View):
                 "Only submitted assignments can be returned for editing.",
             )
 
-        return redirect("review-document", pk=project.pk, doc_pk=document.pk)
+        return _review_redirect(request, project.pk, document.pk)
 
 
 class AdjudicateEdgeView(LoginRequiredMixin, View):
@@ -1494,7 +1619,7 @@ class AdjudicateEdgeView(LoginRequiredMixin, View):
         else:
             adjudicate_edge(edge, request.user)
 
-        return redirect("review-document", pk=pk, doc_pk=doc_pk)
+        return _review_redirect(request, pk, doc_pk)
 
 
 # ── Schema demo (Phase 2 acceptance helper) ───────────────────────────────────

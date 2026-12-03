@@ -1,146 +1,334 @@
 {% extends "base.html" %}
-{% block title %}Review — {{ document.title|truncatechars:60 }}{% endblock %}
+{% load annotation_extras %}
+{% block title %}Review — {{ document.title|truncatechars:60 }} — Loom{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* One colour per annotator, so a column in the comparison and its card read as the same person. */
+  .sw-0 { --who: #2563a8; } .sw-1 { --who: #a3562b; } .sw-2 { --who: #7a4fb0; }
+  .sw-3 { --who: #2a8a8a; } .sw-4 { --who: #b03a6f; } .sw-5 { --who: #6b6f1f; }
+
+  .review-head h1 { font-size: 1.35rem; margin: 0 0 .2rem; max-width: 60ch; }
+  .review-head p { margin: 0; font-size: .88rem; }
+
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+  .person-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--who);
+    border-radius: var(--radius);
+    padding: .7rem .85rem .8rem;
+    font-size: .85rem;
+    display: flex; flex-direction: column; gap: .35rem;
+  }
+  .person-card h2 { margin: 0; font-size: 1rem; color: var(--who); }
+  .person-card .stats { color: var(--text-secondary); }
+  .person-card .card-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .2rem; }
+  .person-card form { margin: 0; }
+  .person-card details { font-size: .8rem; }
+  .person-card details ul { margin: .3rem 0 0 1rem; padding: 0; }
+
+  .agreement { font-size: .9rem; color: var(--text-secondary); margin: 0 0 1rem; max-width: 80ch; }
+  .agreement strong { color: var(--text); }
+
+  .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+  .tabs button {
+    background: none; border: 0; border-bottom: 3px solid transparent;
+    padding: .5rem .8rem; margin-bottom: -1px;
+    font-size: .9rem; color: var(--text-secondary); cursor: pointer;
+  }
+  .tabs button[aria-selected=true] { border-bottom-color: var(--brand-primary); color: var(--text); font-weight: 600; }
+  .tab-note { font-size: .82rem; color: var(--text-muted); margin: 0 0 .6rem; max-width: 80ch; }
+
+  .cmp th.who { color: var(--who); border-bottom: 3px solid var(--who); min-width: 9rem; }
+  .cmp td { font-size: .85rem; }
+  .cmp td.miss { color: #b9c4bf; text-align: center; }
+  .cmp tr.split td:first-child { box-shadow: inset 3px 0 0 var(--st-submitted); }
+  .cmp tr:target td { background: #fff7e0; }
+  .claim { line-height: 1.35; }
+  .claim .pred {
+    display: inline-block;
+    font-size: .75rem;
+    padding: .05rem .4rem;
+    margin: 0 .15rem;
+    border-radius: 3px;
+    background: var(--brand-pale);
+    border: 1px solid var(--border-light);
+    color: var(--brand-dark);
+  }
+  .hit { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+  .hit + .hit { margin-top: .35rem; padding-top: .35rem; border-top: 1px dashed var(--border-light); }
+  .hit .strength { color: var(--text-secondary); }
+  .adj-form { display: inline; margin: 0; }
+  .agree-dots { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .agree-dots i { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--border); margin-right: 2px; }
+  .agree-dots i.on { background: var(--brand-primary); }
+
+  .est { font-size: .72rem; font-weight: 600; padding: .1rem .4rem; border-radius: 3px; }
+  .est-draft    { background: #f1f5f4; color: #64748b; }
+  .est-complete { background: #fef3c7; color: #92400e; }
+  .est-reviewed { background: #d1fae5; color: #065f46; }
+  .est-gold     { background: #193d2e; color: #fdf6d8; }
+
+  .interstitial-note {
+    margin: 1rem 0;
+    padding: .6rem .9rem;
+    border: 1px solid #c9b8e8;
+    border-radius: var(--radius);
+    background: #faf7fe;
+    font-size: .88rem;
+    max-width: 640px;
+  }
+  .interstitial-note p { margin: 0 0 .3rem; }
+  .interstitial-note ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+  .interstitial-note li { display: flex; gap: 1rem; align-items: center; }
+  .ent-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--who); }
+
+  .by-person { border: 1px solid var(--border); border-left: 4px solid var(--who); border-radius: var(--radius); margin-bottom: 1.25rem; background: var(--surface); }
+  .by-person > header { padding: .6rem 1rem; display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; border-bottom: 1px solid var(--border-light); }
+  .by-person > header h3 { margin: 0; font-size: 1rem; color: var(--who); }
+  .by-person .data-table { box-shadow: none; border-radius: 0; }
+  .by-person .entities { padding: .6rem 1rem; display: flex; flex-wrap: wrap; gap: .3rem; border-bottom: 1px solid var(--border-light); }
+  .by-person .entities span { font-size: .8rem; background: #f3f6f4; border-radius: 4px; padding: .12rem .45rem; }
+  .by-person tr:target td { background: #fff7e0; }
+</style>
+{% endblock %}
 
 {% block content %}
-<div style="max-width:960px;margin:0 auto">
+{% with cols=comparison.columns %}
+<div x-data="reviewTabs({{ cols|length }})" x-init="init()">
 
-  <div style="margin-bottom:1.25rem">
-    <a href="{% url 'project-detail' pk=project.pk %}" class="muted">&larr; {{ project.name }}</a>
-    <h1 style="margin:.5rem 0 .2rem;font-size:1.3rem">Review: {{ document.title|truncatechars:90 }}</h1>
-    <p class="muted" style="margin:0;font-size:.85rem">
-      {{ document.short_authors }}{% if document.year %}, {{ document.year }}{% endif %}
-    </p>
-  </div>
+<div class="breadcrumb">
+  <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> /
+  <a href="{% url 'document-detail' project.pk document.pk %}">{{ document.title|truncatechars:50 }}</a> /
+  <span>Review</span>
+</div>
 
-  {% if not annotator_data %}
-  <p class="empty">No annotations for this document yet.</p>
-  {% endif %}
+<div class="review-head">
+  <h1>{{ document.title }}</h1>
+  <p class="muted">{{ document.short_authors }}{% if document.year %}, {{ document.year }}{% endif %}{% if document.journal %}. {{ document.journal }}{% endif %}</p>
+</div>
 
+{% if interstitial_assignments %}
+<section class="interstitial-note" aria-label="Interstitial sentences">
+  <p>Interstitial sentences work is reviewed one person at a time:</p>
+  <ul>
+    {% for a in interstitial_assignments %}
+    <li>
+      <span class="thread thread-{{ a.status }}">{{ a.annotator.username }} <span class="thread-status">{{ a.get_status_display|lower }}</span></span>
+      {% if a.status != "assigned" %}<a href="{% url 'interstitial-reviewer' a.pk %}">Review</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if not annotator_data %}
+{% if not interstitial_assignments %}
+<p class="empty" style="margin-top:1.5rem">Nobody is assigned to this document yet. <a href="{% url 'document-assign' project.pk document.pk %}">Assign annotators</a> to start collecting annotations.</p>
+{% endif %}
+{% else %}
+
+<section class="people" aria-label="Annotators">
   {% for row in annotator_data %}
   {% with a=row.assignment graph=row.graph %}
-  <div style="border:1px solid #e5e7eb;border-radius:6px;margin-bottom:1.5rem;overflow:hidden">
-
-    {# Annotator header #}
-    <div style="background:#f8fafc;padding:.65rem 1rem;display:flex;align-items:center;
-                gap:1rem;border-bottom:1px solid #e5e7eb;flex-wrap:wrap">
-      <strong style="font-size:.9rem">{{ a.annotator.username }}</strong>
-      <span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span>
-      {% if a.has_validation_issues %}
-      <span class="badge badge-flag" title="Schema validation found issues on submission">&#9888; Flagged</span>
-      {% endif %}
-      <span class="muted" style="font-size:.8rem">
-        Active: {{ row.active_minutes }}&thinsp;min
-      </span>
-      {% if graph %}
-      <span class="muted" style="font-size:.8rem">
-        {{ row.nodes|length }} nodes &middot; {{ row.edges|length }} edges
-      </span>
-      <a href="{% url 'export-graph' graph_pk=graph.pk %}"
-         class="muted" style="font-size:.8rem;margin-left:auto">Export</a>
-      {% endif %}
-      {% if a.status == "submitted" %}
-      <form method="post"
-            action="{% url 'return-assignment' pk=project.pk doc_pk=document.pk assignment_pk=a.pk %}"
-            {% if graph %}style="margin-left:0"{% else %}style="margin-left:auto"{% endif %}>
-        {% csrf_token %}
-        <button type="submit" class="btn btn-secondary"
-                style="font-size:.75rem;padding:.2rem .5rem"
-                title="Return this assignment to the annotator for further editing">
-          Return for changes
-        </button>
-      </form>
-      {% endif %}
-    </div>
-
+  <article class="person-card sw-{{ row.swatch }}" id="annotator-{{ a.pk }}">
+    <h2>{{ a.annotator.username }}</h2>
+    <span class="thread thread-{{ a.status }}">{{ a.get_status_display }}{% if a.has_validation_issues %} <span class="thread-flag">⚠ flagged</span>{% endif %}</span>
+    <span class="stats num">
+      {% if graph %}{{ row.edges|length }} claim{{ row.edges|length|pluralize }}, {{ row.nodes|length }} entit{{ row.nodes|length|pluralize:"y,ies" }}{% else %}Not started{% endif %}
+      {% if row.active_seconds %}<br>{{ row.active_seconds|duration }} active{% endif %}
+    </span>
     {% if a.has_validation_issues %}
-    <details style="margin:0;padding:.5rem 1rem;border-bottom:1px solid #f3f4f6;font-size:.8rem">
-      <summary class="muted" style="cursor:pointer">Validation issues ({{ a.validation_issues|length }})</summary>
-      <ul style="margin:.3rem 0 0 1.2rem">
-        {% for issue in a.validation_issues %}<li>{{ issue }}</li>{% endfor %}
-      </ul>
+    <details>
+      <summary>{{ a.validation_issues|length }} validation issue{{ a.validation_issues|length|pluralize }}</summary>
+      <ul>{% for issue in a.validation_issues %}<li>{{ issue }}</li>{% endfor %}</ul>
     </details>
     {% endif %}
-
-    {% if not graph %}
-    <p class="muted" style="padding:.75rem 1rem;margin:0">No graph created yet.</p>
-    {% else %}
-
-    {# Nodes (compact list) #}
-    {% if row.nodes %}
-    <div style="padding:.65rem 1rem;border-bottom:1px solid #f3f4f6">
-      <p style="font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
-                color:#6b7280;margin:0 0 .4rem">Nodes</p>
-      <div style="display:flex;flex-wrap:wrap;gap:.3rem">
-        {% for node in row.nodes %}
-        <span style="font-size:.8rem;background:#f3f4f6;border-radius:4px;padding:.15rem .45rem">
-          {{ node.name }}
-          {% if node.category %}<span class="muted">({{ node.category }})</span>{% endif %}
-        </span>
-        {% endfor %}
-      </div>
+    <div class="card-actions">
+      {% if a.status == "submitted" %}
+      <form method="post" action="{% url 'return-assignment' pk=project.pk doc_pk=document.pk assignment_pk=a.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="return_to" value="annotator-{{ a.pk }}">
+        <button type="submit" class="btn btn-secondary btn-sm"
+                title="Send this back to {{ a.annotator.username }} so they can keep editing">Return for changes</button>
+      </form>
+      {% endif %}
+      {% if graph %}<a href="{% url 'export-graph' graph_pk=graph.pk %}" class="action-link">Export</a>{% endif %}
     </div>
-    {% endif %}
+  </article>
+  {% endwith %}
+  {% endfor %}
+</section>
 
-    {# Edges with adjudication #}
-    {% if row.edges %}
-    <table style="width:100%;border-collapse:collapse;font-size:.83rem">
-      <thead>
-        <tr style="border-bottom:1px solid #e5e7eb;text-align:left;background:#fafafa">
-          <th style="padding:.35rem .75rem;color:#6b7280;font-weight:600">Subject</th>
-          <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Predicate</th>
-          <th style="padding:.35rem .75rem;color:#6b7280;font-weight:600">Object</th>
-          <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Strength</th>
-          <th style="padding:.35rem .5rem;color:#6b7280;font-weight:600">Status</th>
-          <th style="padding:.35rem .5rem"></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for edge in row.edges %}
-        <tr style="border-bottom:1px solid #f3f4f6">
-          <td style="padding:.3rem .75rem" title="{{ edge.subject.name }}">{{ edge.subject.name }}</td>
-          <td style="padding:.3rem .5rem">
-            <span class="tag" style="font-size:.72rem">{{ edge.predicate|default:"—" }}</span>
-          </td>
-          <td style="padding:.3rem .75rem" title="{{ edge.object.name }}">{{ edge.object.name }}</td>
-          <td style="padding:.3rem .5rem;color:#6b7280">{{ edge.claim_strength|default:"—" }}</td>
-          <td style="padding:.3rem .5rem">
-            <span class="badge badge-{{ edge.status }}">{{ edge.get_status_display }}</span>
-          </td>
-          <td style="padding:.3rem .5rem;white-space:nowrap">
-            {% if edge.status == "complete" %}
-            <form method="post"
-                  action="{% url 'adjudicate-edge' pk=project.pk doc_pk=document.pk graph_pk=graph.pk edge_pk=edge.pk %}"
-                  style="display:inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-secondary"
-                      style="font-size:.75rem;padding:.2rem .5rem"
-                      title="Confirm you have reviewed this annotation — it will move to the next stage">Mark reviewed</button>
-            </form>
-            {% elif edge.status == "reviewed" and is_admin %}
-            <form method="post"
-                  action="{% url 'adjudicate-edge' pk=project.pk doc_pk=document.pk graph_pk=graph.pk edge_pk=edge.pk %}"
-                  style="display:inline">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-primary"
-                      style="font-size:.75rem;padding:.2rem .5rem"
-                      title="Set this as the gold-standard annotation — the final, accepted version for this document">Mark gold</button>
-            </form>
-            {% elif edge.status == "gold" %}
-            <span style="font-size:.8rem;color:#065f46">&#10004; Gold</span>
-            {% endif %}
-          </td>
-        </tr>
+{% if cols|length >= 2 %}
+<p class="agreement">
+  <strong class="num">{{ comparison.unanimous_count }} of {{ comparison.claims|length }}</strong>
+  claim{{ comparison.claims|length|pluralize }} {{ comparison.claims|length|pluralize:"was,were" }} made by everyone.
+  {% for p in comparison.pairs %}
+  {{ p.a }} and {{ p.b }} share {% if p.percent is not None %}<strong class="num">{{ p.percent }}%</strong> ({{ p.shared }} of {{ p.union }}){% else %}no claims yet{% endif %}{% if not forloop.last %};{% else %}.{% endif %}
+  {% endfor %}
+</p>
+{% endif %}
+
+<div class="tabs" role="tablist">
+  {% if cols|length >= 2 %}
+  <button type="button" role="tab" :aria-selected="(tab === 'compare').toString()" @click="tab = 'compare'">Compare claims</button>
+  <button type="button" role="tab" :aria-selected="(tab === 'entities').toString()" @click="tab = 'entities'">Compare entities</button>
+  {% endif %}
+  <button type="button" role="tab" :aria-selected="(tab === 'people').toString()" @click="tab = 'people'">Each annotator</button>
+</div>
+
+{% if cols|length >= 2 %}
+{# ── Claims side by side ── #}
+<section role="tabpanel" x-show="tab === 'compare'" x-cloak>
+  <div class="toolbar" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-bottom:.4rem">
+    <p class="tab-note" style="margin:0">Claims line up when the subject, relationship and object match, ignoring case. Rows with an amber edge were not made by everyone.</p>
+    <label style="font-size:.85rem;display:flex;gap:.35rem;align-items:center;margin-left:auto">
+      <input type="checkbox" x-model="splitOnly"> Only show disagreements
+    </label>
+  </div>
+  {% if comparison.claims %}
+  <div class="table-wrap">
+  <table class="data-table cmp">
+    <thead>
+      <tr>
+        <th>Claim</th>
+        {% for row in cols %}<th class="who sw-{{ row.swatch }}">{{ row.assignment.annotator.username }}</th>{% endfor %}
+        <th>Agreement</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for claim in comparison.claims %}
+      <tr id="{{ claim.id }}" class="{% if not claim.unanimous %}split{% endif %}"
+          {% if claim.unanimous %}x-show="!splitOnly"{% endif %}>
+        <td class="claim">{{ claim.subject }} <span class="pred">{{ claim.predicate|default:"no relation" }}</span> {{ claim.object }}</td>
+        {% for cell in claim.cells %}
+        {% with graph=cell.graph %}
+        {% if cell.edges %}
+        <td>
+          {% for edge in cell.edges %}
+          <div class="hit">
+            <span class="est est-{{ edge.status }}">{{ edge.get_status_display }}</span>
+            {% if edge.claim_strength %}<span class="strength">{{ edge.claim_strength }}</span>{% endif %}
+            {% if cell.can_adjudicate %}{% include "annotation/partials/adjudicate_button.html" with return_to=claim.id %}{% endif %}
+          </div>
+          {% endfor %}
+        </td>
+        {% else %}
+        <td class="miss"><span aria-hidden="true">—</span><span class="sr-only">Not claimed</span></td>
+        {% endif %}
+        {% endwith %}
         {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="muted" style="padding:.65rem 1rem;margin:0;font-size:.85rem">No edges yet.</p>
-    {% endif %}
+        <td class="agree-dots" title="{{ claim.agreement }} of {{ cols|length }} annotators">
+          {% for cell in claim.cells %}<i class="{% if cell.edges %}on{% endif %}"></i>{% endfor %}
+          <span class="sr-only">{{ claim.agreement }} of {{ cols|length }}</span>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No claims yet from any annotator.</p>
+  {% endif %}
+</section>
 
-    {% endif %}{# end if graph #}
+{# ── Entities side by side ── #}
+<section role="tabpanel" x-show="tab === 'entities'" x-cloak>
+  <p class="tab-note">Entities line up when their names match, ignoring case. Entities only one person found are often worth a second look.</p>
+  {% if comparison.entities %}
+  <div class="table-wrap">
+  <table class="data-table cmp" style="max-width:900px">
+    <thead>
+      <tr>
+        <th>Entity</th>
+        {% for row in cols %}<th class="who sw-{{ row.swatch }}">{{ row.assignment.annotator.username }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for ent in comparison.entities %}
+      <tr class="{% if ent.agreement < cols|length %}split{% endif %}">
+        <td>{{ ent.name }}</td>
+        {% for cell in ent.cells %}
+        <td class="{% if not cell.present %}miss{% endif %}">
+          {% if cell.present %}<span class="ent-dot sw-{{ cell.swatch }}" aria-hidden="true"></span><span class="sr-only">Found</span>{% else %}<span aria-hidden="true">—</span><span class="sr-only">Not found</span>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">No entities yet from any annotator.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ── One annotator at a time ── #}
+<section role="tabpanel" x-show="tab === 'people'" x-cloak>
+  {% for row in annotator_data %}
+  {% with a=row.assignment graph=row.graph %}
+  <div class="by-person sw-{{ row.swatch }}">
+    <header>
+      <h3>{{ a.annotator.username }}</h3>
+      <span class="thread thread-{{ a.status }}">{{ a.get_status_display }}</span>
+      {% if not row.can_adjudicate and graph %}<span class="muted" style="font-size:.8rem">Claims can be reviewed once {{ a.annotator.username }} submits.</span>{% endif %}
+    </header>
+    {% if not graph %}
+    <p class="muted" style="padding:.75rem 1rem;margin:0">{{ a.annotator.username }} hasn't opened this document yet.</p>
+    {% else %}
+      {% if row.nodes %}
+      <div class="entities" aria-label="Entities">
+        {% for node in row.nodes %}<span>{{ node.name }}{% if node.category %} <span class="muted">({{ node.category }})</span>{% endif %}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if row.edges %}
+      <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Claim</th><th>Strength</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {% for edge in row.edges %}
+          <tr id="edge-{{ edge.pk }}">
+            <td class="claim">{{ edge.subject.name }} <span class="pred">{{ edge.predicate|default:"no relation" }}</span> {{ edge.object.name }}</td>
+            <td class="muted">{{ edge.claim_strength|default:"—" }}</td>
+            <td><span class="est est-{{ edge.status }}">{{ edge.get_status_display }}</span></td>
+            <td class="col-actions">
+              {% if row.can_adjudicate %}{% include "annotation/partials/adjudicate_button.html" with return_to="" %}{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <p class="muted" style="padding:.65rem 1rem;margin:0;font-size:.85rem">No claims yet.</p>
+      {% endif %}
+    {% endif %}
   </div>
   {% endwith %}
   {% endfor %}
+</section>
 
+{% endif %}{# annotator_data #}
 </div>
+{% endwith %}
+
+<script>
+  function reviewTabs(columnCount) {
+    return {
+      tab: columnCount >= 2 ? "compare" : "people",
+      splitOnly: false,
+      init() {
+        // After an action the server sends us back to "#claim-…" or "#edge-…":
+        // reopen the tab holding that row and bring it into view.
+        const target = location.hash.slice(1);
+        if (target.startsWith("edge-")) this.tab = "people";
+        else if (target.startsWith("claim-") && columnCount >= 2) this.tab = "compare";
+        if (target) this.$nextTick(() => document.getElementById(target)?.scrollIntoView({ block: "center" }));
+      },
+    };
+  }
+</script>
 {% endblock %}

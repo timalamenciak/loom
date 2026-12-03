@@ -86,4 +86,14 @@ urlpatterns = [
         views.AssignDocumentView.as_view(),
         name="document-assign",
     ),
+    path(
+        "<int:pk>/documents/<int:doc_pk>/assignments/<int:assignment_pk>/remove/",
+        views.UnassignView.as_view(),
+        name="assignment-remove",
+    ),
+    path(
+        "<int:pk>/assign/",
+        views.BulkAssignView.as_view(),
+        name="project-bulk-assign",
+    ),
 ]

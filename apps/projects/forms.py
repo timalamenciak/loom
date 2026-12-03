@@ -254,7 +254,13 @@ class AttachPDFForm(forms.Form):
 
 
 class AssignmentForm(forms.Form):
-    def __init__(self, *args, project=None, **kwargs):
+    """Pick one or more project members to annotate a document.
+
+    Members already assigned to ``document`` are left out, so re-submitting
+    the form can never reset someone's existing work back to "assigned".
+    """
+
+    def __init__(self, *args, project=None, document=None, **kwargs):
         super().__init__(*args, **kwargs)
         User = get_user_model()
         member_ids = (
@@ -264,10 +270,14 @@ class AssignmentForm(forms.Form):
             if project
             else []
         )
-        self.fields["annotator"] = forms.ModelChoiceField(
-            queryset=User.objects.filter(pk__in=member_ids).order_by("username"),
+        queryset = User.objects.filter(pk__in=member_ids).order_by("username")
+        if document is not None:
+            queryset = queryset.exclude(assignments__document=document)
+        self.fields["annotators"] = forms.ModelMultipleChoiceField(
+            queryset=queryset,
             label="Assign to",
-            empty_label="— select member —",
+            widget=forms.CheckboxSelectMultiple,
+            error_messages={"required": "Choose at least one person."},
         )
         self.fields["workflow"] = forms.ChoiceField(
             choices=[("", "The member's default")] + list(Workflow.choices),
@@ -279,7 +289,10 @@ class AssignmentForm(forms.Form):
 
 class AddMemberForm(forms.Form):
     username = forms.CharField(max_length=150, label="Username")
-    role = forms.ChoiceField(choices=ProjectMembership.ROLE_CHOICES)
+    role = forms.ChoiceField(
+        choices=ProjectMembership.ROLE_CHOICES,
+        initial=ProjectMembership.ROLE_ANNOTATOR,
+    )
     workflow = forms.ChoiceField(
         choices=Workflow.choices,
         initial=Workflow.GRAPH,

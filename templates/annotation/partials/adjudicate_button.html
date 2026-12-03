@@ -1,0 +1,18 @@
+{# Advance one edge: complete → reviewed (reviewers), reviewed → gold (admins). #}
+{% if edge.status == "complete" %}
+<form method="post" class="adj-form"
+      action="{% url 'adjudicate-edge' pk=project.pk doc_pk=document.pk graph_pk=graph.pk edge_pk=edge.pk %}">
+  {% csrf_token %}
+  <input type="hidden" name="return_to" value="{% if return_to %}{{ return_to }}{% else %}edge-{{ edge.pk }}{% endif %}">
+  <button type="submit" class="btn btn-secondary btn-sm"
+          title="Confirm you have checked this claim against the paper">Mark reviewed</button>
+</form>
+{% elif edge.status == "reviewed" and is_admin %}
+<form method="post" class="adj-form"
+      action="{% url 'adjudicate-edge' pk=project.pk doc_pk=document.pk graph_pk=graph.pk edge_pk=edge.pk %}">
+  {% csrf_token %}
+  <input type="hidden" name="return_to" value="{% if return_to %}{{ return_to }}{% else %}edge-{{ edge.pk }}{% endif %}">
+  <button type="submit" class="btn btn-primary btn-sm"
+          title="Accept this as the final, gold-standard version of the claim">Mark gold</button>
+</form>
+{% endif %}

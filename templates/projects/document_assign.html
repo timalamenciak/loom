@@ -1,6 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Assign — {{ document.title|truncatechars:40 }} — Loom{% endblock %}
 
+{% block extra_head %}
+<style>
+  .people-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .people-list label {
+    display: flex; align-items: center; gap: .55rem;
+    padding: .45rem .7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .people-list label:has(input:checked) { border-color: var(--brand-primary); background: var(--brand-pale); }
+  .assigned-list { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: .4rem; }
+  .assigned-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="breadcrumb">
   <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> /
@@ -9,39 +27,61 @@
 </div>
 
 <div class="form-wrap">
-  <h1>Assign annotator</h1>
+  <h1>Assign annotators</h1>
   <p class="muted">{{ document.title }}</p>
 
   {% if existing %}
-  <h3>Current assignments</h3>
-  <table class="data-table" style="max-width:500px;margin-bottom:1.5rem">
-    <thead><tr><th>Annotator</th><th>Workflow</th><th>Status</th></tr></thead>
-    <tbody>
-      {% for a in existing %}
-      <tr>
-        <td>{{ a.annotator.username }}</td>
-        <td class="muted">{{ a.get_workflow_display }}</td>
-        <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <h2>Already assigned</h2>
+  <ul class="assigned-list">
+    {% for a in existing %}
+    <li>
+      <span class="thread thread-{{ a.status }}">{{ a.annotator.username }}{% if a.workflow == "interstitial" %} <span class="wf-tag" title="Interstitial sentences workflow">sentences</span>{% endif %} <span class="thread-status">{{ a.get_status_display|lower }}</span></span>
+      {% if a.can_unassign %}
+      <form method="post" action="{% url 'assignment-remove' project.pk document.pk a.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="action-link danger"
+                onclick="return confirm('Remove {{ a.annotator.username|escapejs }} from this document?')">Remove</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
   {% endif %}
 
+  {% with field=form.annotators %}
+  {% if field.field.queryset.exists %}
   <form method="post">
     {% csrf_token %}
-    {% for field in form %}
+    <fieldset class="field" style="border:0;padding:0;margin:0 0 1.1rem">
+      <legend style="font-size:.85rem;font-weight:600;color:var(--text-secondary);margin-bottom:.4rem">
+        {% if existing %}Add more people{% else %}Who should annotate this document?{% endif %}
+      </legend>
+      <ul class="people-list">
+        {% for choice in field %}
+        <li><label>{{ choice.tag }} {{ choice.choice_label }}</label></li>
+        {% endfor %}
+      </ul>
+      <div class="help">Assign two or more people to compare their annotations on the review page.</div>
+      {% if field.errors %}<div class="field-error">{{ field.errors|join:" " }}</div>{% endif %}
+    </fieldset>
+    {% if project.interstitial_enabled %}
     <div class="field">
-      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
-      {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-      {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+      <label for="{{ form.workflow.id_for_label }}">{{ form.workflow.label }}</label>
+      {{ form.workflow }}
+      <div class="help">{{ form.workflow.help_text }} Interstitial sentences needs the paper's PDF.</div>
+      {% if form.workflow.errors %}<div class="field-error">{{ form.workflow.errors|join:" " }}</div>{% endif %}
     </div>
-    {% endfor %}
+    {% elif form.workflow.errors %}
+    <div class="field-error">{{ form.workflow.errors|join:" " }}</div>
+    {% endif %}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Assign</button>
-      <a href="{% url 'project-detail' project.pk %}" class="btn btn-secondary">Cancel</a>
+      <a href="{% url 'document-detail' project.pk document.pk %}" class="btn btn-secondary">Cancel</a>
     </div>
   </form>
+  {% else %}
+  <p class="empty">Every project member is already assigned. <a href="{% url 'project-members' project.pk %}">Add members</a> to assign more people.</p>
+  {% endif %}
+  {% endwith %}
 </div>
 {% endblock %}

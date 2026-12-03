@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Members — {{ project.name }} — Loom{% endblock %}
 
+{% block extra_head %}
+<style>
+  .role-form { display: flex; gap: .35rem; align-items: center; margin: 0; }
+  .role-form select { padding: .2rem .4rem; border: 1px solid #c7d3cd; border-radius: var(--radius-sm); font-size: .85rem; }
+  .roles-help { margin-top: 2rem; max-width: 640px; font-size: .85rem; color: var(--text-secondary); }
+  .roles-help dt { font-weight: 600; margin-top: .4rem; }
+  .roles-help dd { margin: 0; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="breadcrumb">
   <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> / <span>Members</span>
@@ -10,25 +20,51 @@
   <h1>Members</h1>
 </div>
 
-<table class="data-table" style="max-width:720px;margin-bottom:2rem">
+<div class="table-wrap" style="max-width:760px;margin-bottom:2rem">
+<table class="data-table">
   <thead>
-    <tr><th>Username</th><th>Name</th><th>Role</th><th>Workflow</th><th>Added</th><th></th></tr>
+    <tr><th>Username</th><th>Name</th><th>Role and workflow</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr>
   </thead>
   <tbody>
     {% for m in members %}
     <tr>
-      <td>{{ m.user.username }}</td>
+      <td>{{ m.user.username }}{% if m.user_id == project.created_by_id %} <span class="muted">(owner)</span>{% endif %}</td>
       <td class="muted">{{ m.user.get_full_name }}</td>
-      <td><span class="badge badge-role-{{ m.role }}">{{ m.get_role_display }}</span></td>
-      <td class="muted">{{ m.get_workflow_display }}</td>
+      <td>
+        <form method="post" class="role-form" x-data="{ role: '{{ m.role }}', workflow: '{{ m.workflow }}' }">
+          {% csrf_token %}
+          <input type="hidden" name="username" value="{{ m.user.username }}">
+          <label class="sr-only" for="role-{{ m.pk }}">Role for {{ m.user.username }}</label>
+          {% if m.user_id == project.created_by_id %}
+          <input type="hidden" name="role" value="admin">
+          <span class="badge badge-role-admin">Admin</span>
+          {% else %}
+          <select id="role-{{ m.pk }}" name="role" x-model="role">
+            <option value="annotator">Annotator</option>
+            <option value="reviewer">Reviewer</option>
+            <option value="admin">Admin</option>
+          </select>
+          {% endif %}
+          {% if project.interstitial_enabled or m.workflow == "interstitial" %}
+          <label class="sr-only" for="wf-{{ m.pk }}">Workflow for {{ m.user.username }}</label>
+          <select id="wf-{{ m.pk }}" name="workflow" x-model="workflow">
+            {% for value, label in form.fields.workflow.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select>
+          {% else %}
+          <input type="hidden" name="workflow" value="{{ m.workflow }}">
+          {% endif %}
+          <button type="submit" class="btn btn-secondary btn-sm"
+                  x-show="role !== '{{ m.role }}' || workflow !== '{{ m.workflow }}'" x-cloak>Save</button>
+        </form>
+      </td>
       <td class="muted">{{ m.added_at|date:"Y-m-d" }}</td>
       <td>
-        {% if m.user != request.user %}
+        {% if m.user != request.user and m.user_id != project.created_by_id %}
         <form method="post" style="display:inline">
           {% csrf_token %}
           <input type="hidden" name="remove_user" value="{{ m.user.pk }}">
           <button type="submit" class="action-link danger"
-            onclick="return confirm('Remove {{ m.user.username }}?')">Remove</button>
+            onclick="return confirm('Remove {{ m.user.username|escapejs }} from this project?')">Remove</button>
         </form>
         {% endif %}
       </td>
@@ -36,11 +72,10 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 
 <div class="form-wrap" style="max-width:420px">
-  <h2>Add or update member</h2>
-  <p class="muted">The workflow is copied to each new assignment; you can override it per document when assigning.
-  {% if not project.interstitial_enabled %}Interstitial sentences is turned off for this project (Settings).{% endif %}</p>
+  <h2>Add a member</h2>
   <form method="post">
     {% csrf_token %}
     {% for field in form %}
@@ -48,10 +83,20 @@
       <label for="{{ field.id_for_label }}">{{ field.label }}</label>
       {{ field }}
       {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
-      {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+      {% if field.errors %}<div class="field-error">{{ field.errors|join:" " }}</div>{% endif %}
     </div>
     {% endfor %}
-    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="submit" class="btn btn-primary">Add member</button>
   </form>
 </div>
+
+<p class="roles-help">
+  The workflow is copied to each new assignment, and you can change it per document when assigning.
+  {% if not project.interstitial_enabled %}Interstitial sentences is switched off for this project; the owner can turn it on in Settings.{% endif %}
+</p>
+<dl class="roles-help">
+  <dt>Annotator</dt><dd>Annotates the documents assigned to them.</dd>
+  <dt>Reviewer</dt><dd>Also compares annotations, marks claims reviewed and returns work for changes.</dd>
+  <dt>Admin</dt><dd>Also adds documents and members, assigns work and marks claims gold.</dd>
+</dl>
 {% endblock %}

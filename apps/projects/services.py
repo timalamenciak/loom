@@ -405,6 +405,55 @@ def assign_document(
     return assignment
 
 
+def assign_documents(
+    project: Project,
+    documents,
+    annotators,
+    assigned_by,
+    workflow: str | None = None,
+) -> tuple[int, int, list[str]]:
+    """Assign every document to every annotator, leaving existing work alone.
+
+    Unlike ``assign_document`` (which resets an existing pair to ``assigned``),
+    pairs that already exist are skipped so a bulk action can never wipe an
+    annotator's submitted status. ``workflow`` overrides each member's default.
+    A pair the workflow refuses (e.g. interstitial without a PDF) is left out
+    and described in the returned problems. Returns
+    ``(created, skipped, problems)``.
+    """
+    existing = set(
+        Assignment.objects.filter(
+            document__in=documents, annotator__in=annotators
+        ).values_list("document_id", "annotator_id")
+    )
+    created = skipped = 0
+    problems: list[str] = []
+    for document in documents:
+        for annotator in annotators:
+            if (document.pk, annotator.pk) in existing:
+                skipped += 1
+                continue
+            try:
+                assign_document(
+                    project, document, annotator, assigned_by, workflow=workflow
+                )
+            except ValueError as exc:
+                problems.append(f"{document.title[:60]} ({annotator.username}): {exc}")
+            else:
+                created += 1
+    return created, skipped, problems
+
+
+def can_unassign(assignment: Assignment) -> bool:
+    """An assignment can be withdrawn only before any work exists on it:
+    no graph and no interstitial paper (deleting would cascade to it)."""
+    return (
+        assignment.status == Assignment.STATUS_ASSIGNED
+        and not assignment.graph_id
+        and getattr(assignment, "interstitial_paper", None) is None
+    )
+
+
 def _trigger_llm_proposals_in_background(document: Document, project: Project) -> None:
     """Fire-and-forget the LLM proposal trigger on a daemon thread.
 

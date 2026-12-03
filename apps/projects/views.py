@@ -2,13 +2,17 @@ import csv
 import json
 import re
 
+from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Prefetch, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
+from django.urls import reverse
 from django.views import View
 from django.views.generic import ListView
 
@@ -33,10 +37,11 @@ from .forms import (
     RISBundleImportForm,
     RISImportForm,
 )
-from .models import Assignment, Document, Project, ProjectMembership
+from .models import Assignment, Document, Project, ProjectMembership, Workflow
 from .services import (
-    assign_document,
+    assign_documents,
     attach_pdf_to_document,
+    can_unassign,
     delete_project,
     extract_pdf_text_for_document,
     import_ris_file,
@@ -155,6 +160,44 @@ class ProjectCreateView(LoginRequiredMixin, View):
         return render(request, "projects/project_form.html", {"form": form})
 
 
+# Document "stage" on the admin dashboard: the most urgent thing an admin
+# would do next, derived from all of the document's assignments.
+STAGE_UNASSIGNED = "unassigned"
+STAGE_NEEDS_REVIEW = "needs_review"
+STAGE_IN_PROGRESS = "in_progress"
+STAGE_DONE = "done"
+DASHBOARD_STAGES = [
+    (STAGE_NEEDS_REVIEW, "Needs review"),
+    (STAGE_IN_PROGRESS, "In progress"),
+    (STAGE_UNASSIGNED, "Unassigned"),
+    (STAGE_DONE, "Reviewed"),
+]
+
+
+def _document_stage(assignments) -> str:
+    statuses = {a.status for a in assignments}
+    if not statuses:
+        return STAGE_UNASSIGNED
+    if Assignment.STATUS_SUBMITTED in statuses:
+        return STAGE_NEEDS_REVIEW
+    if statuses == {Assignment.STATUS_REVIEWED}:
+        return STAGE_DONE
+    return STAGE_IN_PROGRESS
+
+
+def _review_url(project, document, assignment) -> str:
+    """Where a reviewer looks at this assignment's work ("" before it starts).
+
+    Graph work is compared across annotators on one page; interstitial work
+    has its own per-assignment reviewer page.
+    """
+    if assignment.status == Assignment.STATUS_ASSIGNED:
+        return ""
+    if assignment.workflow == Workflow.INTERSTITIAL:
+        return reverse("interstitial-reviewer", args=[assignment.pk])
+    return reverse("review-document", args=[project.pk, document.pk])
+
+
 class ProjectDetailView(LoginRequiredMixin, View):
     def get(self, request, pk):
         project = get_object_or_404(Project, pk=pk)
@@ -162,62 +205,80 @@ class ProjectDetailView(LoginRequiredMixin, View):
         admin = _is_admin(request, membership)
         owner = request.user.is_superuser or project.created_by_id == request.user.pk
 
-        if admin:
-            documents = (
-                Document.objects.filter(project=project)
-                .prefetch_related(
-                    Prefetch(
-                        "assignments",
-                        queryset=Assignment.objects.select_related(
-                            "annotator", "graph"
-                        ),
-                        to_attr="assignment_list",
-                    )
-                )
-                .order_by("title")
-            )
-            members = ProjectMembership.objects.filter(project=project).select_related(
-                "user"
-            )
+        ctx = {
+            "project": project,
+            "membership": membership,
+            "is_admin": admin,
+            "is_owner": owner,
+            "llm_enabled": getattr(settings, "LLM_PROPOSALS_ENABLED", False),
+            "interstitial_enabled": project.interstitial_enabled,
+            "workflows": Workflow.choices,
+        }
 
-            # Active time per document (sum across all annotators and sessions)
-            from apps.annotation.models import WorkSession
-
-            times = (
-                WorkSession.objects.filter(assignment__project=project)
-                .values("assignment__document_id")
-                .annotate(total_active=Sum("active_seconds"))
-            )
-            active_time_by_doc = {
-                str(t["assignment__document_id"]): t["total_active"] or 0 for t in times
-            }
-        else:
-            documents = None
-            members = None
-            active_time_by_doc = {}
-
-        my_assignments = (
-            Assignment.objects.filter(
+        if not admin:
+            ctx["my_assignments"] = Assignment.objects.filter(
                 project=project, annotator=request.user
             ).select_related("document")
-            if not admin
-            else None
+            return render(request, "projects/project_detail.html", ctx)
+
+        documents = list(
+            Document.objects.filter(project=project)
+            .prefetch_related(
+                Prefetch(
+                    "assignments",
+                    queryset=Assignment.objects.select_related(
+                        "annotator", "graph"
+                    ).order_by("assigned_at"),
+                    to_attr="assignment_list",
+                )
+            )
+            .order_by("title")
         )
 
-        return render(
-            request,
-            "projects/project_detail.html",
+        from apps.annotation.models import WorkSession
+
+        active_by_doc = dict(
+            WorkSession.objects.filter(assignment__project=project)
+            .values_list("assignment__document_id")
+            .annotate(total=Sum("active_seconds"))
+        )
+
+        stage_counts = {key: 0 for key, _ in DASHBOARD_STAGES}
+        for doc in documents:
+            doc.stage = _document_stage(doc.assignment_list)
+            stage_counts[doc.stage] += 1
+            doc.active_seconds = active_by_doc.get(doc.pk) or 0
+            doc.last_activity = max(
+                (a.updated_at for a in doc.assignment_list), default=None
+            )
+            for a in doc.assignment_list:
+                a.review_url = _review_url(project, doc, a)
+            doc.has_graph_work = any(
+                a.review_url and a.workflow == Workflow.GRAPH
+                for a in doc.assignment_list
+            )
+            doc.annotator_names = " ".join(
+                a.annotator.username for a in doc.assignment_list
+            )
+
+        members = (
+            ProjectMembership.objects.filter(project=project)
+            .select_related("user")
+            .order_by("user__username")
+        )
+
+        ctx.update(
             {
-                "project": project,
-                "membership": membership,
-                "is_admin": admin,
-                "is_owner": owner,
                 "documents": documents,
                 "members": members,
-                "my_assignments": my_assignments,
-                "active_time_by_doc": active_time_by_doc,
-            },
+                "stages": [
+                    {"key": key, "label": label, "count": stage_counts[key]}
+                    for key, label in DASHBOARD_STAGES
+                ],
+                "assignment_count": sum(len(d.assignment_list) for d in documents),
+            }
         )
+        return render(request, "projects/project_detail.html", ctx)
 
 
 class ProjectSettingsView(LoginRequiredMixin, View):
@@ -587,15 +648,38 @@ class PDFUploadView(LoginRequiredMixin, View):
 class DocumentDetailView(LoginRequiredMixin, View):
     def get(self, request, pk, doc_pk):
         project = get_object_or_404(Project, pk=pk)
-        _get_membership(request, project)  # raises PermissionDenied if not member
+        _, membership = _get_membership(request, project)  # raises if not member
         doc = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignments = Assignment.objects.filter(document=doc).select_related(
-            "annotator"
+        assignments = list(
+            Assignment.objects.filter(document=doc)
+            .select_related("annotator")
+            .annotate(active_seconds=Sum("sessions__active_seconds"))
+            .order_by("assigned_at")
+        )
+        for a in assignments:
+            a.can_unassign = can_unassign(a)
+            a.review_url = _review_url(project, doc, a)
+        is_reviewer = membership is not None and membership.role in (
+            ProjectMembership.ROLE_ADMIN,
+            ProjectMembership.ROLE_REVIEWER,
         )
         return render(
             request,
             "projects/document_detail.html",
-            {"project": project, "document": doc, "assignments": assignments},
+            {
+                "project": project,
+                "document": doc,
+                "assignments": assignments,
+                "my_assignment": next(
+                    (a for a in assignments if a.annotator_id == request.user.pk),
+                    None,
+                ),
+                "is_admin": _is_admin(request, membership),
+                "can_review": request.user.is_superuser or is_reviewer,
+                "has_graph_work": any(
+                    a.review_url and a.workflow == Workflow.GRAPH for a in assignments
+                ),
+            },
         )
 
 
@@ -643,49 +727,130 @@ class AttachPDFView(LoginRequiredMixin, View):
 
 
 class AssignDocumentView(LoginRequiredMixin, View):
+    template_name = "projects/document_assign.html"
+
     def _setup(self, request, pk, doc_pk):
         project = get_object_or_404(Project, pk=pk)
         _require_admin(request, project)
         return project, get_object_or_404(Document, pk=doc_pk, project=project)
 
-    def get(self, request, pk, doc_pk):
-        project, doc = self._setup(request, pk, doc_pk)
-        form = AssignmentForm(project=project)
-        existing = Assignment.objects.filter(document=doc).select_related("annotator")
+    def _render(self, request, project, doc, form):
+        existing = list(
+            Assignment.objects.filter(document=doc)
+            .select_related("annotator")
+            .order_by("assigned_at")
+        )
+        for a in existing:
+            a.can_unassign = can_unassign(a)
         return render(
             request,
-            "projects/document_assign.html",
+            self.template_name,
             {"project": project, "document": doc, "form": form, "existing": existing},
+        )
+
+    def get(self, request, pk, doc_pk):
+        project, doc = self._setup(request, pk, doc_pk)
+        return self._render(
+            request, project, doc, AssignmentForm(project=project, document=doc)
         )
 
     def post(self, request, pk, doc_pk):
         project, doc = self._setup(request, pk, doc_pk)
-        form = AssignmentForm(request.POST, project=project)
-        if form.is_valid():
-            annotator = form.cleaned_data["annotator"]
-            try:
-                assignment = assign_document(
-                    project,
-                    doc,
-                    annotator,
-                    request.user,
-                    workflow=form.cleaned_data.get("workflow") or None,
-                )
-            except ValueError as exc:
-                form.add_error("workflow", str(exc))
-            else:
-                messages.success(
-                    request,
-                    f"Assigned to {annotator.username} "
-                    f"({assignment.get_workflow_display().lower()}).",
-                )
-                return redirect("project-detail", pk=project.pk)
-        existing = Assignment.objects.filter(document=doc).select_related("annotator")
-        return render(
-            request,
-            "projects/document_assign.html",
-            {"project": project, "document": doc, "form": form, "existing": existing},
+        form = AssignmentForm(request.POST, project=project, document=doc)
+        if not form.is_valid():
+            return self._render(request, project, doc, form)
+        annotators = list(form.cleaned_data["annotators"])
+        created, _, problems = assign_documents(
+            project,
+            [doc],
+            annotators,
+            request.user,
+            workflow=form.cleaned_data.get("workflow") or None,
         )
+        if not created:
+            for problem in problems:
+                form.add_error("workflow", problem)
+            return self._render(request, project, doc, form)
+        for problem in problems:
+            messages.error(request, f"Not assigned: {problem}")
+        messages.success(request, f"Assigned {created} annotator{pluralize(created)}.")
+        return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+
+
+class BulkAssignView(LoginRequiredMixin, View):
+    """POST: assign the selected documents to the selected members."""
+
+    def post(self, request, pk):
+        project = _require_admin(request, get_object_or_404(Project, pk=pk))
+        documents = list(
+            Document.objects.filter(
+                project=project, pk__in=request.POST.getlist("documents")
+            )
+        )
+        member_ids = ProjectMembership.objects.filter(project=project).values_list(
+            "user_id", flat=True
+        )
+        annotators = list(
+            get_user_model()
+            .objects.filter(pk__in=request.POST.getlist("annotators"))
+            .filter(pk__in=member_ids)
+        )
+        if not documents or not annotators:
+            messages.error(
+                request, "Select at least one document and one person to assign."
+            )
+            return redirect("project-detail", pk=project.pk)
+
+        workflow = request.POST.get("workflow") or None
+        if workflow and workflow not in Workflow.values:
+            workflow = None
+        created, skipped, problems = assign_documents(
+            project, documents, annotators, request.user, workflow=workflow
+        )
+        summary = f"Created {created} assignment{pluralize(created)}"
+        if skipped:
+            summary += f"; {skipped} existing one{pluralize(skipped)} left unchanged"
+        messages.success(request, summary + ".")
+        for problem in problems[:10]:
+            messages.error(request, f"Not assigned: {problem}")
+        if len(problems) > 10:
+            messages.error(request, f"…and {len(problems) - 10} more not assigned.")
+        return redirect("project-detail", pk=project.pk)
+
+
+class UnassignView(LoginRequiredMixin, View):
+    """POST: withdraw an assignment that has not been started."""
+
+    def post(self, request, pk, doc_pk, assignment_pk):
+        project = _require_admin(request, get_object_or_404(Project, pk=pk))
+        assignment = get_object_or_404(
+            Assignment.objects.select_related("annotator"),
+            pk=assignment_pk,
+            project=project,
+            document_id=doc_pk,
+        )
+        if not can_unassign(assignment):
+            messages.error(
+                request,
+                f"{assignment.annotator.username} has already started this document, "
+                "so the assignment can't be removed.",
+            )
+        else:
+            AuditEvent.objects.create(
+                actor=request.user,
+                action="assignment.delete",
+                target_type="Assignment",
+                target_id=str(assignment.pk),
+                diff={
+                    "document_id": assignment.document_id,
+                    "annotator": assignment.annotator.username,
+                },
+            )
+            assignment.delete()
+            messages.success(
+                request, f"Removed {assignment.annotator.username} from this document."
+            )
+        return redirect("document-detail", pk=project.pk, doc_pk=doc_pk)
 
 
 # ---------------------------------------------------------------------------
