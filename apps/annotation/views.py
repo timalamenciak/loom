@@ -1,7 +1,6 @@
 """Phase 5 annotation views — full annotation surface, session timer, node/edge CRUD."""
 
 import hashlib
-import json
 import logging
 import re
 import uuid
@@ -17,6 +16,7 @@ from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from django.views import View
 
+from apps.audit.services import emit
 from apps.documents.models import TextSpan
 from apps.documents.services import ensure_canonical_text, render_highlighted_text
 from apps.export.renderers import render_graph_preview
@@ -30,32 +30,30 @@ from apps.projects.models import (
     Project,
     ProjectMembership,
     Workflow,
+    WorkSession,
 )
-from apps.schemas.models import SchemaVersion
-from apps.schemas.schema_engine import get_schema_view
-from apps.schemas.ui_config import load_ui_config as _load_ui_config
-
-from .models import CausalGraph, Edge, Node, WorkSession
-from .policies import (
+from apps.projects.policies import (
     assignment_is_editable,
     require_annotation_assignment,
     require_editable_assignment,
 )
+from apps.projects.sessions import close_session, open_session
+from apps.schemas.models import SchemaVersion
+from apps.schemas.schema_engine import get_schema_view
+from apps.schemas.ui_config import load_ui_config as _load_ui_config
+
+from .models import CausalGraph, Edge, Node
 from .services import EDGE_MANAGED_SLOTS as _EDGE_MANAGED_SLOTS
 from .services import NODE_MANAGED_SLOTS as _NODE_MANAGED_SLOTS
 from .services import (
     _preprocess_source_document,
     adjudicate_edge,
     advance_edge_status,
-    close_session,
     create_edge,
     create_graph,
     create_node,
     delete_edge,
     delete_node,
-    emit_audit,
-    heartbeat,
-    open_session,
     set_edge_source_spans,
     set_node_source_spans,
     update_edge,
@@ -385,7 +383,7 @@ class AnnotationView(LoginRequiredMixin, View):
                 old_status = assignment.status
                 assignment.status = Assignment.STATUS_IN_PROGRESS
                 assignment.save(update_fields=["status"])
-                emit_audit(
+                emit(
                     request.user,
                     "assignment.in_progress",
                     "Assignment",
@@ -1252,56 +1250,6 @@ class EdgeAdvanceView(LoginRequiredMixin, View):
         return redirect("annotate", pk=pk, doc_pk=doc_pk)
 
 
-# ── Session heartbeat ─────────────────────────────────────────────────────────
-
-
-class HeartbeatView(LoginRequiredMixin, View):
-    def post(self, request, session_pk):
-        session = get_object_or_404(
-            WorkSession.objects.select_related("assignment"),
-            pk=session_pk,
-            annotator=request.user,
-        )
-
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
-            return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-        if not isinstance(data, dict):
-            return JsonResponse({"error": "JSON body must be an object"}, status=400)
-        if session.ended_at is not None:
-            return JsonResponse({"error": "Session has already ended"}, status=409)
-        if not assignment_is_editable(session.assignment):
-            return JsonResponse({"error": "Assignment is read-only"}, status=409)
-
-        try:
-            active_delta = _nonnegative_int(data.get("active_delta", 0))
-            idle_delta = _nonnegative_int(data.get("idle_delta", 0))
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {"error": "Time deltas must be non-negative integers"}, status=400
-            )
-        ended = data.get("ended", False)
-        if not isinstance(ended, bool):
-            return JsonResponse({"error": "ended must be a boolean"}, status=400)
-
-        heartbeat(session, active_delta, idle_delta)
-        if ended:
-            close_session(session)
-
-        return JsonResponse({"ok": True, "active_seconds": session.active_seconds})
-
-
-def _nonnegative_int(value) -> int:
-    if isinstance(value, bool):
-        raise TypeError
-    parsed = int(value)
-    if parsed < 0:
-        raise ValueError
-    return parsed
-
-
 # ── Submit assignment ─────────────────────────────────────────────────────────
 
 
@@ -1339,7 +1287,7 @@ class SubmitAnnotationView(LoginRequiredMixin, View):
             assignment.save(
                 update_fields=["status", "has_validation_issues", "validation_issues"]
             )
-            emit_audit(
+            emit(
                 request.user,
                 "assignment.submit",
                 "Assignment",
@@ -1570,7 +1518,7 @@ class ReturnAssignmentView(LoginRequiredMixin, View):
         if assignment.status == Assignment.STATUS_SUBMITTED:
             assignment.status = Assignment.STATUS_RETURNED
             assignment.save(update_fields=["status"])
-            emit_audit(
+            emit(
                 request.user,
                 "assignment.return",
                 "Assignment",

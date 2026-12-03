@@ -16,7 +16,7 @@ from django.db import transaction
 
 from apps.interstitial.engine import paths
 from apps.interstitial.engine.review_service import load_models
-from apps.llm.models import LLMEndpoint
+from apps.interstitial.models import LLMEndpoint
 
 FIELDS = ("model", "backend", "base_url", "api_key_env", *LLMEndpoint.OPTION_FIELDS)
 

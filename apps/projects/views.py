@@ -9,7 +9,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Prefetch, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
@@ -38,7 +38,15 @@ from .forms import (
     RISBundleImportForm,
     RISImportForm,
 )
-from .models import Assignment, Document, Project, ProjectMembership, Workflow
+from .models import (
+    Assignment,
+    Document,
+    Project,
+    ProjectMembership,
+    Workflow,
+    WorkSession,
+)
+from .policies import assignment_is_editable
 from .services import (
     assign_documents,
     attach_pdf_to_document,
@@ -48,6 +56,7 @@ from .services import (
     import_ris_file,
     import_zipped_ris_bundle,
 )
+from .sessions import close_session, heartbeat
 
 # ---------------------------------------------------------------------------
 # Permission helpers
@@ -235,8 +244,6 @@ class ProjectDetailView(LoginRequiredMixin, View):
             )
             .order_by("title")
         )
-
-        from apps.annotation.models import WorkSession
 
         active_by_doc = dict(
             WorkSession.objects.filter(assignment__project=project)
@@ -1014,8 +1021,6 @@ class TimeReportView(LoginRequiredMixin, View):
         project = get_object_or_404(Project, pk=pk)
         _require_admin(request, project)
 
-        from apps.annotation.models import WorkSession
-
         rows = (
             WorkSession.objects.filter(assignment__project=project)
             .values(
@@ -1215,3 +1220,53 @@ class ProjectHiddenSlotsView(LoginRequiredMixin, View):
         project.save(update_fields=["hidden_slots"])
         messages.success(request, "Hidden slots saved.")
         return redirect("project-hidden-slots", pk=project.pk)
+
+
+# ── Work-session heartbeat (every workflow) ──────────────────────────────────
+
+
+class HeartbeatView(LoginRequiredMixin, View):
+    def post(self, request, session_pk):
+        session = get_object_or_404(
+            WorkSession.objects.select_related("assignment"),
+            pk=session_pk,
+            annotator=request.user,
+        )
+
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, ValueError):
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+        if not isinstance(data, dict):
+            return JsonResponse({"error": "JSON body must be an object"}, status=400)
+        if session.ended_at is not None:
+            return JsonResponse({"error": "Session has already ended"}, status=409)
+        if not assignment_is_editable(session.assignment):
+            return JsonResponse({"error": "Assignment is read-only"}, status=409)
+
+        try:
+            active_delta = _nonnegative_int(data.get("active_delta", 0))
+            idle_delta = _nonnegative_int(data.get("idle_delta", 0))
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"error": "Time deltas must be non-negative integers"}, status=400
+            )
+        ended = data.get("ended", False)
+        if not isinstance(ended, bool):
+            return JsonResponse({"error": "ended must be a boolean"}, status=400)
+
+        heartbeat(session, active_delta, idle_delta)
+        if ended:
+            close_session(session)
+
+        return JsonResponse({"ok": True, "active_seconds": session.active_seconds})
+
+
+def _nonnegative_int(value) -> int:
+    if isinstance(value, bool):
+        raise TypeError
+    parsed = int(value)
+    if parsed < 0:
+        raise ValueError
+    return parsed

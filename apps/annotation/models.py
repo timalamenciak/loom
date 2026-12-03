@@ -8,50 +8,6 @@ def _new_uuid():
     return str(uuid.uuid4())
 
 
-class WorkSession(models.Model):
-    """Active-time tracking for a single annotation sitting."""
-
-    SOURCE_AUTO = "auto"
-    SOURCE_MANUAL = "manual"
-    SOURCE_CHOICES = [
-        (SOURCE_AUTO, "Auto"),
-        (SOURCE_MANUAL, "Manual"),
-    ]
-
-    assignment = models.ForeignKey(
-        "projects.Assignment",
-        on_delete=models.CASCADE,
-        related_name="sessions",
-    )
-    annotator = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        related_name="work_sessions",
-    )
-    started_at = models.DateTimeField(auto_now_add=True)
-    ended_at = models.DateTimeField(null=True, blank=True)
-    active_seconds = models.PositiveIntegerField(default=0)
-    idle_seconds = models.PositiveIntegerField(default=0)
-    open_seconds = models.PositiveIntegerField(default=0)
-    source = models.CharField(
-        max_length=10, choices=SOURCE_CHOICES, default=SOURCE_AUTO
-    )
-
-    class Meta:
-        ordering = ["-started_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["assignment", "annotator"],
-                condition=models.Q(ended_at__isnull=True),
-                name="annotation_one_open_session",
-            )
-        ]
-
-    def __str__(self):
-        mins = self.active_seconds // 60
-        return f"Session by {self.annotator.username} ({mins}m active)"
-
-
 class CausalGraph(models.Model):
     STATUS_DRAFT = "draft"
     STATUS_COMPLETE = "complete"

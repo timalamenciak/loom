@@ -20,12 +20,12 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
-from apps.annotation.models import WorkSession
-from apps.annotation.policies import assignment_is_editable
-from apps.annotation.services import close_session, emit_audit, open_session
+from apps.audit.services import emit
 from apps.interstitial.engine.paper_store import PaperNotFound
 from apps.interstitial.engine.review_service import ServiceError
-from apps.projects.models import Assignment, Workflow
+from apps.projects.models import Assignment, Workflow, WorkSession
+from apps.projects.policies import assignment_is_editable
+from apps.projects.sessions import close_session, open_session
 
 from . import services
 from .models import InterstitialPaper
@@ -307,7 +307,7 @@ class SubmitView(LoginRequiredMixin, View):
         old_status = assignment.status
         assignment.status = Assignment.STATUS_SUBMITTED
         assignment.save(update_fields=["status"])
-        emit_audit(
+        emit(
             request.user,
             "assignment.submit",
             "Assignment",
@@ -370,7 +370,7 @@ class ReviewDecisionView(LoginRequiredMixin, View):
         else:
             assignment.status = targets[decision]
             assignment.save(update_fields=["status"])
-            emit_audit(
+            emit(
                 request.user,
                 "assignment.review" if decision == "reviewed" else "assignment.return",
                 "Assignment",

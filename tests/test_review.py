@@ -355,7 +355,7 @@ class TestTimeReport:
     def test_csv_format(self, submitted_graph):
         from django.test import Client
 
-        from apps.annotation.models import WorkSession
+        from apps.projects.models import WorkSession
 
         project, admin, annotator, reviewer, doc, assignment, graph, edge = (
             submitted_graph

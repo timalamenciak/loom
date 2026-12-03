@@ -6,7 +6,9 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 
-from .models import CausalGraph, Edge, Node, WorkSession
+from apps.audit.services import emit
+
+from .models import CausalGraph, Edge, Node
 
 # Slots managed by Loom itself (identity/linking), never posted by a form or
 # accepted from an import row. Shared by the live annotation form
@@ -23,7 +25,7 @@ def update_graph_source_document(graph: CausalGraph, data: dict, actor) -> Causa
     pin_graph_ontology_snapshot(graph, actor)
     graph.source_document = data
     graph.save(update_fields=["source_document"])
-    emit_audit(actor, "graph.source_document", "CausalGraph", graph.pk, data)
+    emit(actor, "graph.source_document", "CausalGraph", graph.pk, data)
     return graph
 
 
@@ -37,7 +39,7 @@ def create_graph(
         schema_version=schema_version,
         ontology_snapshot=ontology_snapshot,
     )
-    emit_audit(annotator, "graph.create", "CausalGraph", graph.pk)
+    emit(annotator, "graph.create", "CausalGraph", graph.pk)
     return graph
 
 
@@ -51,7 +53,7 @@ def pin_graph_ontology_snapshot(graph: CausalGraph, actor) -> CausalGraph:
         return graph
     graph.ontology_snapshot_id = snapshot_id
     graph.save(update_fields=["ontology_snapshot"])
-    emit_audit(
+    emit(
         actor or graph.annotator,
         "graph.ontology_snapshot.pin",
         "CausalGraph",
@@ -70,7 +72,7 @@ def upgrade_graph_ontology_snapshot(graph: CausalGraph, snapshot, actor) -> Caus
     old_snapshot_id = graph.ontology_snapshot_id
     graph.ontology_snapshot = snapshot
     graph.save(update_fields=["ontology_snapshot"])
-    emit_audit(
+    emit(
         actor or graph.annotator,
         "graph.ontology_snapshot.upgrade",
         "CausalGraph",
@@ -109,7 +111,7 @@ def create_node(
     if node_id:
         kwargs["node_id"] = node_id
     node = Node.objects.create(**kwargs)
-    emit_audit(actor or graph.annotator, "node.create", "Node", node.pk, data)
+    emit(actor or graph.annotator, "node.create", "Node", node.pk, data)
     return node
 
 
@@ -121,7 +123,7 @@ def update_node(node: Node, data: dict, actor=None) -> Node:
     data = _annotate_with_orcid(data, actor or node.graph.annotator)
     node.data = data
     node.save(update_fields=["name", "category", "data"])
-    emit_audit(actor or node.graph.annotator, "node.update", "Node", node.pk, data)
+    emit(actor or node.graph.annotator, "node.update", "Node", node.pk, data)
     return node
 
 
@@ -138,11 +140,11 @@ def set_node_source_spans(node: Node, spans, actor) -> None:
 
     for span_pk in current - requested:
         node.spans.remove(span_pk)
-        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"node_id": node.pk})
+        emit(actor, "span.unlink", "TextSpan", span_pk, {"node_id": node.pk})
 
     for span_pk in requested - current:
         node.spans.add(span_pk)
-        emit_audit(actor, "span.link", "TextSpan", span_pk, {"node_id": node.pk})
+        emit(actor, "span.link", "TextSpan", span_pk, {"node_id": node.pk})
 
 
 # ── Edges ─────────────────────────────────────────────────────────────────────
@@ -184,7 +186,7 @@ def create_edge(
     if edge_id:
         kwargs["edge_id"] = edge_id
     edge = Edge.objects.create(**kwargs)
-    emit_audit(actor or graph.annotator, "edge.create", "Edge", edge.pk, data)
+    emit(actor or graph.annotator, "edge.create", "Edge", edge.pk, data)
     return edge
 
 
@@ -222,9 +224,9 @@ def update_edge(
         reset_from = edge.status
         edge.status = Edge.STATUS_COMPLETE
     edge.save()
-    emit_audit(actor, "edge.update", "Edge", edge.pk, data)
+    emit(actor, "edge.update", "Edge", edge.pk, data)
     if reset_from:
-        emit_audit(
+        emit(
             actor,
             "edge.review_reset",
             "Edge",
@@ -247,11 +249,11 @@ def set_edge_source_spans(edge: Edge, spans, actor) -> None:
 
     for span_pk in current - requested:
         edge.spans.remove(span_pk)
-        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"edge_id": edge.pk})
+        emit(actor, "span.unlink", "TextSpan", span_pk, {"edge_id": edge.pk})
 
     for span_pk in requested - current:
         edge.spans.add(span_pk)
-        emit_audit(actor, "span.link", "TextSpan", span_pk, {"edge_id": edge.pk})
+        emit(actor, "span.link", "TextSpan", span_pk, {"edge_id": edge.pk})
 
 
 @transaction.atomic
@@ -262,14 +264,14 @@ def delete_node(node: Node, actor) -> None:
     )
     for edge in connected:
         delete_edge(edge, actor)
-    emit_audit(actor, "node.delete", "Node", node.pk)
+    emit(actor, "node.delete", "Node", node.pk)
     node.delete()
 
 
 @transaction.atomic
 def delete_edge(edge: Edge, actor) -> None:
     """Delete an edge; its spans stay in the excerpt bin, unlinked."""
-    emit_audit(
+    emit(
         actor,
         "edge.delete",
         "Edge",
@@ -291,7 +293,7 @@ def advance_edge_status(edge: Edge, actor) -> Edge:
             edge.status = transitions[edge.status]
             edge.save(update_fields=["status"])
             if actor is not None:
-                emit_audit(
+                emit(
                     actor,
                     "edge.advance",
                     "Edge",
@@ -314,7 +316,7 @@ def adjudicate_edge(edge: Edge, actor) -> Edge:
             edge.status = transitions[edge.status]
             edge.save(update_fields=["status"])
             if actor is not None:
-                emit_audit(
+                emit(
                     actor,
                     "edge.adjudicate",
                     "Edge",
@@ -324,79 +326,7 @@ def adjudicate_edge(edge: Edge, actor) -> Edge:
     return edge
 
 
-# ── Sessions ──────────────────────────────────────────────────────────────────
-
-
-@transaction.atomic
-def open_session(assignment, annotator) -> "WorkSession":
-    """Return the current open WorkSession, creating one if needed."""
-    if assignment.annotator_id != annotator.pk:
-        raise ValueError("WorkSession annotator must own the assignment.")
-    assignment = type(assignment).objects.select_for_update().get(pk=assignment.pk)
-    session = WorkSession.objects.filter(
-        assignment=assignment,
-        annotator=annotator,
-        ended_at__isnull=True,
-    ).first()
-    if session is None:
-        session = WorkSession.objects.create(assignment=assignment, annotator=annotator)
-        emit_audit(annotator, "session.open", "WorkSession", session.pk)
-    return session
-
-
-def heartbeat(session, active_delta: int, idle_delta: int) -> None:
-    """Accumulate time deltas sent by the client heartbeat."""
-    from django.db.models import F
-
-    WorkSession.objects.filter(pk=session.pk, ended_at__isnull=True).update(
-        active_seconds=F("active_seconds") + max(0, active_delta),
-        idle_seconds=F("idle_seconds") + max(0, idle_delta),
-    )
-    session.refresh_from_db()
-
-
-@transaction.atomic
-def close_session(session) -> None:
-    """Mark a session ended and record wall-clock open_seconds."""
-    from django.utils import timezone
-
-    session.refresh_from_db()
-    if session.ended_at is not None:
-        return
-    now = timezone.now()
-    open_sec = int((now - session.started_at).total_seconds())
-    WorkSession.objects.filter(pk=session.pk).update(
-        ended_at=now,
-        open_seconds=open_sec,
-    )
-    session.refresh_from_db()
-    emit_audit(
-        session.annotator,
-        "session.close",
-        "WorkSession",
-        session.pk,
-        {
-            "active_seconds": session.active_seconds,
-            "open_seconds": session.open_seconds,
-        },
-    )
-
-
 # ── Audit ─────────────────────────────────────────────────────────────────────
-
-
-def emit_audit(
-    actor, action: str, target_type: str, target_id="", diff: dict | None = None
-) -> None:
-    from apps.audit.models import AuditEvent
-
-    AuditEvent.objects.create(
-        actor=actor,
-        action=action,
-        target_type=target_type,
-        target_id=str(target_id),
-        diff=diff or {},
-    )
 
 
 def emit_import_audit(
@@ -405,10 +335,10 @@ def emit_import_audit(
     """One wrapping audit event per applied bulk import.
 
     Individual node/edge create/update/delete calls already emit their own
-    events via emit_audit() above — this just makes "was this graph
+    events via apps.audit.services.emit() — this just makes "was this graph
     bulk-imported" discoverable without diffing hundreds of them.
     """
-    emit_audit(
+    emit(
         actor,
         "graph.import",
         "CausalGraph",

@@ -13,7 +13,6 @@ from apps.annotation.views import (
     GraphOntologySnapshotUpgradeView,
     GraphPanelView,
     GraphPreviewView,
-    HeartbeatView,
     NodeCreateView,
     NodeDeleteView,
     NodeEditView,
@@ -27,12 +26,6 @@ from apps.annotation.views import (
 )
 
 urlpatterns = [
-    # Session heartbeat
-    path(
-        "sessions/<int:session_pk>/heartbeat/",
-        HeartbeatView.as_view(),
-        name="heartbeat",
-    ),
     # GeoNames lookup for coordinates
     path(
         "<int:pk>/documents/<int:doc_pk>/geonames-lookup/",

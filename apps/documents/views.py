@@ -19,11 +19,11 @@ from django.utils.safestring import mark_safe
 from django.views import View
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
-from apps.annotation.policies import (
+from apps.projects.models import Document, ProjectMembership
+from apps.projects.policies import (
     assignment_is_editable,
     require_editable_assignment,
 )
-from apps.projects.models import Document, ProjectMembership
 
 from .models import TextSpan
 from .services import (

@@ -18,10 +18,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
-from apps.annotation.policies import (
-    assignment_is_editable,
-    require_annotation_assignment,
-)
 from apps.audit.models import AuditEvent
 from apps.interstitial.engine.review_service import (
     NO_JUDGE,
@@ -30,6 +26,10 @@ from apps.interstitial.engine.review_service import (
     ServiceError,
 )
 from apps.projects.models import Assignment, ProjectMembership, Workflow
+from apps.projects.policies import (
+    assignment_is_editable,
+    require_annotation_assignment,
+)
 
 from . import endpoints
 from .models import InterstitialJob, InterstitialPaper

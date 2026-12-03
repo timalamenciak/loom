@@ -10,6 +10,11 @@ from . import views
 urlpatterns = [
     # Cross-cutting
     path("queue/", views.MyQueueView.as_view(), name="my-queue"),
+    path(
+        "sessions/<int:session_pk>/heartbeat/",
+        views.HeartbeatView.as_view(),
+        name="heartbeat",
+    ),
     # Phase 7 exports
     path(
         "<int:pk>/time-report.csv",

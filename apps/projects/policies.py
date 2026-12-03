@@ -1,4 +1,4 @@
-"""Authorization policy for annotator-owned graph and span operations.
+"""Authorization policy for assignment-owned annotation work, in every workflow.
 
 Views should use these helpers instead of treating project membership as write
 authorization.  Reviewers and project administrators have their own review
@@ -7,7 +7,7 @@ surface; they may annotate a document only when they also have an assignment.
 
 from django.core.exceptions import PermissionDenied
 
-from apps.projects.models import Assignment, ProjectMembership, Workflow
+from .models import Assignment, ProjectMembership, Workflow
 
 EDITABLE_ASSIGNMENT_STATUSES = frozenset(
     {

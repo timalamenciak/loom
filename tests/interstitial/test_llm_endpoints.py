@@ -7,10 +7,10 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 
 from apps.interstitial import endpoints, services
+from apps.interstitial.admin import LLMEndpointForm
 from apps.interstitial.choices import model_profiles
 from apps.interstitial.engine.review_service import NO_JUDGE
-from apps.llm.admin import LLMEndpointForm
-from apps.llm.models import LLMEndpoint
+from apps.interstitial.models import LLMEndpoint
 
 pytestmark = pytest.mark.django_db
 
@@ -170,7 +170,7 @@ def test_admin_changelist_renders(client):
     admin = get_user_model().objects.create_superuser("root", "r@example.org", "pw")
     client.force_login(admin)
     endpoint("alpha", api_key="sk-secret")
-    page = client.get("/admin/llm/llmendpoint/")
+    page = client.get("/admin/interstitial/llmendpoint/")
     assert page.status_code == 200 and b"Alpha" in page.content
-    page = client.get(f"/admin/llm/llmendpoint/{LLMEndpoint.objects.get().pk}/change/")
+    page = client.get(f"/admin/interstitial/llmendpoint/{LLMEndpoint.objects.get().pk}/change/")
     assert page.status_code == 200 and b"sk-secret" not in page.content

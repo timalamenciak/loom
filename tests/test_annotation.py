@@ -195,7 +195,7 @@ def graph(project_and_user, document, schema_version):
 
 class TestWorkSessionModel:
     def test_create_session(self, assignment, project_and_user):
-        from apps.annotation.models import WorkSession
+        from apps.projects.models import WorkSession
 
         _, user = project_and_user
         session = WorkSession.objects.create(assignment=assignment, annotator=user)
@@ -204,7 +204,7 @@ class TestWorkSessionModel:
         assert str(user.username) in str(session)
 
     def test_open_session_creates(self, assignment, project_and_user):
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
@@ -212,7 +212,7 @@ class TestWorkSessionModel:
         assert session.ended_at is None
 
     def test_open_session_reuses(self, assignment, project_and_user):
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         _, user = project_and_user
         s1 = open_session(assignment, user)
@@ -222,14 +222,14 @@ class TestWorkSessionModel:
     def test_open_session_rejects_wrong_annotator(self, assignment, project_and_user):
         from django.contrib.auth import get_user_model
 
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         other = get_user_model().objects.create_user("other-annotator")
         with pytest.raises(ValueError, match="own the assignment"):
             open_session(assignment, other)
 
     def test_heartbeat_accumulates(self, assignment, project_and_user):
-        from apps.annotation.services import heartbeat, open_session
+        from apps.projects.sessions import heartbeat, open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
@@ -239,7 +239,7 @@ class TestWorkSessionModel:
         assert session.idle_seconds == 5
 
     def test_close_session(self, assignment, project_and_user):
-        from apps.annotation.services import close_session, open_session
+        from apps.projects.sessions import close_session, open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
@@ -248,7 +248,7 @@ class TestWorkSessionModel:
         assert session.open_seconds >= 0
 
     def test_close_session_sets_open_seconds(self, assignment, project_and_user):
-        from apps.annotation.services import close_session, heartbeat, open_session
+        from apps.projects.sessions import close_session, heartbeat, open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
@@ -327,7 +327,7 @@ class TestAnnotationView:
     ):
         from django.test import Client
 
-        from apps.annotation.models import WorkSession
+        from apps.projects.models import WorkSession
 
         project, user = project_and_user
         client = Client()
@@ -1038,14 +1038,14 @@ class TestHeartbeat:
     ):
         from django.test import Client
 
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         project, user = project_and_user
         session = open_session(assignment, user)
 
         client = Client()
         client.login(username=user.username, password="pw")
-        url = f"/annotation/sessions/{session.pk}/heartbeat/"
+        url = f"/projects/sessions/{session.pk}/heartbeat/"
         resp = client.post(
             url,
             json.dumps({"active_delta": 15, "idle_delta": 0}),
@@ -1071,14 +1071,14 @@ class TestHeartbeat:
     ):
         from django.test import Client
 
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         project, user = project_and_user
         session = open_session(assignment, user)
 
         client = Client()
         client.login(username=user.username, password="pw")
-        url = f"/annotation/sessions/{session.pk}/heartbeat/"
+        url = f"/projects/sessions/{session.pk}/heartbeat/"
         client.post(
             url,
             json.dumps({"active_delta": 20, "idle_delta": 0, "ended": True}),
@@ -1100,14 +1100,14 @@ class TestHeartbeat:
     def test_invalid_payload_returns_400(self, project_and_user, assignment, payload):
         from django.test import Client
 
-        from apps.annotation.services import open_session
+        from apps.projects.sessions import open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
         client = Client()
         client.force_login(user)
         resp = client.post(
-            f"/annotation/sessions/{session.pk}/heartbeat/",
+            f"/projects/sessions/{session.pk}/heartbeat/",
             json.dumps(payload),
             content_type="application/json",
         )
@@ -1116,7 +1116,7 @@ class TestHeartbeat:
     def test_closed_session_rejects_more_time(self, project_and_user, assignment):
         from django.test import Client
 
-        from apps.annotation.services import close_session, open_session
+        from apps.projects.sessions import close_session, open_session
 
         _, user = project_and_user
         session = open_session(assignment, user)
@@ -1124,7 +1124,7 @@ class TestHeartbeat:
         client = Client()
         client.force_login(user)
         resp = client.post(
-            f"/annotation/sessions/{session.pk}/heartbeat/",
+            f"/projects/sessions/{session.pk}/heartbeat/",
             json.dumps({"active_delta": 10}),
             content_type="application/json",
         )
@@ -1144,8 +1144,8 @@ class TestSubmitAnnotation:
     ):
         from django.test import Client
 
-        from apps.annotation.services import open_session
         from apps.projects.models import Assignment
+        from apps.projects.sessions import open_session
 
         project, user = project_and_user
         session = open_session(assignment, user)
@@ -1172,7 +1172,7 @@ class TestSubmitAnnotation:
     ):
         from django.test import Client
 
-        from apps.annotation.services import heartbeat, open_session
+        from apps.projects.sessions import heartbeat, open_session
 
         project, user = project_and_user
         session = open_session(assignment, user)

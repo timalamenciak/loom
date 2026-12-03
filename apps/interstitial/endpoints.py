@@ -1,5 +1,5 @@
 """The interstitial engine's model list, from the LLM endpoints an admin keeps
-in Django admin (`apps.llm.models.LLMEndpoint`).
+in Django admin (`apps.interstitial.models.LLMEndpoint`).
 
 The engine takes a config shaped like `config/interstitial/web_models.yaml`:
 `{"defaults": {extract, annotate, judge}, "models": {key: profile}}`. This
@@ -20,7 +20,7 @@ import yaml
 
 from apps.interstitial.engine import paths
 from apps.interstitial.engine.review_service import NO_JUDGE, load_models
-from apps.llm.models import LLMEndpoint
+from apps.interstitial.models import LLMEndpoint
 
 log = logging.getLogger("loom.interstitial")
 

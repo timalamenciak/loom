@@ -18,7 +18,6 @@ from django.urls import reverse
 from django.views import View
 
 from apps.annotation.models import CausalGraph
-from apps.annotation.policies import require_import_access
 from apps.export.graph_import import (
     ImportParseError,
     apply_import_plan,
@@ -31,6 +30,7 @@ from apps.export.import_yaml import parse_yaml_import
 from apps.export.renderers import render_fcm, render_rosetta
 from apps.export.serializer import build_provenance, serialize_graph
 from apps.export.validators import validate_graph_data
+from apps.projects.policies import require_import_access
 from apps.projects.upload_validation import (
     UploadValidationError,
     validate_graph_import_upload,

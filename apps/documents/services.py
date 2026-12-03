@@ -7,6 +7,8 @@ from pathlib import Path as _Path
 
 from django.db import transaction
 
+from apps.audit.services import emit
+
 from .models import TextSpan
 
 _logger = _logging.getLogger(__name__)
@@ -188,9 +190,7 @@ def create_span(
         created_by=created_by,
     )
     if created_by is not None:
-        from apps.annotation.services import emit_audit
-
-        emit_audit(
+        emit(
             created_by,
             "span.create",
             "TextSpan",
@@ -225,9 +225,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
         )
     span.text = text
     span.save(update_fields=["text", "start_char", "end_char"])
-    from apps.annotation.services import emit_audit
-
-    emit_audit(
+    emit(
         actor,
         "span.update",
         "TextSpan",
@@ -240,9 +238,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
 @transaction.atomic
 def delete_span(span: TextSpan, actor) -> None:
     """Delete a span through the audited document service boundary."""
-    from apps.annotation.services import emit_audit
-
-    emit_audit(actor, "span.delete", "TextSpan", span.pk)
+    emit(actor, "span.delete", "TextSpan", span.pk)
     span.delete()
 
 

@@ -16,7 +16,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.urls import reverse
 
-from apps.annotation.models import WorkSession
 from apps.audit.models import AuditEvent
 from apps.interstitial import services
 from apps.interstitial.engine.review_service import ServiceError, load_models
@@ -29,6 +28,7 @@ from apps.projects.models import (
     Project,
     ProjectMembership,
     Workflow,
+    WorkSession,
 )
 from apps.projects.services import assign_document
 from tests.interstitial import warp_fixtures as fx
