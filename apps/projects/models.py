@@ -34,7 +34,6 @@ class Project(models.Model):
     )
     ontology_names = models.JSONField(default=list, blank=True)
     auto_infer_ontologies = models.BooleanField(default=True)
-    source_document_rollup = models.JSONField(default=list, blank=True)
     hidden_slots = models.JSONField(default=list, blank=True)
     # The interstitial workflow's own switch (CLAUDE.md, principle 5): it is
     # model-assisted by design, so it is off until the owner turns it on, and
@@ -216,6 +215,8 @@ class Assignment(models.Model):
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default=STATUS_ASSIGNED
     )
+    has_validation_issues = models.BooleanField(default=False)
+    validation_issues = models.JSONField(default=list, blank=True)
     # Copied from the annotator's membership when assigned; an admin may
     # override it for this document. Each workflow's views refuse the other's.
     workflow = models.CharField(

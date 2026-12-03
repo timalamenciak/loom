@@ -16,7 +16,9 @@
     <a href="{% url 'project-members' project.pk %}" class="btn btn-secondary">Members</a>
     <a href="{% url 'project-time-report' project.pk %}" class="btn btn-secondary">Time CSV</a>
     <a href="{% url 'project-irr-export' project.pk %}" class="btn btn-secondary">IRR CSV</a>
+    <a href="{% url 'proposal-review' project.pk %}" class="btn btn-secondary">Review Proposals</a>
     {% if is_owner %}<a href="{% url 'project-settings' project.pk %}" class="btn btn-secondary">Settings</a>{% endif %}
+    {% if is_owner %}<a href="{% url 'llm-config' project.pk %}" class="btn btn-secondary">LLM Config</a>{% endif %}
   </div>
   {% endif %}
 </div>
@@ -63,6 +65,9 @@
       <td>
         {% if a %}
           <span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span>
+          {% if a.has_validation_issues %}
+          <span class="badge badge-flag" title="Schema validation found issues on submission — see Review page">&#9888; Flagged</span>
+          {% endif %}
         {% else %}—{% endif %}
       </td>
       <td class="muted" style="font-size:.8rem">
@@ -83,6 +88,9 @@
         <a href="{% url 'interstitial-reviewer' a.pk %}" class="action-link">Review</a>
         {% else %}
         <a href="{% url 'review-document' project.pk doc.pk %}" class="action-link">Review</a>
+        {% endif %}
+        {% if a.graph %}
+        <a href="{% url 'export-graph' graph_pk=a.graph.pk %}" class="action-link">Export</a>
         {% endif %}
         {% endif %}
       </td>

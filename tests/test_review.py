@@ -487,8 +487,9 @@ class TestEdgeDelete:
         assignment.status = Assignment.STATUS_IN_PROGRESS
         assignment.save(update_fields=["status"])
         span = TextSpan.objects.create(
-            document=doc, start_char=0, end_char=5, edge=edge, created_by=annotator
+            document=doc, start_char=0, end_char=5, created_by=annotator
         )
+        span.edges.add(edge)
         client = Client()
         client.login(username="annotator_u", password="pw")
 
@@ -498,8 +499,8 @@ class TestEdgeDelete:
 
         assert resp.status_code == 302
         assert not Edge.objects.filter(pk=edge.pk).exists()
-        span.refresh_from_db()
-        assert span.edge_id is None
+        assert TextSpan.objects.filter(pk=span.pk).exists()
+        assert not span.edges.exists()
         assert AuditEvent.objects.filter(
             action="edge.delete", target_id=str(edge.pk)
         ).exists()

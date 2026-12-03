@@ -27,6 +27,10 @@ dependencies = [
     "rispy>=0.9",
     "gunicorn>=22.0",
     "whitenoise>=6.7",
+    # Redis cache backend for production (loom.settings.prod) — makes the
+    # schema/ontology update-check debounce (apps/schemas/views.py) actually
+    # shared across gunicorn workers instead of one 12-hour window each.
+    "django-redis>=5.4",
     # PDF extraction and Markdown generation: pdfplumber (MIT)
     # layout=True mode preserves multi-column reading order without ML models
     "pdfplumber>=0.11",
@@ -47,6 +51,14 @@ dependencies = [
     "packaging>=23",
     # Parses the controlled language (corpus_cnl).
     "lark>=1.1",
+    # HTML sanitizer for markdown-rendered output before it's marked safe —
+    # canonical_markdown can originate from an uploaded ZIP bundle sidecar
+    # (apps/projects/services.py) or PDF extraction, so it's not trusted input.
+    "nh3>=0.2",
+    # Excel (.xlsx) read/write for graph bulk import/export (apps/export/).
+    # Previously only a transitive dependency via linkml — pinned directly
+    # since we now rely on its Workbook API, not just whatever linkml needs.
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

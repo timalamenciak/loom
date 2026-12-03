@@ -12,18 +12,14 @@ class TextSpan(models.Model):
     end_char = models.IntegerField()
     text = models.TextField(blank=True)
     text_source = models.CharField(max_length=20, default="canonical_text")
-    node = models.ForeignKey(
+    nodes = models.ManyToManyField(
         "annotation.Node",
-        null=True,
         blank=True,
-        on_delete=models.SET_NULL,
         related_name="spans",
     )
-    edge = models.ForeignKey(
+    edges = models.ManyToManyField(
         "annotation.Edge",
-        null=True,
         blank=True,
-        on_delete=models.SET_NULL,
         related_name="spans",
     )
     created_by = models.ForeignKey(
@@ -35,7 +31,7 @@ class TextSpan(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["start_char"]
+        ordering = ["start_char", "created_at"]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(start_char__gte=0),

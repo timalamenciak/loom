@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.http import Http404, HttpResponse
+from django.test import RequestFactory
 from django.urls import reverse
 
 from apps.annotation.models import CausalGraph, Edge, Node
@@ -317,16 +318,19 @@ def test_annotation_services_reject_cross_graph_endpoints_and_audit(workspace):
     assert AuditEvent.objects.filter(action="edge.delete").exists()
 
 
-def test_annotation_span_linking_does_not_steal_grounding(workspace):
+def test_annotation_span_linking_is_many_to_many(workspace):
+    """A span may ground multiple nodes/edges; linking one target never
+    disturbs another target's independent link to the same span."""
     span_one = TextSpan.objects.create(
         document=workspace.document,
         start_char=0,
         end_char=5,
         text="Alpha",
         created_by=workspace.user,
-        node=workspace.first,
-        edge=workspace.edge,
     )
+    span_one.nodes.set([workspace.first])
+    span_one.edges.set([workspace.edge])
+
     span_two = TextSpan.objects.create(
         document=workspace.document,
         start_char=6,
@@ -334,28 +338,37 @@ def test_annotation_span_linking_does_not_steal_grounding(workspace):
         text="causes",
         created_by=workspace.user,
     )
-    occupied = TextSpan.objects.create(
+
+    shared = TextSpan.objects.create(
         document=workspace.document,
         start_char=13,
         end_char=17,
         text="beta",
         created_by=workspace.user,
-        node=workspace.second,
     )
+    shared.nodes.set([workspace.second])
 
-    set_node_source_spans(workspace.first, [span_two, occupied], actor=workspace.user)
-    span_one.refresh_from_db()
-    span_two.refresh_from_db()
-    occupied.refresh_from_db()
-    assert span_one.node is None
-    assert span_two.node == workspace.first
-    assert occupied.node == workspace.second
+    # Linking `first` to span_two and shared adds a *second* node to `shared`
+    # without displacing its existing link to `second`.
+    set_node_source_spans(workspace.first, [span_two, shared], actor=workspace.user)
+    assert set(span_two.nodes.values_list("pk", flat=True)) == {workspace.first.pk}
+    assert set(shared.nodes.values_list("pk", flat=True)) == {
+        workspace.second.pk,
+        workspace.first.pk,
+    }
 
-    set_edge_source_spans(workspace.edge, [span_two], actor=workspace.user)
+    # span_one was not requested for `first`, so it's unlinked from `first` —
+    # but its independent edge grounding is untouched.
+    set_node_source_spans(workspace.first, [span_two, shared], actor=workspace.user)
     span_one.refresh_from_db()
-    span_two.refresh_from_db()
-    assert span_one.edge is None
-    assert span_two.edge == workspace.edge
+    assert span_one.nodes.count() == 0
+    assert span_one.edges.filter(pk=workspace.edge.pk).exists()
+
+    set_edge_source_spans(workspace.edge, [span_one, span_two], actor=workspace.user)
+    assert set(workspace.edge.spans.values_list("pk", flat=True)) == {
+        span_one.pk,
+        span_two.pk,
+    }
 
 
 class FakeSchemaView:
@@ -374,7 +387,7 @@ class FakeSchemaView:
         )
 
 
-def test_annotation_form_get_edit_advance_and_legacy_views(client, workspace):
+def test_annotation_form_get_edit_and_advance(client, workspace):
     client.force_login(workspace.user)
     prefix = [workspace.project.pk, workspace.document.pk]
     fake = FakeSchemaView()
@@ -397,10 +410,6 @@ def test_annotation_form_get_edit_advance_and_legacy_views(client, workspace):
     workspace.edge.refresh_from_db()
     assert workspace.edge.status == Edge.STATUS_COMPLETE
     assert client.post(advance, HTTP_HX_REQUEST="true").status_code == 200
-
-    legacy = reverse("graph-view", args=prefix)
-    assert client.get(legacy).status_code == 302
-    assert client.post(legacy).status_code == 302
 
 
 def test_annotation_node_and_edge_edit_valid_and_invalid(client, workspace):
@@ -492,22 +501,25 @@ def test_annotation_helper_error_and_schema_demo_paths(client, workspace, settin
     from apps.annotation import views
 
     assert views._parse_span_ids(["1, 2", "bad", "2", "-1"]) == [1, 2]
+    views._load_ui_config.cache_clear()  # load_ui_config is process-cached
     with patch.object(Path, "open", side_effect=FileNotFoundError):
         assert views._load_ui_config() == {}
+    views._load_ui_config.cache_clear()
     SchemaVersion.objects.update(is_active=False)
     assert views._get_active_schema() == (None, None)
 
-    client.force_login(workspace.user)
-    with patch("apps.annotation.views._get_active_schema", return_value=(None, None)):
-        assert client.get(reverse("schema-demo")).status_code == 200
-    with (
-        patch(
-            "apps.annotation.views._get_active_schema",
-            return_value=(workspace.schema, MagicMock()),
-        ),
-        patch("apps.annotation.views.render", return_value=HttpResponse("demo")),
-    ):
-        assert client.get(reverse("schema-demo")).status_code == 200
+    # The demo is a DEBUG-only page: no URL route and a 404 otherwise.
+    request = RequestFactory().get("/annotation/demo/")
+    request.user = workspace.user
+    demo = views.SchemaDemoView.as_view()
+    settings.DEBUG = False
+    with pytest.raises(Http404):
+        demo(request)
+    settings.DEBUG = True
+    assert demo(request).status_code == 200  # no active schema
+    SchemaVersion.objects.filter(pk=workspace.schema.pk).update(is_active=True)
+    with patch("apps.annotation.views.render", return_value=HttpResponse("demo")):
+        assert demo(request).status_code == 200
 
 
 def test_project_model_fallbacks_and_display_values(workspace):
@@ -538,9 +550,9 @@ def test_llm_app_config_remains_installable():
     assert config.label == "llm"
 
 
-def test_submit_refuses_invalid_graph_and_reports_terminal_assignment(
-    client, workspace
-):
+def test_submit_flags_invalid_graph_but_still_submits(client, workspace):
+    """An invalid graph must never block or be shown to the annotator; it
+    should still submit, and the flag/messages are recorded for reviewers."""
     client.force_login(workspace.user)
     submit_url = reverse(
         "submit-annotation", args=[workspace.project.pk, workspace.document.pk]
@@ -552,10 +564,33 @@ def test_submit_refuses_invalid_graph_and_reports_terminal_assignment(
             return_value=(False, ["missing predicate"]),
         ),
     ):
+        response = client.post(submit_url, follow=True)
+    assert response.status_code == 200
+    workspace.assignment.refresh_from_db()
+    assert workspace.assignment.status == Assignment.STATUS_SUBMITTED
+    assert workspace.assignment.has_validation_issues is True
+    assert workspace.assignment.validation_issues == ["missing predicate"]
+
+    messages_text = [str(m) for m in response.context["messages"]]
+    assert messages_text == ["Work submitted for review."]
+
+    assert client.post(submit_url).status_code == 302
+
+
+def test_submit_records_no_issues_for_valid_graph(client, workspace):
+    client.force_login(workspace.user)
+    submit_url = reverse(
+        "submit-annotation", args=[workspace.project.pk, workspace.document.pk]
+    )
+    with (
+        patch("apps.annotation.views.serialize_graph", return_value={}),
+        patch(
+            "apps.annotation.views.validate_graph_data",
+            return_value=(True, []),
+        ),
+    ):
         assert client.post(submit_url).status_code == 302
     workspace.assignment.refresh_from_db()
-    assert workspace.assignment.status == Assignment.STATUS_IN_PROGRESS
-
-    workspace.assignment.status = Assignment.STATUS_SUBMITTED
-    workspace.assignment.save(update_fields=["status"])
-    assert client.post(submit_url).status_code == 302
+    assert workspace.assignment.status == Assignment.STATUS_SUBMITTED
+    assert workspace.assignment.has_validation_issues is False
+    assert workspace.assignment.validation_issues == []

@@ -8,6 +8,13 @@ from django.db.models import Q
 
 from .models import CausalGraph, Edge, Node, WorkSession
 
+# Slots managed by Loom itself (identity/linking), never posted by a form or
+# accepted from an import row. Shared by the live annotation form
+# (apps/annotation/views.py) and the bulk importer (apps/export/graph_import.py)
+# so there is exactly one definition to keep in sync with bind_form_data calls.
+NODE_MANAGED_SLOTS = frozenset({"node_id", "source_spans", "id"})
+EDGE_MANAGED_SLOTS = frozenset({"edge_id", "subject", "object", "source_spans", "id"})
+
 # ── Graph ─────────────────────────────────────────────────────────────────────
 
 
@@ -85,12 +92,13 @@ def create_node(
     data: dict,
     origin: str = Node.ORIGIN_HUMAN,
     actor=None,
+    node_id: str | None = None,
 ) -> Node:
     pin_graph_ontology_snapshot(graph, actor)
     name = data.get("name", "").strip() or _derive_name(data)
     category = data.get("entity_type", "")
     data = _annotate_with_orcid(data, actor or graph.annotator)
-    node = Node.objects.create(
+    kwargs = dict(
         graph=graph,
         name=name,
         category=category,
@@ -98,6 +106,9 @@ def create_node(
         origin=origin,
         schema_version=graph.schema_version,
     )
+    if node_id:
+        kwargs["node_id"] = node_id
+    node = Node.objects.create(**kwargs)
     emit_audit(actor or graph.annotator, "node.create", "Node", node.pk, data)
     return node
 
@@ -116,35 +127,22 @@ def update_node(node: Node, data: dict, actor=None) -> Node:
 
 @transaction.atomic
 def set_node_source_spans(node: Node, spans, actor) -> None:
-    """Replace the excerpts grounding *node* without stealing another node's spans."""
-    requested = {span.pk: span for span in spans}
-    current = list(node.spans.all())
+    """Set the excerpts grounding *node* to exactly *spans*.
 
-    for span in current:
-        if span.pk not in requested:
-            span.node = None
-            span.save(update_fields=["node"])
-            emit_audit(
-                actor,
-                "span.unlink",
-                "TextSpan",
-                span.pk,
-                {"node_id": node.pk},
-            )
+    A span may ground any number of nodes at once, so linking/unlinking here
+    only ever touches this node's own membership in each span's `nodes` set —
+    it never affects that span's links to other nodes or to edges.
+    """
+    requested = {span.pk for span in spans}
+    current = set(node.spans.values_list("pk", flat=True))
 
-    for span in requested.values():
-        if span.node_id not in {None, node.pk}:
-            continue
-        if span.node_id != node.pk:
-            span.node = node
-            span.save(update_fields=["node"])
-            emit_audit(
-                actor,
-                "span.link",
-                "TextSpan",
-                span.pk,
-                {"node_id": node.pk},
-            )
+    for span_pk in current - requested:
+        node.spans.remove(span_pk)
+        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"node_id": node.pk})
+
+    for span_pk in requested - current:
+        node.spans.add(span_pk)
+        emit_audit(actor, "span.link", "TextSpan", span_pk, {"node_id": node.pk})
 
 
 # ── Edges ─────────────────────────────────────────────────────────────────────
@@ -167,12 +165,13 @@ def create_edge(
     data: dict,
     origin: str = Edge.ORIGIN_HUMAN,
     actor=None,
+    edge_id: str | None = None,
 ) -> Edge:
     pin_graph_ontology_snapshot(graph, actor)
     if subject.graph_id != graph.pk or object_node.graph_id != graph.pk:
         raise ValueError("Edge endpoints must belong to the edge graph.")
     data = _annotate_with_orcid(data, actor or graph.annotator)
-    edge = Edge.objects.create(
+    kwargs = dict(
         graph=graph,
         subject=subject,
         object=object_node,
@@ -182,6 +181,9 @@ def create_edge(
         origin=origin,
         schema_version=graph.schema_version,
     )
+    if edge_id:
+        kwargs["edge_id"] = edge_id
+    edge = Edge.objects.create(**kwargs)
     emit_audit(actor or graph.annotator, "edge.create", "Edge", edge.pk, data)
     return edge
 
@@ -190,8 +192,8 @@ def create_edge(
 def update_edge(
     edge: Edge,
     data: dict,
-    subject: Node = None,
-    object_node: Node = None,
+    subject: Node | None = None,
+    object_node: Node | None = None,
     actor=None,
 ) -> Edge:
     pin_graph_ontology_snapshot(edge.graph, actor)
@@ -234,35 +236,22 @@ def update_edge(
 
 @transaction.atomic
 def set_edge_source_spans(edge: Edge, spans, actor) -> None:
-    """Replace the excerpts grounding *edge* without stealing another edge's spans."""
-    requested = {span.pk: span for span in spans}
-    current = list(edge.spans.all())
+    """Set the excerpts grounding *edge* to exactly *spans*.
 
-    for span in current:
-        if span.pk not in requested:
-            span.edge = None
-            span.save(update_fields=["edge"])
-            emit_audit(
-                actor,
-                "span.unlink",
-                "TextSpan",
-                span.pk,
-                {"edge_id": edge.pk},
-            )
+    A span may ground any number of edges at once, so linking/unlinking here
+    only ever touches this edge's own membership in each span's `edges` set —
+    it never affects that span's links to other edges or to nodes.
+    """
+    requested = {span.pk for span in spans}
+    current = set(edge.spans.values_list("pk", flat=True))
 
-    for span in requested.values():
-        if span.edge_id not in {None, edge.pk}:
-            continue
-        if span.edge_id != edge.pk:
-            span.edge = edge
-            span.save(update_fields=["edge"])
-            emit_audit(
-                actor,
-                "span.link",
-                "TextSpan",
-                span.pk,
-                {"edge_id": edge.pk},
-            )
+    for span_pk in current - requested:
+        edge.spans.remove(span_pk)
+        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"edge_id": edge.pk})
+
+    for span_pk in requested - current:
+        edge.spans.add(span_pk)
+        emit_audit(actor, "span.link", "TextSpan", span_pk, {"edge_id": edge.pk})
 
 
 @transaction.atomic
@@ -397,7 +386,7 @@ def close_session(session) -> None:
 
 
 def emit_audit(
-    actor, action: str, target_type: str, target_id="", diff: dict = None
+    actor, action: str, target_type: str, target_id="", diff: dict | None = None
 ) -> None:
     from apps.audit.models import AuditEvent
 
@@ -407,6 +396,24 @@ def emit_audit(
         target_type=target_type,
         target_id=str(target_id),
         diff=diff or {},
+    )
+
+
+def emit_import_audit(
+    actor, graph: CausalGraph, *, format: str, full_sync: bool, counts: dict
+) -> None:
+    """One wrapping audit event per applied bulk import.
+
+    Individual node/edge create/update/delete calls already emit their own
+    events via emit_audit() above — this just makes "was this graph
+    bulk-imported" discoverable without diffing hundreds of them.
+    """
+    emit_audit(
+        actor,
+        "graph.import",
+        "CausalGraph",
+        graph.pk,
+        {"format": format, "full_sync": full_sync, **counts},
     )
 
 

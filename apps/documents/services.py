@@ -2,6 +2,7 @@
 
 import html as _html
 import logging as _logging
+from collections.abc import Iterable
 from pathlib import Path as _Path
 
 from django.db import transaction
@@ -204,6 +205,39 @@ def create_span(
 
 
 @transaction.atomic
+def update_span(span: TextSpan, text: str, actor) -> TextSpan:
+    """Edit a span's snippet text through the audited service boundary.
+
+    A free-text excerpt has no position in the document — its dummy offsets
+    (``0..len(text)``) are recomputed to match the new length. A span anchored
+    to canonical text keeps ``start_char``/``end_char`` fixed so the in-text
+    highlight doesn't move; that only stays consistent if the edit preserves
+    the highlighted length, so a length-changing edit is rejected rather than
+    silently letting offsets and text drift apart (offsets are exported
+    verbatim as the span's position — see CAMO's ``TextSpan`` slots).
+    """
+    if span.text_source == "free_text":
+        span.end_char = span.start_char + len(text)
+    elif len(text) != span.end_char - span.start_char:
+        raise ValueError(
+            "Edited text must be the same length as the original highlight "
+            f"({span.end_char - span.start_char} characters)."
+        )
+    span.text = text
+    span.save(update_fields=["text", "start_char", "end_char"])
+    from apps.annotation.services import emit_audit
+
+    emit_audit(
+        actor,
+        "span.update",
+        "TextSpan",
+        span.pk,
+        {"text_source": span.text_source},
+    )
+    return span
+
+
+@transaction.atomic
 def delete_span(span: TextSpan, actor) -> None:
     """Delete a span through the audited document service boundary."""
     from apps.annotation.services import emit_audit
@@ -217,12 +251,12 @@ def delete_span(span: TextSpan, actor) -> None:
 # ---------------------------------------------------------------------------
 
 
-def render_highlighted_text(canonical_text: str, spans) -> str:
+def render_highlighted_text(canonical_text: str, spans: Iterable[TextSpan]) -> str:
     """Return escaped HTML with valid, non-nested marks for span regions."""
     if not canonical_text:
         return ""
 
-    valid_spans: list[tuple[int, int, object]] = []
+    valid_spans: list[tuple[int, int, TextSpan]] = []
     boundaries = {0, len(canonical_text)}
     for span in spans:
         s, e = span.start_char, span.end_char

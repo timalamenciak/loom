@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -39,7 +40,7 @@ INSTALLED_APPS = [
     "apps.ontology",  # Phase 4
     "apps.export",  # Phase 6
     "apps.interstitial",  # interstitial sentences workflow
-    # "apps.llm",        # Phase 12 (seam only, disabled by flag)
+    "apps.llm",  # Phase 12 (seam + ProposerConfig; LLM_PROPOSALS_ENABLED gates it off)
     "apps.audit",  # Phase 5
 ]
 
@@ -67,6 +68,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "apps.schemas.context_processors.pending_updates",
             ],
         },
     },
@@ -74,7 +76,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "loom.wsgi.application"
 
-DATABASES = {
+DATABASES: dict[str, dict[str, Any]] = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("DB_NAME", "loom"),
@@ -123,6 +125,19 @@ MAX_BUNDLE_UNCOMPRESSED_BYTES = (
 )
 MAX_BUNDLE_FILES = _positive_env_int("LOOM_MAX_BUNDLE_FILES", 1000)
 MAX_ZIP_COMPRESSION_RATIO = _positive_env_int("LOOM_MAX_ZIP_COMPRESSION_RATIO", 200)
+MAX_SCHEMA_UPLOAD_BYTES = (
+    _positive_env_int("LOOM_MAX_SCHEMA_UPLOAD_MB", 1024) * 1024 * 1024
+)
+MAX_ONTOLOGY_UPLOAD_BYTES = (
+    _positive_env_int("LOOM_MAX_ONTOLOGY_UPLOAD_MB", 1024) * 1024 * 1024
+)
+MAX_GRAPH_IMPORT_UPLOAD_BYTES = (
+    _positive_env_int("LOOM_MAX_GRAPH_IMPORT_UPLOAD_MB", 25) * 1024 * 1024
+)
+
+# TTL for a stashed bulk-import preview plan (apps/export/import_store.py) —
+# the window between previewing an Excel/YAML import and clicking Apply.
+LOOM_IMPORT_PLAN_TTL_SECONDS = _positive_env_int("LOOM_IMPORT_PLAN_TTL_MIN", 15) * 60
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
