@@ -27,16 +27,26 @@ urlpatterns = [
         name="interstitial-review-decision",
     ),
     # The page's JSON API: the stand-alone tool's routes, under one assignment.
-    re_path(API + r"config$", views.ConfigApi.as_view(), name="interstitial-api-config"),
     re_path(
-        API + r"documents$", views.DocumentsApi.as_view(), name="interstitial-api-documents"
-    ),
-    re_path(PAPER + r"$", views.DocumentApi.as_view(), name="interstitial-api-document"),
-    re_path(
-        PAPER + r"/coverage$", views.CoverageApi.as_view(), name="interstitial-api-coverage"
+        API + r"config$", views.ConfigApi.as_view(), name="interstitial-api-config"
     ),
     re_path(
-        PAPER + r"/download$", views.DownloadApi.as_view(), name="interstitial-api-download"
+        API + r"documents$",
+        views.DocumentsApi.as_view(),
+        name="interstitial-api-documents",
+    ),
+    re_path(
+        PAPER + r"$", views.DocumentApi.as_view(), name="interstitial-api-document"
+    ),
+    re_path(
+        PAPER + r"/coverage$",
+        views.CoverageApi.as_view(),
+        name="interstitial-api-coverage",
+    ),
+    re_path(
+        PAPER + r"/download$",
+        views.DownloadApi.as_view(),
+        name="interstitial-api-download",
     ),
     re_path(
         PAPER
@@ -45,5 +55,9 @@ urlpatterns = [
         views.FindingApi.as_view(),
         name="interstitial-api-finding",
     ),
-    re_path(PAPER + r"/(?P<step>[a-z]+)$", views.StartApi.as_view(), name="interstitial-api-start"),
+    re_path(
+        PAPER + r"/(?P<step>[a-z]+)$",
+        views.StartApi.as_view(),
+        name="interstitial-api-start",
+    ),
 ]

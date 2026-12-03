@@ -233,6 +233,24 @@ class TestRosettaRenderer:
         results = render_rosetta(data, _schema_yaml())
         assert not results[0].statement.lower().startswith("possibly")
 
+    def test_hedged_for_uncertain_causal_claim(self):
+        from apps.export.renderers import render_rosetta
+
+        data = {
+            "nodes": [{"node_id": "n1", "name": "A"}, {"node_id": "n2", "name": "B"}],
+            "edges": [
+                {
+                    "edge_id": "e1",
+                    "subject": "n1",
+                    "object": "n2",
+                    "predicate": "positively_regulates",
+                    "claim_strength": "uncertain_causal",
+                },
+            ],
+        }
+        results = render_rosetta(data, _schema_yaml())
+        assert results[0].statement.startswith("Possibly:")
+
     def test_unknown_predicate_excluded(self):
         from apps.export.renderers import render_rosetta
 
@@ -298,7 +316,7 @@ class TestRosettaRenderer:
 
 
 class TestFCMRenderer:
-    def test_positive_tendency(self):
+    def test_positive_direct_causal(self):
         from apps.export.renderers import render_fcm
 
         data = {
@@ -306,15 +324,15 @@ class TestFCMRenderer:
                 {
                     "edge_id": "e1",
                     "predicate": "positively_regulates",
-                    "claim_strength": "tendency",
+                    "claim_strength": "direct_causal",
                 }
             ]
         }
         results = render_fcm(data, _schema_yaml())
-        assert results[0].weight == 0.6
+        assert results[0].weight == 1.0
         assert results[0].sign == 1
 
-    def test_negative_strong_tendency(self):
+    def test_negative_uncertain_causal(self):
         from apps.export.renderers import render_fcm
 
         data = {
@@ -322,12 +340,41 @@ class TestFCMRenderer:
                 {
                     "edge_id": "e1",
                     "predicate": "negatively_regulates",
-                    "claim_strength": "strong_tendency",
+                    "claim_strength": "uncertain_causal",
                 }
             ]
         }
         results = render_fcm(data, _schema_yaml())
-        assert results[0].weight == -0.8
+        assert results[0].weight == -0.5
+
+    def test_no_relationship_has_zero_weight(self):
+        from apps.export.renderers import render_fcm
+
+        data = {
+            "edges": [
+                {
+                    "edge_id": "e1",
+                    "predicate": "positively_regulates",
+                    "claim_strength": "no_relationship",
+                }
+            ]
+        }
+        assert render_fcm(data, _schema_yaml())[0].weight == 0.0
+
+    def test_weights_can_be_passed_explicitly(self):
+        from apps.export.renderers import render_fcm
+
+        data = {
+            "edges": [
+                {
+                    "edge_id": "e1",
+                    "predicate": "positively_regulates",
+                    "claim_strength": "x",
+                }
+            ]
+        }
+        rendering = {"fcm_claim_strength_weights": {"x": 0.9}}
+        assert render_fcm(data, _schema_yaml(), rendering)[0].weight == 0.9
 
     def test_unknown_strength_uses_default(self):
         from apps.export.renderers import render_fcm
@@ -372,6 +419,33 @@ class TestFCMRenderer:
         assert positive[0].sign == 1
         assert negative[0].sign == -1
         assert variable[0].sign == 0
+
+    def test_unspecified_sign_annotation_renders_zero(self, latest_schema_yaml):
+        """`sign: unspecified` wins over a positive fcm_default_weight."""
+        from apps.export.renderers import render_fcm
+
+        result = render_fcm(
+            {"edges": [{"edge_id": "e1", "predicate": "associated_with"}]},
+            latest_schema_yaml,
+        )
+        assert result[0].sign == 0
+
+    def test_every_current_claim_strength_has_a_configured_weight(
+        self, latest_schema_yaml
+    ):
+        """Regression guard for vocabulary drift between the schema's
+        ClaimStrengthEnum and export_rendering in loom_ui.yaml."""
+        from linkml_runtime.utils.schemaview import SchemaView
+
+        from apps.schemas.ui_config import load_ui_config
+
+        values = set(
+            SchemaView(latest_schema_yaml)
+            .get_enum("ClaimStrengthEnum")
+            .permissible_values
+        )
+        weights = load_ui_config()["export_rendering"]["fcm_claim_strength_weights"]
+        assert values == set(weights)
 
 
 # ── DB fixtures ──────────────────────────────────────────────────────────────

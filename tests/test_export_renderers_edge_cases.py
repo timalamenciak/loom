@@ -59,14 +59,14 @@ def graph_data_with_edges():
                 "subject": "n1",
                 "object": "n2",
                 "predicate": "causal",
-                "claim_strength": "strong_tendency",
+                "claim_strength": "direct_causal",
             },
             {
                 "edge_id": "e2",
                 "subject": "n2",
                 "object": "n1",
                 "predicate": "correlation",
-                "claim_strength": "weak_tendency",
+                "claim_strength": "associational",
             },
         ],
     }
@@ -252,17 +252,16 @@ class TestRenderFCM:
         """Applies claim strength weights."""
         result = render_fcm(graph_data_with_edges, minimal_schema_yaml)
 
-        # strong_tendency should have weight 0.8
-        assert result[0].strength == 0.8
-        # weak_tendency should have weight 0.3
-        assert result[1].strength == 0.3
+        # direct_causal and associational weights come from loom_ui.yaml
+        assert result[0].strength == 1.0
+        assert result[1].strength == 0.25
 
     def test_rounded_weight(self, minimal_schema_yaml, graph_data_with_edges):
         """Weight is rounded to 4 decimal places."""
         result = render_fcm(graph_data_with_edges, minimal_schema_yaml)
 
-        # sign * strength = 1 * 0.8 = 0.8
-        assert result[0].weight == 0.8
+        # sign * strength = 1 * 1.0
+        assert result[0].weight == 1.0
 
     def test_unknown_predicate_gets_default_sign(self, minimal_schema_yaml):
         """Unknown predicates get sign 0."""
@@ -347,14 +346,14 @@ class TestRenderFCM:
                     "subject": "n1",
                     "object": "n2",
                     "predicate": "inverse",
-                    "claim_strength": "strong_tendency",
+                    "claim_strength": "direct_causal",
                 },
             ],
         }
 
         result = render_fcm(data, minimal_schema_yaml)
 
-        # sign = -1, strength = 0.8, weight = -0.8
+        # sign = -1, strength = 1.0 (direct_causal)
         assert result[0].sign == -1
-        assert result[0].strength == 0.8
-        assert result[0].weight == -0.8
+        assert result[0].strength == 1.0
+        assert result[0].weight == -1.0

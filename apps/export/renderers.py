@@ -4,8 +4,9 @@ Deterministic rendering from a serialized CAMO graph dict.
 Rosetta Statements — natural-language edge summaries derived from the
   `rosetta_template` annotation on PredicateEnum permissible values.
 
-FCM weights — signed numeric weights derived from the `fcm_sign` annotation
-  on PredicateEnum and the claim_strength value of each edge.
+FCM weights — signed numeric weights: the predicate's sign (its `sign` or
+  `fcm_sign` annotation, else the sign of `fcm_default_weight`) times a
+  per-claim-strength weight from `export_rendering` in config/loom_ui.yaml.
 
 Both operate on the plain-dict output of serialize_graph(), not Django models,
 so they work equally for the web views and the management commands.
@@ -38,31 +39,30 @@ class FCMWeight:
     weight: float  # sign * strength, rounded to 4 dp
 
 
-_STRENGTH_WEIGHT: dict[str, float] = {
-    "necessary_condition": 1.0,
-    "sufficient_condition": 1.0,
-    "strong_tendency": 0.8,
-    "tendency": 0.6,
-    "weak_tendency": 0.3,
-}
-_STRENGTH_DEFAULT = 0.5
-
 _FCM_SIGN_MAP = {"+": 1, "-": -1, "?": 0}
+_SIGN_WORDS = {"+": "+", "-": "-", "positive": "+", "negative": "-"}
+
+
+def _rendering_config(rendering: dict | None) -> dict:
+    if rendering is not None:
+        return rendering
+    from apps.schemas.ui_config import load_ui_config
+
+    return load_ui_config().get("export_rendering") or {}
 
 
 def _normalize_fcm_sign(ann: dict[str, str]) -> str:
     """Return a "+"/"-"/"?" sign glyph regardless of which CAMO generation
     the predicate enum comes from.
 
-    CAMO 0.4.x annotated each PredicateEnum value with a single-character
-    fcm_sign glyph directly. CAMO 0.7.x renamed the enum to
-    CausalPredicateEnum and replaced fcm_sign with a numeric
-    fcm_default_weight annotation instead — this derives the same glyph from
-    that weight's sign so the rest of render_fcm doesn't need to care which
-    schema generation produced it.
+    An explicit `fcm_sign` (CAMO 0.4.x glyph) or `sign` (word: positive,
+    negative, unspecified, variable, ...) annotation wins; anything but a
+    positive or negative sign renders as "?" (weight 0). Without either, the
+    sign of the numeric `fcm_default_weight` annotation is used.
     """
-    if "fcm_sign" in ann:
-        return ann["fcm_sign"]
+    for key in ("fcm_sign", "sign"):
+        if key in ann:
+            return _SIGN_WORDS.get(str(ann[key]).strip().lower(), "?")
     weight_str = ann.get("fcm_default_weight")
     if weight_str is not None:
         try:
@@ -103,9 +103,19 @@ def _node_names(data: dict) -> dict[str, str]:
     return {n["node_id"]: n.get("name", n["node_id"]) for n in data.get("nodes", [])}
 
 
-def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
-    """Return a RosettaStatement for every edge with a rosetta_template."""
+def render_rosetta(
+    data: dict, schema_yaml: str, rendering: dict | None = None
+) -> list[RosettaStatement]:
+    """Return a RosettaStatement for every edge with a rosetta_template.
+
+    A statement is hedged ("Possibly: ...") when the edge's claim strength is
+    listed in `rosetta_hedged_claim_strengths`, or, for graphs pinned to
+    CAMO 0.4.0, when its numeric certainty_grade is below 0.5.
+    """
     pred_anns = _predicate_annotations(schema_yaml)
+    hedged = set(
+        _rendering_config(rendering).get("rosetta_hedged_claim_strengths") or []
+    )
     names = _node_names(data)
     out: list[RosettaStatement] = []
 
@@ -120,12 +130,14 @@ def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
         stmt = template.format(subject=subject_name, object=object_name)
 
         certainty = edge.get("certainty_grade")
+        hedge = edge.get("claim_strength") in hedged
         if certainty is not None:
             try:
-                if float(certainty) < 0.5:
-                    stmt = f"Possibly: {stmt[0].lower()}{stmt[1:]}"
+                hedge = hedge or float(certainty) < 0.5
             except (ValueError, TypeError):
                 pass
+        if hedge:
+            stmt = f"Possibly: {stmt[0].lower()}{stmt[1:]}"
 
         out.append(
             RosettaStatement(
@@ -140,9 +152,14 @@ def render_rosetta(data: dict, schema_yaml: str) -> list[RosettaStatement]:
     return out
 
 
-def render_fcm(data: dict, schema_yaml: str) -> list[FCMWeight]:
+def render_fcm(
+    data: dict, schema_yaml: str, rendering: dict | None = None
+) -> list[FCMWeight]:
     """Return FCMWeight for every edge that has a predicate."""
     pred_anns = _predicate_annotations(schema_yaml)
+    config = _rendering_config(rendering)
+    weights = config.get("fcm_claim_strength_weights") or {}
+    default_strength = float(config.get("fcm_default_strength", 0.5))
     out: list[FCMWeight] = []
 
     for edge in data.get("edges", []):
@@ -152,7 +169,7 @@ def render_fcm(data: dict, schema_yaml: str) -> list[FCMWeight]:
         fcm_sign_str = pred_anns.get(predicate, {}).get("fcm_sign", "?")
         sign = _FCM_SIGN_MAP.get(fcm_sign_str, 0)
         claim_strength = edge.get("claim_strength", "")
-        strength = _STRENGTH_WEIGHT.get(claim_strength, _STRENGTH_DEFAULT)
+        strength = float(weights.get(claim_strength, default_strength))
         out.append(
             FCMWeight(
                 edge_id=edge.get("edge_id", ""),

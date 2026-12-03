@@ -223,3 +223,20 @@ slot_help_text:
   applied_to: "The specific entity this process or intervention acts upon (e.g. 'herbivory on Sphagnum', 'removal of Alliaria petiolata'). Only for environmental_process and management_intervention nodes. For environmental_variable nodes with multi-taxon scope, use taxonomic_scope instead."
   token_or_type: "Token = a specific causal event documented in this paper (e.g. a named removal in one park in 2018). Type = a general causal principle or mechanism. Choose 'type' for the vast majority of ecological claims; only choose 'token' when the paper is reporting a single unique historical event."
   dose_response: "Check this if the paper explicitly describes a gradient or dose-response pattern — e.g., greater disturbance intensity leads to greater species loss, or higher herbicide dose produces stronger weed suppression. A simple directional claim ('X causes Y') without a gradient does not qualify."
+
+# Deterministic export rendering (apps/export/renderers.py). Keys are values of
+# the enum CausalEdge.claim_strength draws from; `manage.py check_ui_config`
+# warns when one no longer exists in the active schema, or when a value has
+# no weight.
+export_rendering:
+  # FCM weight = predicate sign x this strength. Claim strengths not listed
+  # here (or left empty) use fcm_default_strength.
+  fcm_claim_strength_weights:
+    no_relationship: 0.0
+    associational: 0.25
+    uncertain_causal: 0.5
+    direct_causal: 1.0
+  fcm_default_strength: 0.5
+  # Rosetta Statements for edges with these claim strengths start "Possibly:".
+  rosetta_hedged_claim_strengths:
+    - uncertain_causal

@@ -9,6 +9,38 @@ surfaces that drift instead.
 
 from __future__ import annotations
 
+import functools
+from pathlib import Path
+
+
+@functools.lru_cache(maxsize=1)
+def load_ui_config() -> dict:
+    """Return config/loom_ui.yaml as a dict ({} when the file is absent).
+
+    Cached for the life of the process: restart after editing the file.
+    """
+    import yaml
+    from django.conf import settings
+
+    config_path = Path(settings.BASE_DIR) / "config" / "loom_ui.yaml"
+    try:
+        with config_path.open(encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except FileNotFoundError:
+        return {}
+
+
+def claim_strength_values(schema_view, edge_class: str = "CausalEdge") -> set[str]:
+    """Permissible values of the enum CausalEdge.claim_strength draws from."""
+    sv = schema_view._sv
+    if sv.get_class(edge_class) is None:
+        return set()
+    for slot in sv.class_induced_slots(edge_class):
+        if slot.name == "claim_strength":
+            enum = sv.get_enum(slot.range or "")
+            return set(enum.permissible_values) if enum else set()
+    return set()
+
 
 def check_ui_config_drift(
     schema_view,
@@ -68,5 +100,21 @@ def check_ui_config_drift(
                     f"{sibling!r}, which is not defined on any class in the "
                     "active schema."
                 )
+
+    rendering = ui_config.get("export_rendering") or {}
+    strengths = claim_strength_values(schema_view, edge_class)
+    for key in ("fcm_claim_strength_weights", "rosetta_hedged_claim_strengths"):
+        for value in rendering.get(key) or []:
+            if value not in strengths:
+                warnings.append(
+                    f"export_rendering.{key} references claim strength {value!r}, "
+                    "which is not a permissible value of claim_strength in the "
+                    "active schema."
+                )
+    for value in strengths - set(rendering.get("fcm_claim_strength_weights") or {}):
+        warnings.append(
+            f"export_rendering.fcm_claim_strength_weights has no weight for claim "
+            f"strength {value!r}; FCM export uses fcm_default_strength for it."
+        )
 
     return warnings

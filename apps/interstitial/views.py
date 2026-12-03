@@ -36,9 +36,7 @@ EXPORTER_VERSION = "loom-interstitial-export/1"
 def error_response(status, message=None):
     from http import HTTPStatus
 
-    return JsonResponse(
-        {"error": message or HTTPStatus(status).phrase}, status=status
-    )
+    return JsonResponse({"error": message or HTTPStatus(status).phrase}, status=status)
 
 
 def body_of(request) -> dict:
@@ -144,7 +142,12 @@ class DocumentsApi(ApiView):
         paper = self.paper(request, assignment_pk)
         state = paper.state
         return JsonResponse(
-            [{key: state.get(key) for key in ("id", "filename", "updated", "busy", "message")}],
+            [
+                {
+                    key: state.get(key)
+                    for key in ("id", "filename", "updated", "busy", "message")
+                }
+            ],
             safe=False,
         )
 
@@ -356,7 +359,9 @@ class ReviewDecisionView(LoginRequiredMixin, View):
         if decision not in targets:
             messages.error(request, "Unknown review decision.")
         elif assignment.status != Assignment.STATUS_SUBMITTED:
-            messages.info(request, "Only submitted assignments can be reviewed or returned.")
+            messages.info(
+                request, "Only submitted assignments can be reviewed or returned."
+            )
         else:
             assignment.status = targets[decision]
             assignment.save(update_fields=["status"])

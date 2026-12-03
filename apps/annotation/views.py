@@ -1,6 +1,5 @@
 """Phase 5 annotation views — full annotation surface, session timer, node/edge CRUD."""
 
-import functools
 import hashlib
 import json
 import logging
@@ -25,6 +24,7 @@ from apps.ontology.validation import add_ontology_errors
 from apps.projects.models import Assignment, Document, Project, ProjectMembership
 from apps.schemas.models import SchemaVersion
 from apps.schemas.schema_engine import get_schema_view
+from apps.schemas.ui_config import load_ui_config as _load_ui_config
 
 from .models import CausalGraph, Edge, Node, WorkSession
 from .policies import (
@@ -40,6 +40,7 @@ from .services import (
     create_edge,
     create_graph,
     create_node,
+    delete_edge,
     delete_node,
     emit_audit,
     heartbeat,
@@ -76,21 +77,6 @@ def _auto_edge_id() -> str:
 
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
-
-
-@functools.lru_cache(maxsize=1)
-def _load_ui_config():
-    from pathlib import Path
-
-    import yaml
-    from django.conf import settings
-
-    config_path = Path(settings.BASE_DIR) / "config" / "loom_ui.yaml"
-    try:
-        with config_path.open() as f:
-            return yaml.safe_load(f) or {}
-    except FileNotFoundError:
-        return {}
 
 
 def _is_htmx(request):
@@ -1171,6 +1157,26 @@ class EdgeEditView(LoginRequiredMixin, View):
         return redirect("annotate", pk=pk, doc_pk=doc_pk)
 
 
+class EdgeDeleteView(LoginRequiredMixin, View):
+    def post(self, request, pk, doc_pk, edge_pk):
+        project = get_object_or_404(Project, pk=pk)
+        document = get_object_or_404(Document, pk=doc_pk, project=project)
+        assignment = require_editable_assignment(document, request.user)
+        graph = _get_user_graph_or_404(document, request.user, assignment)
+        edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
+
+        delete_edge(edge, request.user)
+
+        if _is_htmx(request):
+            ctx = _graph_panel_ctx(project, document, graph, assignment)
+            ctx["oob_clear_form"] = True
+            ctx["oob_refresh_excerpts"] = True
+            return render(request, "annotation/partials/graph_panel.html", ctx)
+
+        messages.success(request, "Edge deleted.")
+        return redirect("annotate", pk=pk, doc_pk=doc_pk)
+
+
 class EdgeAdvanceView(LoginRequiredMixin, View):
     def post(self, request, pk, doc_pk, edge_pk):
         project = get_object_or_404(Project, pk=pk)
@@ -1313,6 +1319,15 @@ def _require_reviewer_or_admin(request, project):
         raise PermissionDenied
 
 
+def _is_project_admin(request, project) -> bool:
+    return (
+        request.user.is_superuser
+        or ProjectMembership.objects.filter(
+            project=project, user=request.user, role=ProjectMembership.ROLE_ADMIN
+        ).exists()
+    )
+
+
 class ReviewDocumentView(LoginRequiredMixin, View):
     """Reviewer/admin view: all annotators' graphs for one document."""
 
@@ -1350,12 +1365,7 @@ class ReviewDocumentView(LoginRequiredMixin, View):
                 }
             )
 
-        is_admin = (
-            request.user.is_superuser
-            or ProjectMembership.objects.filter(
-                project=project, user=request.user, role=ProjectMembership.ROLE_ADMIN
-            ).exists()
-        )
+        is_admin = _is_project_admin(request, project)
 
         return render(
             request,
@@ -1419,7 +1429,21 @@ class AdjudicateEdgeView(LoginRequiredMixin, View):
         graph = get_object_or_404(CausalGraph, pk=graph_pk, document=document)
         edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
 
-        adjudicate_edge(edge, request.user)
+        assignment = Assignment.objects.filter(
+            document=document, annotator_id=graph.annotator_id
+        ).first()
+        if assignment is not None and assignment_is_editable(assignment):
+            messages.info(
+                request,
+                "This work is still with its annotator; adjudicate it once it is "
+                "submitted.",
+            )
+        elif edge.status == Edge.STATUS_REVIEWED and not _is_project_admin(
+            request, project
+        ):
+            raise PermissionDenied("Only a project admin can mark an edge gold.")
+        else:
+            adjudicate_edge(edge, request.user)
 
         return redirect("review-document", pk=pk, doc_pk=doc_pk)
 
@@ -1493,46 +1517,3 @@ class GeoNamesLookupView(LoginRequiredMixin, View):
         geo = get_geographic_context(lat, lon, username)
 
         return JsonResponse(geo)
-
-
-# ── Auto-save endpoint ───────────────────────────────────────────────────────────
-
-
-class AutoSaveView(LoginRequiredMixin, View):
-    """Auto-save annotation form data via PATCH requests."""
-
-    def patch(self, request, pk, doc_pk, annotation_type, annotation_id=None):
-        """Save a single field update without reloading the full form."""
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        if not _is_htmx(request):
-            return JsonResponse({"error": "Only HTMX requests allowed"}, status=400)
-
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
-            return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-        if not isinstance(data, dict):
-            return JsonResponse(
-                {"error": "Request body must be a JSON object"}, status=400
-            )
-
-        if annotation_type == "node":
-            from django.utils import timezone
-
-            node = get_object_or_404(Node, pk=annotation_id, graph=graph)
-            node.data = {**node.data, **data}
-            node.save(update_fields=["data"])
-            return JsonResponse({"ok": True, "last_saved": timezone.now().isoformat()})
-
-        elif annotation_type == "edge":
-            edge = get_object_or_404(Edge, pk=annotation_id, graph=graph)
-            edge.data = {**edge.data, **data}
-            edge.save(update_fields=["data"])
-            return JsonResponse({"ok": True, "last_saved": edge.updated_at.isoformat()})
-
-        return JsonResponse({"error": "Invalid annotation type"}, status=400)

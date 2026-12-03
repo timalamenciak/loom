@@ -248,6 +248,41 @@ class TestAdjudicateEdgeDB:
         edge.refresh_from_db()
         assert edge.status == Edge.STATUS_GOLD
 
+    def test_reviewer_cannot_mark_gold(self, submitted_graph):
+        from django.test import Client
+
+        from apps.annotation.models import Edge
+        from apps.annotation.services import adjudicate_edge
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        adjudicate_edge(edge, reviewer)
+        client = Client()
+        client.login(username="reviewer_u", password="pw")
+        url = f"/annotation/{project.pk}/documents/{doc.pk}/review/graphs/{graph.pk}/edges/{edge.pk}/adjudicate/"
+        assert client.post(url).status_code == 403
+        edge.refresh_from_db()
+        assert edge.status == Edge.STATUS_REVIEWED
+
+    def test_cannot_adjudicate_while_annotator_is_editing(self, submitted_graph):
+        from django.test import Client
+
+        from apps.annotation.models import Edge
+        from apps.projects.models import Assignment
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        assignment.status = Assignment.STATUS_RETURNED
+        assignment.save(update_fields=["status"])
+        client = Client()
+        client.login(username="reviewer_u", password="pw")
+        url = f"/annotation/{project.pk}/documents/{doc.pk}/review/graphs/{graph.pk}/edges/{edge.pk}/adjudicate/"
+        assert client.post(url).status_code == 302
+        edge.refresh_from_db()
+        assert edge.status == Edge.STATUS_COMPLETE
+
     def test_annotator_cannot_adjudicate(self, submitted_graph):
         from django.test import Client
 
@@ -393,3 +428,96 @@ class TestIRRExport:
         client.login(username="annotator_u", password="pw")
         resp = client.get(f"/projects/{project.pk}/irr-export.csv")
         assert resp.status_code == 403
+
+
+# ── DB: edits after review, edge delete ──────────────────────────────────────
+
+
+class TestEditsAfterReview:
+    def test_editing_a_gold_edge_returns_it_to_complete(self, submitted_graph):
+        from apps.annotation.models import Edge
+        from apps.annotation.services import update_edge
+        from apps.audit.models import AuditEvent
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        Edge.objects.filter(pk=edge.pk).update(status=Edge.STATUS_GOLD)
+        edge.refresh_from_db()
+
+        update_edge(
+            edge, {**edge.data, "philosophical_account": "other"}, actor=annotator
+        )
+
+        edge.refresh_from_db()
+        assert edge.status == Edge.STATUS_COMPLETE
+        assert AuditEvent.objects.filter(
+            action="edge.review_reset", target_id=str(edge.pk)
+        ).exists()
+
+    def test_unchanged_save_keeps_review_status(self, submitted_graph):
+        from apps.annotation.models import Edge
+        from apps.annotation.services import update_edge
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        update_edge(edge, dict(edge.data), actor=annotator)  # stamps annotator
+        Edge.objects.filter(pk=edge.pk).update(status=Edge.STATUS_REVIEWED)
+        edge.refresh_from_db()
+
+        update_edge(edge, dict(edge.data), actor=annotator)
+
+        edge.refresh_from_db()
+        assert edge.status == Edge.STATUS_REVIEWED
+
+
+class TestEdgeDelete:
+    def test_annotator_can_delete_edge_and_keep_its_spans(self, submitted_graph):
+        from django.test import Client
+
+        from apps.annotation.models import Edge
+        from apps.audit.models import AuditEvent
+        from apps.documents.models import TextSpan
+        from apps.projects.models import Assignment
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        assignment.status = Assignment.STATUS_IN_PROGRESS
+        assignment.save(update_fields=["status"])
+        span = TextSpan.objects.create(
+            document=doc, start_char=0, end_char=5, edge=edge, created_by=annotator
+        )
+        client = Client()
+        client.login(username="annotator_u", password="pw")
+
+        resp = client.post(
+            f"/annotation/{project.pk}/documents/{doc.pk}/annotate/edges/{edge.pk}/delete/"
+        )
+
+        assert resp.status_code == 302
+        assert not Edge.objects.filter(pk=edge.pk).exists()
+        span.refresh_from_db()
+        assert span.edge_id is None
+        assert AuditEvent.objects.filter(
+            action="edge.delete", target_id=str(edge.pk)
+        ).exists()
+
+    def test_cannot_delete_edge_of_submitted_work(self, submitted_graph):
+        from django.test import Client
+
+        from apps.annotation.models import Edge
+
+        project, admin, annotator, reviewer, doc, assignment, graph, edge = (
+            submitted_graph
+        )
+        client = Client()
+        client.login(username="annotator_u", password="pw")
+
+        resp = client.post(
+            f"/annotation/{project.pk}/documents/{doc.pk}/annotate/edges/{edge.pk}/delete/"
+        )
+
+        assert resp.status_code == 403
+        assert Edge.objects.filter(pk=edge.pk).exists()

@@ -35,83 +35,33 @@
     function initFormEnhancements() {
         window.OntologyAutocomplete?.init(window.loomOntologySearchUrl || '/ontology/search/');
         window.EnumAutocomplete?.init();
-        initAutoSaveForms();
     }
 
-    // Auto-save with debounce and save indicator
-    function debounce(func, wait) {
-        let timeout;
-        return function(...args) {
-            clearTimeout(timeout);
-            timeout = setTimeout(() => func.apply(this, args), wait);
-        };
-    }
+    // Unsaved-changes guard. Node/edge forms save only on "Save"; mark the
+    // form dirty on input so the header says so and closing it asks first.
+    const EMPTY_FORM_PANEL = '<p class="empty muted" style="padding:1rem;text-align:center">Select an action above to annotate.</p>';
 
-    function updateSaveIndicator(timestamp) {
-        const indicator = document.querySelector('[data-save-indicator]');
-        const icon = document.getElementById('save-indicator');
-        if (indicator && timestamp) {
-            const time = new Date(timestamp).toLocaleTimeString();
-            indicator.innerHTML = `Saved ${time}`;
-            indicator.setAttribute('title', `Last saved: ${timestamp}`);
-            if (icon) {
-                icon.setAttribute('stroke', '#059669');
-                icon.setAttribute('fill', '#6ee7b7');
+    function installFormGuard() {
+        document.addEventListener('input', (event) => {
+            const form = event.target.closest?.('#form-panel form');
+            if (!form || form.dataset.dirty) return;
+            form.dataset.dirty = '1';
+            const indicator = form.closest('.form-panel-inner')?.querySelector('[data-save-indicator]');
+            if (indicator) {
+                indicator.textContent = 'Unsaved changes';
+                indicator.classList.remove('muted');
+                indicator.style.color = '#b45309';
             }
-        }
-    }
+        });
 
-    async function autoSaveField(field, csrfToken, baseUrl) {
-        if (!field.name || !field.closest('form')) return;
-        
-        const form = field.closest('form');
-        const graphId = form.dataset.graphId;
-        const annotationType = form.dataset.annotationType;
-        const annotationId = form.dataset.annotationId;
-
-        if (!graphId || !annotationType || !annotationId) return;
-
-        const fieldData = { [field.name]: field.value };
-        
-        try {
-            const response = await fetch(`${baseUrl}/${graphId}/documents/${field.dataset.docId}/autosave/${annotationType}/${annotationId}/`, {
-                method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken(form)
-                },
-                body: JSON.stringify(fieldData)
-            });
-            
-            if (response.ok) {
-                const data = await response.json();
-                updateSaveIndicator(data.last_saved);
-            }
-        } catch (err) {
-            console.error('Auto-save failed:', err);
-        }
-    }
-
-    function initAutoSaveForms() {
-        const saveIndicatorBase = window.loomAutoSaveUrl || '/annotation/';
-        const csrfTokens = new WeakMap();
-
-        document.querySelectorAll('.form-panel-inner form').forEach(form => {
-            const fields = form.querySelectorAll('input, select, textarea');
-            const docId = form.dataset.docId;
-            
-            fields.forEach(field => {
-                const debouncedSave = debounce(async () => {
-                    if (!csrfTokens.has(form)) {
-                        csrfTokens.set(form, csrfToken(form));
-                    }
-                    await autoSaveField(field, csrfTokens.get(form), saveIndicatorBase);
-                    field.dataset.lastSave = Date.now().toString();
-                }, 500);
-
-                field.addEventListener('input', debouncedSave);
-                field.dataset.docId = docId;
-            });
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest?.('[data-close-form]');
+            if (!button) return;
+            const panel = document.getElementById('form-panel');
+            if (!panel) return;
+            const dirty = panel.querySelector('form[data-dirty]');
+            if (dirty && !window.confirm('Discard your unsaved changes?')) return;
+            panel.innerHTML = EMPTY_FORM_PANEL;
         });
     }
 
@@ -275,6 +225,7 @@
             .replace(/'/g, '&#039;');
     }
 
+    installFormGuard();
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', installFallback);
     } else {

@@ -190,7 +190,9 @@ def project_defaults(project, service) -> dict:
     models = {}
     for step in ("extract", "annotate", "judge"):
         key = (chosen.get("models") or {}).get(step)
-        if key and (key in service.config["models"] or (step == "judge" and key == NO_JUDGE)):
+        if key and (
+            key in service.config["models"] or (step == "judge" and key == NO_JUDGE)
+        ):
             models[step] = key
     if models:
         body["models"] = models
@@ -308,7 +310,9 @@ def run_job(job: InterstitialJob) -> InterstitialJob:
     service.work(paper.identifier, job.step, job.profile)
     state = service.store.read(paper.identifier)
     job.error = state.get("error") or ""
-    job.status = InterstitialJob.STATUS_FAILED if job.error else InterstitialJob.STATUS_DONE
+    job.status = (
+        InterstitialJob.STATUS_FAILED if job.error else InterstitialJob.STATUS_DONE
+    )
     job.finished_at = timezone.now()
     job.save(update_fields=["status", "error", "finished_at"])
     if job.requested_by_id:

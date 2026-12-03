@@ -22,7 +22,9 @@ class Command(BaseCommand):
         while True:
             job = services.next_job()
             if job:
-                self.stdout.write(f"Running {job.step} for paper {job.paper.identifier}")
+                self.stdout.write(
+                    f"Running {job.step} for paper {job.paper.identifier}"
+                )
                 job = services.run_job(job)
                 self.stdout.write(f"Job #{job.pk}: {job.status}")
             elif not options["watch"]:

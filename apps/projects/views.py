@@ -1,4 +1,5 @@
 import csv
+import json
 import re
 
 from django.contrib import messages
@@ -1026,6 +1027,9 @@ class IRRExportView(LoginRequiredMixin, View):
             )
         )
 
+        edges = list(edges)
+        slot_columns = _irr_slot_columns(project, edges)
+
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = (
             f'attachment; filename="irr-export-project-{pk}.csv"'
@@ -1043,12 +1047,11 @@ class IRRExportView(LoginRequiredMixin, View):
                 "object_name",
                 "predicate",
                 "claim_strength",
-                "philosophical_account",
-                "certainty_grade",
+                *slot_columns,
             ]
         )
         for edge in edges:
-            data = edge.data
+            data = edge.data or {}
             w.writerow(
                 [
                     edge.graph.document.pk,
@@ -1061,11 +1064,51 @@ class IRRExportView(LoginRequiredMixin, View):
                     edge.object.name,
                     edge.predicate,
                     edge.claim_strength,
-                    data.get("philosophical_account", ""),
-                    data.get("certainty_grade", ""),
+                    *(_irr_cell(data.get(slot)) for slot in slot_columns),
                 ]
             )
         return resp
+
+
+# Columns the IRR CSV already carries, or that identify rather than describe
+# an edge; every other CausalEdge slot becomes a column.
+_IRR_FIXED_SLOTS = frozenset(
+    {
+        "id",
+        "edge_id",
+        "subject",
+        "object",
+        "predicate",
+        "claim_strength",
+        "source_spans",
+        "source_document",
+        "annotator",
+    }
+)
+
+
+def _irr_slot_columns(project, edges) -> list[str]:
+    """CausalEdge slots in the project schema's declaration order, then any
+    other key found in the edges' data (graphs pinned to other versions)."""
+    columns: list[str] = []
+    schema = project.active_schema
+    if schema:
+        from apps.schemas.schema_engine import get_schema_view
+
+        columns = get_schema_view(schema).slot_names("CausalEdge")
+    seen = set(columns)
+    extra = sorted(
+        {key for edge in edges for key in (edge.data or {})} - seen - _IRR_FIXED_SLOTS
+    )
+    return [c for c in columns if c not in _IRR_FIXED_SLOTS] + extra
+
+
+def _irr_cell(value):
+    if value is None:
+        return ""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return value
 
 
 class ProjectHiddenSlotsView(LoginRequiredMixin, View):

@@ -199,6 +199,7 @@ def update_edge(
         raise ValueError("Edge subject must belong to the edge graph.")
     if object_node is not None and object_node.graph_id != edge.graph_id:
         raise ValueError("Edge object must belong to the edge graph.")
+    before = (edge.subject_id, edge.object_id, edge.data)
     if subject is not None:
         edge.subject = subject
     if object_node is not None:
@@ -207,8 +208,27 @@ def update_edge(
     edge.claim_strength = data.get("claim_strength", edge.claim_strength)
     data = _annotate_with_orcid(data, actor or edge.graph.annotator)
     edge.data = data
+    actor = actor or edge.graph.annotator
+    # A reviewer's judgement covers the content it saw: changing a reviewed or
+    # gold edge sends it back to complete, to be adjudicated again.
+    reset_from = None
+    if edge.status in {Edge.STATUS_REVIEWED, Edge.STATUS_GOLD} and before != (
+        edge.subject_id,
+        edge.object_id,
+        edge.data,
+    ):
+        reset_from = edge.status
+        edge.status = Edge.STATUS_COMPLETE
     edge.save()
-    emit_audit(actor or edge.graph.annotator, "edge.update", "Edge", edge.pk, data)
+    emit_audit(actor, "edge.update", "Edge", edge.pk, data)
+    if reset_from:
+        emit_audit(
+            actor,
+            "edge.review_reset",
+            "Edge",
+            edge.pk,
+            {"from": reset_from, "to": edge.status},
+        )
     return edge
 
 
@@ -252,10 +272,22 @@ def delete_node(node: Node, actor) -> None:
         Q(subject=node) | Q(object=node)
     )
     for edge in connected:
-        emit_audit(actor, "edge.delete", "Edge", edge.pk)
-        edge.delete()
+        delete_edge(edge, actor)
     emit_audit(actor, "node.delete", "Node", node.pk)
     node.delete()
+
+
+@transaction.atomic
+def delete_edge(edge: Edge, actor) -> None:
+    """Delete an edge; its spans stay in the excerpt bin, unlinked."""
+    emit_audit(
+        actor,
+        "edge.delete",
+        "Edge",
+        edge.pk,
+        {"edge_id": edge.edge_id, "status": edge.status, "data": edge.data},
+    )
+    edge.delete()
 
 
 def advance_edge_status(edge: Edge, actor) -> Edge:

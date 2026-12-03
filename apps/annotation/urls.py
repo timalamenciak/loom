@@ -4,9 +4,9 @@ from django.urls import path
 from apps.annotation.views import (
     AdjudicateEdgeView,
     AnnotationView,
-    AutoSaveView,
     EdgeAdvanceView,
     EdgeCreateView,
+    EdgeDeleteView,
     EdgeEditView,
     EdgeFormView,
     GeoNamesLookupView,
@@ -31,12 +31,6 @@ urlpatterns = [
         "sessions/<int:session_pk>/heartbeat/",
         HeartbeatView.as_view(),
         name="heartbeat",
-    ),
-    # Auto-save endpoint
-    path(
-        "<int:pk>/documents/<int:doc_pk>/autosave/<str:annotation_type>/<int:annotation_id>/",
-        AutoSaveView.as_view(),
-        name="autosave",
     ),
     # GeoNames lookup for coordinates
     path(
@@ -108,6 +102,11 @@ urlpatterns = [
         "<int:pk>/documents/<int:doc_pk>/annotate/edges/<int:edge_pk>/",
         EdgeEditView.as_view(),
         name="edge-edit",
+    ),
+    path(
+        "<int:pk>/documents/<int:doc_pk>/annotate/edges/<int:edge_pk>/delete/",
+        EdgeDeleteView.as_view(),
+        name="edge-delete",
     ),
     path(
         "<int:pk>/documents/<int:doc_pk>/annotate/edges/<int:edge_pk>/advance/",
