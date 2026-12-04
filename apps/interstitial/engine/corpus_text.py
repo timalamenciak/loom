@@ -189,7 +189,7 @@ def structure(text: str, text_id: str | None = None, *,
 
     `section_keys` and `roles`, when given, are the per-section values the
     conversion already worked out (`extract_findings.section_overview`): the
-    CAMO DocumentSectionEnum key and why the section is in the article. They are
+    WARP DocumentSectionEnum key and why the section is in the article. They are
     carried rather than recomputed, so the corpus says exactly what the
     interface said, and a length mismatch is refused rather than quietly zipped.
     """

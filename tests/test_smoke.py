@@ -79,3 +79,13 @@ def test_readiness_probe_reports_database_failure(client):
 
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
+
+
+@pytest.mark.django_db
+def test_help_pages_describe_warp_annotation(client, superuser):
+    client.force_login(superuser)
+    index = client.get(reverse("docs-index"))
+    guide = client.get(reverse("docs-annotating-first-paper"))
+    assert index.status_code == 200 and guide.status_code == 200
+    assert b"Statement status" in index.content
+    assert b"WARP statements" in guide.content

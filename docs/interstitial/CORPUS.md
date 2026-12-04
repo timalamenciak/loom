@@ -108,7 +108,7 @@ Its structure reproduces `extract_findings.split_headed_sections` **exactly** �
 same order, same headings, same bodies, same depths, including the synthetic
 "Front matter" section — so a section index recorded by the extraction pipeline
 (`sections_synthesized`) names the same section in the corpus. Sections carry
-the CAMO `DocumentSectionEnum` key and the role the interface showed the
+the WARP `DocumentSectionEnum` key and the role the interface showed the
 reviewer, copied rather than recomputed, with a mismatch reported instead of
 zipped over.
 
@@ -318,7 +318,7 @@ prose and the interstitial sentence are untouched by it - the corpus keeps all
 three, and `controlled_sentences.jsonl` carries them side by side.
 
 A model writes the first controlled sentence; everything after that is
-deterministic, including conversion into CAMO or WARP through a separate
+deterministic, including conversion into WARP through a separate
 adapter interface that reports every distinction the target schema cannot hold.
 
 [CNL.md](CNL.md) has the grammar, the predicate registry, the adapters, the
@@ -341,7 +341,7 @@ python manage.py interstitial warp_cli corpus web_data/* --out corpus_2026_11
 | `extraction_runs.jsonl` | one run (above) |
 | `passages.jsonl` | one source passage |
 | `interstitial_sentences.jsonl` | one normalized sentence, its source passages with surrounding context, its review state and its full revision history |
-| `annotations.jsonl` | one structured knowledge representation — a WARP `fragment` or a CAMO `camo_record` and `graph` — with its validation, terminology and review state |
+| `annotations.jsonl` | one structured knowledge representation (a WARP `fragment`) with its validation, terminology and review state |
 | `alignments.jsonl` | one semantic role of one sentence: the source characters, the sentence characters, the transformation operations and their verdict ([ALIGNMENT.md](ALIGNMENT.md)) |
 | `parses.jsonl` | one analysed text - a sentence or a cited passage - with its tokens and its sentence analyses ([PARSING.md](PARSING.md)) |
 | `patterns.jsonl` | one representation of one sentence at one of six levels of abstraction, with its pattern id |
@@ -428,9 +428,6 @@ export it, without writing anything.
 - A paper saved before the corpus existed reads exactly as before: the `corpus`
   key is `None` until it is converted or migrated, and `revisions` is an empty
   list, which the history reports as a gap rather than as "no changes".
-- Legacy CAMO papers are in the corpus too. Their `camo_record` and wrapped
-  `graph` are the structured representation, and their annotation history is
-  whatever the old envelope kept.
 - The existing downloads are unchanged: `variant=full`, `variant=schema`, the
   WARP StatementSet and the review bundle all behave as they did. `corpus` is a
   third variant beside them.
@@ -451,7 +448,7 @@ export it, without writing anything.
 | `corpus_cnl.py` | the controlled language: grammar, registry, parser, record, serializer ([CNL.md](CNL.md)) |
 | `corpus_rules.py`, `corpus_rules_induce.py` | executable extraction rules: the declarative language, the executor, the library, template induction, the hybrid pipeline ([RULES.md](RULES.md)) |
 | `corpus_rules_eval.py` | measuring a rule library: document-level partitions, component-by-component comparison, precision and recall, regression checks, longitudinal experiments ([RULES.md](RULES.md#evaluation)) |
-| `corpus_cnl_adapters.py` | conversion into CAMO and WARP, behind one adapter interface |
+| `research/corpus_cnl_adapters.py` | conversion into WARP, behind an adapter interface |
 | `corpus_export.py` | the JSONL export, its manifest and its README |
 | `migrate_corpus.py` | backfilling, and verifying, saved papers |
 | `test_corpus_text.py` | canonicalization, the section invariant, offsets, location |
@@ -461,5 +458,5 @@ export it, without writing anything.
 | `test_corpus_parse.py` | tokens, sentences, caching, the role join, and the real parser on ecological prose |
 | `test_corpus_patterns.py` | the six levels, the shared abstract pattern and recurrence |
 | `test_corpus_cnl.py` | round trips, semantic preservation, abstention and grounding |
-| `test_corpus_cnl_adapters.py` | the mapping, and validation against the real CAMO LinkML |
+| `test_corpus_cnl_adapters.py` | the mapping, and validation against the pinned WARP release |
 | `test_migrate_corpus.py` | the backfill: additive, idempotent, honest |

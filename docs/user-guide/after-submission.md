@@ -1,44 +1,37 @@
 # After submission
 
-A submitted assignment stays in **My queue**, but its annotation is read-only.
-You can inspect the article, nodes, edges, and saved context without changing
-them.
+A submitted annotation stays in **My queue**, read-only. You can open it and
+read everything without changing it.
 
-## Review statuses
+## Statuses
 
-Assignment and edge statuses describe different things:
+Assignment and statement statuses describe different things:
 
-- **Submitted** means the assignment has been sent to the reviewer.
-- **Complete** means an annotator marked an individual edge finished.
-- **Reviewed** means a reviewer has reviewed work at the relevant stage.
-- **Gold** is the final accepted status for an adjudicated edge.
+- **Submitted**: you sent the annotation to review.
+- **Complete**: you marked a statement finished.
+- **Reviewed**: a reviewer has checked a statement (or, for the assignment,
+  finished with the annotation).
+- **Gold**: a reviewer has accepted the statement as final.
 
-Annotators mark edges **Complete** and submit assignments. Reviewers or project
-administrators control the later review and gold transitions.
+You mark statements complete and submit. Reviewers move statements to
+reviewed and gold, or send them back to draft.
 
-## If an assignment is returned
+## If the annotation is returned
 
-A reviewer can return a **Submitted** assignment for more work. It then appears
-in **My queue** with the status **Returned**.
+A reviewer can return a submitted annotation. It then shows as **Returned**
+in **My queue**.
 
-To revise it:
+1. Select **Open**, then **Open my annotation**.
+2. Read what your reviewer asked for (through your project's review process).
+3. Edit the statements, nodes or records concerned, check them and mark them
+   complete again. Reviewed and gold statements can be changed only after a
+   reviewer sends them back to draft.
+4. Run WARP's checks and select **Submit for review** again.
 
-1. Select **Open**.
-2. Select **Start annotating**.
-3. Review the requested changes provided through your project's review
-   process.
-4. Edit and save the relevant source context, nodes, or edges.
-5. Recheck all affected edges, including edges that still display
-   **Complete**.
-6. Select **Submit for review** again.
+## Keep the record honest
 
-Opening a returned assignment changes it to **In progress** and restores edit
-access.
+Edit the existing statement when it is the same claim; do not delete it and
+make a new one to hide a mistake. Loom records every change for review and
+reproducibility.
 
-## Keep the audit trail intact
-
-Revise the existing annotation when it represents the same claim. Do not make
-replacement nodes or edges merely to hide a mistake. Loom records graph changes
-for review and reproducibility.
-
-Next: [troubleshoot common problems](troubleshooting.md).
+Next: [troubleshooting](troubleshooting.md).

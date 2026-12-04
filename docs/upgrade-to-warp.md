@@ -138,7 +138,9 @@ Then:
 2. Check that `/health/ready/` succeeds.
 3. Check that a WARP interstitial paper still opens.
 4. Check that former graph assignments now show as *manual* and *assigned*.
-   Until the WARP editor ships, opening one shows a "being rebuilt" page.
+   Opening one starts a new WARP annotation of the document once its docling
+   conversion is done (`python manage.py convert_documents --project <id>`
+   queues the project's documents).
 
 The Compose files no longer define the `ontology-worker` service. A container
 left from the old deployment is removed by

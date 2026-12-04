@@ -137,9 +137,10 @@ proves it for every group of every approved release.
    python manage.py warp approve <commit> --default # print the facts and the diff, run the contract, record it
    ```
 3. Optionally add hints for the group in `config/warp/loom_hints.yaml`.
-4. Move the projects that want it, on their settings page, which shows the
-   upgrade report (groups added or removed, statements that no longer bind,
-   interstitial fits that go stale).
+4. Move the projects that want it, on their WARP settings page, which shows
+   the upgrade report (groups added or removed, the open manual annotations
+   that move and those that stay with the reasons, the interstitial papers
+   that keep their release).
 
 No Python changes. If the contract fails, the fix belongs in WARP or in a
 generic part of `apps/warp/core`, never in a group-specific branch.
@@ -158,7 +159,7 @@ generic part of `apps/warp/core`, never in a group-specific branch.
   placeholders), assembly (identity rule `warp-tool-identity/2`), validation
   and rendering through WARP's scripts in a worker process, workbooks, and the
   contract. `apps/warp` around it: per-project pins, the upgrade report, the
-  staff page, `manage.py warp`.
+  system checks that keep pins approved, `manage.py warp`.
 - **Projects** (`apps/projects`): projects, membership and roles, per-document
   assignment with status tracking, work sessions (active time), access
   policies, and the job queues the worker runs (`jobs.py`, `process_jobs`).
@@ -206,7 +207,7 @@ loom/
   pyproject.toml
   loom/                       # project config (settings/, urls.py, asgi/wsgi)
   apps/
-    warp/                     # pins, upgrade report, staff page, `manage.py warp`
+    warp/                     # pins, upgrade report, system checks, `manage.py warp`
       core/                   #   framework-free WARP core (see above)
     annotation/               # manual WARP workflow
     interstitial/             # interstitial sentences workflow

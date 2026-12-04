@@ -1,5 +1,5 @@
 site_name: Loom Documentation
-site_description: User and technical documentation for the Loom causal annotation workbench
+site_description: User and technical documentation for Loom, the WARP annotation workbench
 
 docs_dir: docs
 
@@ -11,27 +11,29 @@ nav:
   - Annotator guide:
       - Start here: user-guide/index.md
       - Receive an assignment: user-guide/assignments.md
-      - Use the workspace: user-guide/workspace.md
-      - Find causal claims: user-guide/finding-causal-claims.md
-      - Record article context: user-guide/source-document.md
-      - Create nodes: user-guide/creating-nodes.md
-      - Create edges: user-guide/creating-edges.md
+      - The annotation page: user-guide/workspace.md
+      - Find the claims: user-guide/finding-claims.md
+      - Make nodes: user-guide/creating-nodes.md
+      - Make statements: user-guide/statements.md
+      - Supporting records: user-guide/records.md
       - Save and resume: user-guide/saving-and-resuming.md
       - Complete and submit: user-guide/completing-and-submitting.md
+      - Workbooks: user-guide/workbooks.md
       - After submission: user-guide/after-submission.md
       - Troubleshooting: user-guide/troubleshooting.md
       - Glossary: user-guide/glossary.md
+      - Interstitial sentences: user-guide/interstitial.md
+  - Administration:
+      - Admin guide: admin-guide.md
+      - Operations: operations.md
+      - Upgrading to WARP-only Loom: upgrade-to-warp.md
   - Technical reference:
       - Architecture: architecture.md
       - Data model: data-model.md
-      - Core functions: core-functions.md
-      - Operations: operations.md
-      - Upgrading to WARP-only Loom: upgrade-to-warp.md
+      - Interstitial workflow design: interstitial/README.md
 
 exclude_docs: |
-  README.md
   history/
-  annotating-your-first-paper.html
 
 markdown_extensions:
   - admonition

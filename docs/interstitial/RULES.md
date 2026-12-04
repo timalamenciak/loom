@@ -90,8 +90,8 @@ What has been measured: nothing. This rule has never been evaluated.
 A rule does not emit a graph. It emits controlled text, which
 `corpus_cnl.parse` then has to accept (`CNL.md`). That is what makes the whole
 path checkable: the grammar decides whether the rule's output is well formed,
-the typed record says what it claims, and the existing adapters convert it to
-CAMO or WARP. A rule whose output the grammar refuses has **failed**, loudly, at
+the typed record says what it claims, and the existing adapter converts it to
+WARP. A rule whose output the grammar refuses has **failed**, loudly, at
 the point of failure — `built: False`, `abstention: invalid_output` — rather
 than producing a record nobody validated.
 

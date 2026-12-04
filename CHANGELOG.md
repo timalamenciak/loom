@@ -283,6 +283,19 @@ the default one.
   processes run at once, least recently used closed first. A worker asked for
   by path no longer collapses every path onto one worker.
 
+### Documentation for WARP-only Loom
+
+The README, CONTRIBUTING, CITATION.cff, the annotator guide, the admin guide,
+the architecture and data model pages, operations and the in-app help now
+describe Loom as it is: WARP statements, nodes from node templates, supporting
+records, per-project releases and how to approve and move between them, the
+worker, workbooks and the interstitial workflow as Loom serves it. The
+annotator guide gains pages on statements, supporting records, workbooks and
+the interstitial workflow; the CAMO-era guides (edges, the source document,
+causal claims) are gone. CAMO-era plans, reviews and references moved to
+`docs/history/`; the stand-alone interstitial server's guide moved to
+`docs/interstitial/history/`.
+
 ### Approving a WARP release runs the contract
 
 `manage.py warp approve` now refuses a release on which any predicate group

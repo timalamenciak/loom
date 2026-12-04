@@ -12,7 +12,7 @@ It does not replace either of the first two; the tool keeps all three:
 The point of the third is that the step from language to structure stops being a
 model call. A model may write the controlled sentence — that is what
 `corpus_cnl_prompts.md` is for — but parsing it, validating it, serializing it
-and converting it into CAMO or WARP are all deterministic.
+and converting it into WARP are all deterministic.
 
 ## Contents
 
@@ -187,7 +187,7 @@ from terms a downstream annotation actually selected, and:
 - returns `conflict` when several terms share a label, and `unresolved` when
   none matches.
 
-**No identifier is ever invented.** The consequence is visible downstream: CAMO
+**No identifier is ever invented.** The consequence is visible downstream: WARP
 requires an `entity_term` on every node, so a conversion from an ungrounded
 sentence is reported `incomplete` rather than producing a node with a
 made-up term.
@@ -207,16 +207,16 @@ Every conversion reports `status` (`complete`, `incomplete`, `unavailable`),
 carry), `unmapped` (parts the schema has no slot for, kept verbatim), `lossy`
 and `notes`.
 
-Both schemas were read before anything was mapped, and two findings shaped the
+The schema was read before anything was mapped, and two findings shaped the
 result:
 
-1. **CAMO 0.10.0 and the pinned WARP release share one predicate vocabulary**
-   (`CausalPredicateEnum`). So one mapping table serves both; what differs is
-   the record shape — CAMO's `CausalEdge` against WARP's `CausalStatement` —
-   and what each requires.
-2. **Neither has a slot for the sign of an influence or an association.** CAMO
-   carries direction of change on a node's `state_or_change_qualifier`, and
-   `direction` on the edge is about which way the arrow points. So the sign is
+1. **WARP's causal statements use the predicate vocabulary it imports from
+   CAMO** (`CausalPredicateEnum`), so one mapping table serves the causal
+   group.
+2. **There is no statement slot for the sign of an influence or an
+   association.** Direction of change belongs on a node's
+   `state_or_change_qualifier`, and `direction` on the statement is about
+   which way the arrow points. So the sign is
    mapped where a target predicate's own definition expresses it
    (`DECREASES → disrupts`, "degrades, suppresses"; `INFLUENCES → regulates`,
    "direction may be positive or negative") and reported `unmapped` where it is
@@ -226,7 +226,7 @@ result:
 `python manage.py interstitial warp_cli cnl --mapping` prints the whole table with its reasoning.
 Highlights:
 
-| controlled | CAMO predicate | claim strength | notes |
+| controlled | WARP predicate | claim strength | notes |
 |---|---|---|---|
 | `INCREASES` | `causes` | `direct_causal` | the positive sign has no edge slot and is reported unmapped |
 | `DECREASES` | `disrupts` | `direct_causal` | `disrupts` is defined as degrading the target |
@@ -240,10 +240,6 @@ Highlights:
 A hedged modality weakens `direct_causal` to `uncertain_causal`; an association
 stays associational and a null stays a null, because neither is made more or
 less certain by a hedge.
-
-`CamoAdapter.graph()` wraps a conversion as a `CausalGraph`, which is what the
-schema validation tests feed to LinkML. An `incomplete` conversion wrapped that
-way fails validation, which is the honest result.
 
 ## Testing a sentence
 
@@ -297,21 +293,15 @@ assembled across a change says which half came from which.
   it is filled with. `[the thing that happened]` is a valid source. The
   grounding status says whether anything has pinned it down.
 - **The sign of an influence survives the record and not the conversion** into
-  either schema supported here. That is the schemas' limit, reported per
-  conversion.
-- **A denied relationship and a measured null collapse downstream.** Both
-  schemas encode them identically; the controlled language does not, and the
+  WARP. That is the schema's limit, reported per conversion.
+- **A denied relationship and a measured null collapse downstream.** WARP
+  encodes them identically; the controlled language does not, and the
   conversion notes say where the distinction stops.
 - **`AMOUNT` is verbatim.** Nothing parses "34% (P = 0.004)" into a numeric
   value, an interval and a p-value. Doing so would be interpretation, and the
   schemas' numeric slots are left empty rather than filled from a guess.
-- **`ATTRIBUTION` and `POPULATION` have no edge-level home** in either schema;
-  they are reported unmapped. In CAMO taxa belong on a node and attribution on
-  the graph's source document.
-- **CAMO conversions need two things the language does not carry**: an
-  `entity_term` per node (the grounding) and at least one
-  `philosophical_accounts` value. Both are reported as `missing` rather than
-  invented, so a conversion is honestly `incomplete` until they are supplied.
+- **`ATTRIBUTION` and `POPULATION` have no statement-level home** in WARP;
+  they are reported unmapped. Taxa belong on a node.
 - **The grammar is uppercase and bracketed**, which is readable but not
   idiomatic English. It is an intermediate representation, not a style of
   writing; representation two is the one meant for people.
@@ -325,6 +315,6 @@ assembled across a change says which half came from which.
 |---|---|
 | `corpus_cnl_grammar.lark` | the grammar, with its documented examples, version `cnl-grammar/1` |
 | `corpus_cnl.py` | the registry, the parser, the typed record, the serializer, grounding, and a finding's third representation |
-| `corpus_cnl_adapters.py` | the adapter interface, the shared predicate mapping table, and the CAMO and WARP adapters |
+| `research/corpus_cnl_adapters.py` | the adapter interface, the predicate mapping table, and the WARP adapter |
 | `test_corpus_cnl.py` | round trips, semantic preservation, abstention, grounding, and one example per category the brief names |
-| `test_corpus_cnl_adapters.py` | the mapping, what it refuses to collapse, and validation against the real CAMO LinkML and the pinned WARP release |
+| `test_corpus_cnl_adapters.py` | the mapping, what it refuses to collapse, and validation against the pinned WARP release |

@@ -3,8 +3,9 @@
 > `config/interstitial/`, its runtime state in `media/interstitial/`, and its
 > tests in `tests/interstitial/`. Commands written `python manage.py
 > interstitial <tool> ...` below were `python <tool>.py ...` in the stand-alone
-> repo. The stand-alone Flask server (`web_app.py`, WEB_INTERFACE.md) is
-> replaced by Loom's own views; mentions of `web_data/` and `.web_cache/` now
+> repo. The stand-alone Flask server (`web_app.py`, now
+> `history/WEB_INTERFACE.md`) is replaced by Loom's own views (see
+> `docs/user-guide/interstitial.md`); mentions of `web_data/` and `.web_cache/` now
 > mean `media/interstitial/papers/` and `media/interstitial/cache/`. The rest of
 > these documents describe the workflow as it was written for the stand-alone
 > tool.
@@ -14,9 +15,9 @@
 ## WARP (the default for new work)
 
 The tool annotates articles into **WARP** (the EcoWeaver profile of SEPIO and
-CAMO), pinned to the release in `warp_dependency.yaml`: `draft-0.7.0` =
-`130d694d…`, schema 0.7.0, CAMO 0.10.0, renderer `warp-rosetta/2`. The
-release is copied once, from the Git objects of that commit in the local WARP
+CAMO), pinned per project to a release Loom's registry approves
+(`config/warp/registry.yaml`; the default is `draft-0.7.0` = `130d694d…`,
+schema 0.7.0, CAMO 0.10.0, renderer `warp-rosetta/2`). Each release is copied once, from the Git objects of that commit in the local WARP
 checkout, into an immutable, hash-verified snapshot; nothing is fetched at
 start-up and a tampered, mixed or wrong snapshot stops the tool before any
 model call.
@@ -29,8 +30,8 @@ python manage.py warp acquire
 python manage.py warp verify
 ```
 
-Then use the web interface (`python web_app.py`, see
-[WEB_INTERFACE.md](WEB_INTERFACE.md#warp-papers-the-default)) or the command
+Then use Loom's interstitial page (an assignment in the interstitial
+workflow; see `docs/user-guide/interstitial.md`) or the command
 line, which runs the same pipeline on the same paper directories:
 
 ```powershell
@@ -64,8 +65,7 @@ profile that judges its work (`none` turns judging off); `--mock` runs every
 stage on offline fixtures (mechanics only, never a result). `validate` assembles,
 derives and runs every check; `report` prints each finding's sentence review,
 model response, computed fit, validity and annotation status as separate
-columns; `fit-run RUN_DIR` fits a schema-test run's findings with WARP beside
-its CAMO fits (the representation comparison).
+columns.
 
 What a WARP annotation is, step by step:
 
@@ -202,7 +202,7 @@ finding, in a closed grammar
 predicate registry that keeps an influence apart from an association, a
 prevention from a decrease, and a measured null from a denied claim. A model
 writes the first draft; parsing it with Lark, validating it, serializing it and
-converting it into CAMO or WARP are all deterministic, and a sentence that does
+converting it into WARP are all deterministic, and a sentence that does
 not conform is refused rather than guessed at ([CNL.md](CNL.md)):
 
 ```powershell
@@ -265,7 +265,7 @@ terms and gaps from annotations for review; nothing is published
 [EVALUATION.md](EVALUATION.md) (prepared, waiting for a model and budget).
 
 Every step's contract, decisions and test results are in
-[docs/history/warp_migration_progress.md](docs/history/warp_migration_progress.md).
+[docs/history/warp_migration_progress.md](history/warp_migration_progress.md).
 
 Limitations:
 

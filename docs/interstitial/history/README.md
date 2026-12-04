@@ -5,11 +5,12 @@ documentation for a user, and nothing here is kept up to date -- each file is
 a record of a decision or a state at the time it was written. Current
 documentation is the `README.md` at the top of the repository and the design
 docs beside it (`CORPUS.md`, `RULES.md`, `ALIGNMENT.md`, `CNL.md`,
-`PARSING.md`, `DISCOVERY.md`, `EVALUATION.md`, `WEB_INTERFACE.md`,
-`VOCAB_HELPER.md`).
+`PARSING.md`, `DISCOVERY.md`, `EVALUATION.md`, `VOCAB_HELPER.md`).
+`WEB_INTERFACE.md`, the guide to the stand-alone server Loom replaced, is
+kept here.
 
 Kept because the reasoning is hard to reconstruct and is cited from the
-current docs and from `warp_dependency.yaml`.
+current docs and from Loom's WARP registry.
 
 | File | What it is |
 |---|---|

@@ -13,3 +13,6 @@ Causal Mosaic (CAMO) schema through a schema-agnostic engine until December
 | `QUALITY_CHECK.md`, `performance-review-v1.0.md`, `security-review-v1.0.md` | Reviews of Loom 1.0 |
 | `migration-v0-to-v1.md`, `migration-v1.0-node-edge-span-m2m.md` | Data migrations of the CAMO graph store |
 | `llm-proposals.md` | The LLM proposal seam (`apps/llm`), since removed |
+| `code-documentation.md`, `core-functions.md` | The code reference of the CAMO schema engine and graph services |
+| `annotator-guide.md` | Reviewing LLM proposals in the CAMO graph editor |
+| `annotating-your-first-paper.html` | The in-app walkthrough of CAMO graph annotation |

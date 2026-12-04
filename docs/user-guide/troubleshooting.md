@@ -1,82 +1,57 @@
 # Troubleshooting
 
-## My queue is empty
+## The paper says "Preparing the paper's text…"
 
-Ask a project administrator to confirm that:
+Loom converts each PDF once, in the background, before anyone can annotate
+it. The page reloads by itself. If it stays there for more than a few
+minutes, tell a project admin: the conversion may have failed.
 
-- you are a member of the project; and
-- the article is assigned to your Loom account.
+## "Use this passage" does not appear
 
-## The article says Abstract or None
+Select text in the left column (the paper's text), not in the PDF. Select at
+least a few characters within the text.
 
-For **Abstract**, annotate only causal claims supported by the available
-abstract. For **None**, ask an administrator to attach a PDF or provide
-annotatable text.
+## A form will not save
 
-## I cannot select text
+The problems are listed at the top of the form and beside the fields. Common
+causes:
 
-Switch to the **Text** view. The **PDF** and **Markdown** views help with
-reading and layout, but grounding excerpts are selected from canonical Text.
+- a required field is empty;
+- a value is not one the release allows (choose from the list);
+- a term has no prefix: choose a lookup result, or write `TODO:label`;
+- a statement has no passage: tick one under **Passages**;
+- a reference names something deleted: choose it again.
 
-If the Text view is missing or its content is incomplete, note the article and
-contact a project administrator. Do not create offsets by copying text from a
-different file.
+Nothing is stored until a save succeeds.
 
-## An excerpt is missing from the form
+## Mark complete is greyed out
 
-1. Confirm that the excerpt appears in the excerpt bin.
-2. Select its checkbox.
-3. Choose **Use for node** or **Use for edge** again.
-4. Confirm it is selected under **Grounding excerpts** before saving.
+The statement does not pass its check. Fix what the check lists under the
+status line and select **Save and check** again.
 
-An excerpt already attached to another annotation may not be available for the
-current item. Collect a separate source passage when each annotation needs its
-own grounding.
+## Term lookup finds nothing
 
-## Ontology search has no suitable result
+Try a shorter or broader word, or the scientific name. Online sources need
+the server to reach the internet; if they cannot be reached, only WARP's own
+register is searched. Use a `TODO:label` placeholder and carry on.
 
-Try a shorter term, a synonym used by the article, or a broader concept. Read
-result descriptions before choosing.
+## WARP's sentence leaves something out
 
-Do not select an incorrect term just to fill the field, and never type an
-invented ontology identifier. Use free text or term suggestion only when the
-form offers it. Otherwise, leave an optional field empty or ask the annotation
-lead for project guidance.
+**Not in WARP's sentence** names the fields the rendering does not use. A
+statement without a **scope** is not rendered as a claim at all: set the
+scope.
 
-## An annotation does not save
+## WARP's checks say "out of date"
 
-1. Keep the form open.
-2. Read any message shown in or beside the form fields.
-3. Correct invalid or missing required values.
-4. Select the explicit save button again.
-5. Confirm that the graph panel updates.
+You changed something since they ran. Select **Run WARP's checks again**.
 
-If a request-failed message appears, check your connection and try again. If
-the problem continues, copy the non-sensitive error text and report the
-article, project, action, and approximate time to an administrator. Do not send
-passwords, session cookies, or other secrets.
+## The download is refused
 
-## The timer says idle, hidden, or paused
+**Download StatementSet** is offered only when exactly what would be written
+passes WARP's checks. The page lists every reason; fix them, or download only
+what is finished.
 
-- **idle**: interact with the page to resume active timing;
-- **hidden**: return to the Loom browser tab; or
-- **paused**: select **Resume**.
+## The timer is not counting
 
-The timer intentionally excludes inactive tab-open time.
-
-## I reversed the cause and effect
-
-Select **Edit** beside the edge, correct the **Subject** and **Object**, then
-select **Save edge**. If the edge already displays **Complete**, review it
-carefully because editing does not automatically return it to Draft.
-
-## I created a duplicate node
-
-First edit any affected edges so that they reference the node you intend to
-keep. Then delete the duplicate only after confirming that no needed edge will
-be removed with it.
-
-## I cannot edit after submission
-
-This is expected. Submitted and reviewed assignments are read-only. A reviewer
-must return a submitted assignment before you can revise it.
+It counts only while the tab is visible and you are active, and not while
+paused. Select **Resume** to start it again.

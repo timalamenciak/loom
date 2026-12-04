@@ -1,17 +1,21 @@
 cff-version: 1.2.0
-title: "Loom: A Schema-Driven Annotation Workbench for Causal Mosaic Graphs"
+title: "Loom: An Annotation Workbench for WARP Ecological Evidence Statements"
 message: "If you use Loom in your research, please cite it using the metadata in this file."
 type: software
 license: MIT
-version: "1.0.0"
+version: "1.1.0"
 repository-code: "https://github.com/timalamenciak/loom"
 abstract: >
   Loom is a self-hosted web application for annotating scientific literature
-  with the Causal Mosaic (CAMO) schema. Annotators highlight evidence in PDFs,
-  decompose entities into ELMO nodes, and annotate causal edges across CAMO's
-  four layers (claim strength, philosophical account, causal features,
-  evidential basis). Exports are LinkML-validated CAMO instance graphs with
-  full provenance for downstream EcoWeaver pipelines.
+  with WARP, the SEPIO profile for ecological evidence. Annotators turn what a
+  paper says into WARP statements (causal, interaction, recommendation,
+  tolerance, cost, implementation, criteria and any group a later release
+  adds) about nodes defined from WARP's node templates, anchored to the
+  passages they come from, either by hand or by verifying and accepting
+  model-proposed statements. Forms, checks and export are derived from a
+  pinned WARP release; WARP's own scripts check and render every statement;
+  exports are WARP StatementSets with full provenance for downstream
+  EcoWeaver pipelines.
 
 authors:
   - family-names: Alamenciak
@@ -22,6 +26,8 @@ authors:
 
 keywords:
   - causal annotation
+  - evidence statements
+  - SEPIO
   - systematic review
   - LinkML
   - ecological synthesis
