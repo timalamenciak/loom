@@ -21,7 +21,6 @@ analysis never needs one.
 - [Automation opportunity](#automation-opportunity)
 - [Exploring and labelling families](#exploring-and-labelling-families)
 - [Exports](#exports)
-- [Running it](#running-it)
 - [Assumptions](#assumptions)
 - [Files](#files)
 
@@ -34,11 +33,11 @@ analysis, assembled from all of them.
 
 Two entry points, and the second is the reproducible one:
 
-```powershell
-python manage.py interstitial warp_cli discover web_data --out discovery
+```bash
+python manage.py interstitial warp_cli discover media/interstitial/papers --out discovery
 ```
 
-```powershell
+```bash
 python manage.py interstitial warp_cli discover --export corpus_2026_11 --out discovery
 ```
 

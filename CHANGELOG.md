@@ -8,6 +8,82 @@ which are pinned per project.
 
 ## [Unreleased]
 
+### Returned work shows the reviewer's note
+
+When a reviewer returns an assignment, the annotator now sees who returned it
+and their **Note to the annotator** in **My queue** and at the top of the
+paper, in both workflows, until they submit again. The note is read from the
+audit log, where it was already recorded; no migration.
+
+### Starting an interstitial paper again
+
+**Start again** on the interstitial page starts the paper again from its PDF,
+so an annotator can choose another predicate group, heading method or
+sections after sentences were generated (previously the page said to upload
+the PDF again, which Loom has no control for). The old paper is detached from
+the assignment and kept, not deleted; the change is audited as
+`interstitial.paper.restart`.
+
+### Development and CI
+
+- New extras: `nlp` (spaCy 3.7 with `en_core_web_sm` 3.7.1, pinned together
+  because model 3.8 parses terse sentences differently and fails the parser
+  tests) and `docs` (MkDocs). The `interstitial` extra pins the same spaCy.
+  CI installs `.[dev,nlp,docs]`, so the linguistic-layer tests run there
+  instead of skipping, and builds the documentation with
+  `mkdocs build --strict`; `./validate.sh` does both and names the missing
+  install when the model is absent.
+- Tests for the research command line, the work-session heartbeat, member
+  removal and PDF attachment bring coverage back over the 85% floor.
+- Removed dead CAMO code from `apps/projects/views.py` (ad-hoc ontology
+  registration patterns, the IRR slot list).
+- mypy is now a blocking gate in CI and `./validate.sh`, pinned
+  (`mypy==2.4.1` in the `dev` extra) with migrations excluded. The 196
+  errors it reported were annotation gaps, fixed without suppressions:
+  typed report dictionaries, explicit handling of optional values, and
+  `SlotView.target` and `WarpSchema.induced_slot` for slots the schema is
+  known to have. One behaviour change: a manual supporting record that
+  lacks its key is now refused with a reason, as other malformed records
+  are, rather than written with an empty id.
+- The research command line's `--mock` mode no longer imports from `tests/`
+  (it failed in the Docker image, which does not ship them): its canned
+  answers moved to `apps/interstitial/engine/research/mock_models.py`, which
+  the test fixtures now import, and a boundary test keeps application code
+  from importing the tests.
+
+### Documentation split by audience
+
+The documentation is now in two marked parts. **User documentation**
+(`docs/user-guide/`) covers both workflows for annotators, with new pages for
+reviewers (`reviewing.md`) and project admins and owners
+(`project-admin.md`), and a rewritten guide to the interstitial sentences
+page, step by step. **Technical documentation** covers operations (now with
+the outbound hosts Loom contacts), site administration (WARP releases, model
+endpoints, the worker, command-line tools), a new development page, the
+architecture and data model, and the interstitial workflow as it runs inside
+Loom. The interstitial research docs use Loom's paths and routes; evaluation
+track A, whose tooling left with CAMO, moved to `docs/interstitial/history/`.
+The in-app **Help** gains a walkthrough of the interstitial workflow, and the
+role descriptions on the Members page now say that reviewers, not only
+admins, mark statements gold.
+
+### Project dashboard and bulk assignment
+
+A project admin's project page shows every document by stage (needs review,
+in progress, unassigned, reviewed) with filters, search by title, author or
+annotator, and bookmarkable filtered views. Selecting documents opens a bar
+to assign them to several people at once, with an optional workflow for all
+of them. Project settings, the interstitial workflow and the WARP release are
+changed only by the project's owner (its creator) or a superuser.
+
+### Bibliographic records from Crossref
+
+Once an uploaded PDF is converted, Loom looks the article up in Crossref (by
+its DOI, or its printed title) and replaces the upload's title, authors,
+year, journal and DOI with the fields Crossref establishes. RIS records keep
+their own. `manage.py fill_bibliography` applies the lookup to uploads
+converted before it existed.
+
 ### Archive command for the move to WARP-only Loom
 
 `manage.py dump_camo_archive <outdir>` writes every CAMO graph as YAML (with

@@ -1,7 +1,10 @@
 # Architecture
 
+*Technical documentation, for developers.*
+
 Loom is a Django application on PostgreSQL that annotates papers with WARP.
-This page describes how its parts fit; `CLAUDE.md` gives the rules they keep.
+This page describes how its parts fit; `CLAUDE.md` gives the rules they keep,
+and [Development](development.md) how to work on them.
 
 ## The frame and the groups
 
@@ -39,10 +42,10 @@ WARP repo ─►│ snapshot ─► WarpSchema ─► formspec / binding ─► 
 |---|---|
 | `apps/warp/core` | Framework-free WARP core. `warp_snapshot` (registry, acquire, approve, verify, load), `warp_adapter` (`WarpSchema`: groups, collections, reference targets, derivation and check plans), `hints`, `policy`, `formspec` and `binding` (forms from slots; posted data bound against the release), `synth` and `contract`, `warp_fragment` (one unit's statements, checked), `warp_assemble` (a `StatementSet` under identity rule `warp-tool-identity/2`), `warp_validate` and `worker/` (WARP's scripts in a persistent process per release), `warp_identifiers` and `warp_terms` (WARP's register, an HTTP-cached OLS/Wikidata/ELMO gateway, `TODO:` placeholders), `excel` (workbooks). Imports the standard library, `yaml`, `linkml_runtime` and `openpyxl` only. |
 | `apps/warp` | Per-project pins (`pins.py`): the release a project uses, the upgrade report, moving a project; system checks that every pin is approved and acquired; `manage.py warp`. |
-| `apps/documents` | `DocumentText`: one docling conversion per document, made in the worker; its canonical text is what every span indexes. `TextSpan`, the reader, passage search. |
-| `apps/projects` | Projects, membership and roles, documents (PDF upload, RIS, bundles), assignments and their workflow, work sessions (active time), access policies, and the job queues the worker runs. |
+| `apps/documents` | `DocumentText`: one docling conversion per document, made in the worker; its canonical text is what every span indexes. `TextSpan`, the reader, passage search. `bibliography.py`: after a PDF upload is converted, the fields Crossref establishes replace its title, authors, year, journal and DOI. |
+| `apps/projects` | Projects, membership and roles (the creator is the *owner*, who alone changes settings), documents (PDF upload, RIS, bundles), assignments and their workflow, the admin dashboard and bulk assignment, work sessions (active time) and the time-on-task report, access policies (`policies.py`), and the job queues the worker runs (`jobs.py`). |
 | `apps/annotation` | The manual workflow: models, services, fragments, the annotate and review pages, term lookup, whole-set checks (`checking.py`), export, workbooks and the graph preview. |
-| `apps/interstitial` | The interstitial sentences workflow. `engine/` is framework-free (it imports `apps.warp.core` and nothing else of Loom): extraction, verification, fitting and grounding with models. The app adds storage, views, the job steps, model endpoints and audit. |
+| `apps/interstitial` | The interstitial sentences workflow. `engine/` is framework-free (it imports `apps.warp.core` and nothing else of Loom): extraction, verification, fitting and grounding with models, behind `ReviewService`. The app adds storage, views and the page's JSON API, the job steps, model endpoints and audit. See the [interstitial overview](interstitial/README.md). |
 | `apps/audit` | `AuditEvent` and `emit()`; every write goes through it. |
 | `apps/accounts` | Users (with ORCID). |
 
@@ -94,9 +97,24 @@ releases that do not declare `warp_derivation` / `warp_checks` themselves.
    only if exactly what is written passes; the audit event records its SHA-256,
    the WARP commit and schema version, the identity rule and the exporter.
 
-The interstitial workflow shares steps 1 and 3 to 6 through the same core:
-its model-fitted statements are fragments of the same format, assembled,
-checked and rendered the same way.
+## An interstitial paper, end to end
+
+1. **Paper.** On first open, `apps/interstitial/services.open_paper` makes an
+   `InterstitialPaper` from the document's PDF, pinned to the project's
+   release, with the project's default group and models.
+2. **Steps.** The page (`static/interstitial/review.js`) calls the JSON API;
+   each step (`convert`, `extract`, `annotate`, `assemble`, `align`, `judge`)
+   is queued as an `InterstitialJob` and run by the worker through the
+   engine's `ReviewService`. `convert` and `extract` share the document's
+   `DocumentText` conversion.
+3. **Decisions.** Verifying sentences, accepting annotations and corrections
+   are engine calls made through `services.perform`, which audits each one.
+4. **Checks and export.** Model-fitted statements are fragments of the same
+   format as manual ones, checked, rendered and assembled by the same core
+   (steps 4 to 6 above). Only accepted, current, valid annotations are
+   exported, and submission is refused until every verified sentence has one.
+
+The [interstitial overview](interstitial/README.md) has the detail.
 
 ## The worker
 
@@ -113,6 +131,9 @@ Django templates with HTMX and Alpine.js, no build step. Plain modules in
 `static/js/`: `span-select.js` (passages in the canonical text),
 `warp-form.js` (repeatable rows, span choice), `term-lookup.js`,
 `graph-preview.js` (vis-network, vendored), `session-timer.js` (active time:
-heartbeat and idle pause); the interstitial review page is
-`static/interstitial/review.js`.
+heartbeat and idle pause), `upload-progress.js` (upload feedback); the
+interstitial page is `static/interstitial/review.js`. The project dashboard's
+filters and bulk-assign bar are a small Alpine.js component in
+`templates/projects/project_detail.html`. The in-app help pages are templates
+in `templates/docs/`.
 PDF.js displays the PDF; offsets never come from it.

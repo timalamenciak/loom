@@ -3,7 +3,7 @@
 [![CI](https://github.com/timalamenciak/loom/actions/workflows/ci.yml/badge.svg)](https://github.com/timalamenciak/loom/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/timalamenciak/loom/graph/badge.svg)](https://codecov.io/gh/timalamenciak/loom)
 [![Latest release](https://img.shields.io/github/v/release/timalamenciak/loom)](https://github.com/timalamenciak/loom/releases)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Loom is a self-hosted workbench for annotating scientific papers with
@@ -18,26 +18,47 @@ pipelines.
 
 Loom is released under the [MIT License](LICENSE).
 
+## Documentation
+
+The documentation in [`docs/`](docs/index.md) is in two parts:
+
+- **User documentation** ([`docs/user-guide/`](docs/user-guide/index.md)) for
+  annotators, reviewers and project admins working in the browser. Loom's
+  **Help** page carries short walkthroughs of both workflows.
+- **Technical documentation** for whoever runs a server or changes the code:
+  [operations](docs/operations.md), [site administration](docs/admin-guide.md),
+  [development](docs/development.md), [architecture](docs/architecture.md),
+  [data model](docs/data-model.md) and the
+  [interstitial workflow](docs/interstitial/README.md).
+
+To read it as a site: `pip install -e ".[docs]"`, then `mkdocs serve`.
+
 ## What is implemented
 
 - Projects, membership and roles, per-document assignment, review and
   adjudication
+- A project dashboard: documents by stage (needs review, in progress,
+  unassigned, reviewed), search and filters, and bulk assignment
 - PDF upload, RIS and RIS/PDF bundle import, and one docling conversion per
-  document whose text every annotator's passages index
+  document whose text every annotator's passages index; uploaded PDFs take
+  their bibliographic record from Crossref
 - Two workflows, chosen per annotator and document:
   - **manual**: select passages and fill WARP forms (statements, nodes from
     node templates, supporting records), with term lookup in WARP's register
     and online vocabularies;
   - **interstitial sentences**: a model writes one sentence per finding, the
     annotator verifies each one, a model fits it to a WARP statement and the
-    annotator accepts each statement
+    annotator accepts each statement; optionally a second model judges the
+    work, and every paper adds to a parallel corpus for research on
+    extraction
 - Forms, checks, workbooks and export derived from the project's pinned WARP
   release, so a predicate group added to WARP needs no Loom code
 - WARP's own checks and plain-language rendering of every statement
 - Excel workbooks of a manual annotation, imported with a preview before
   anything is written; a graph preview of statements and nodes
-- Active/idle/open time tracking, and an audit trail of every write, with
-  SHA-256 and the WARP commit on every export and import
+- Active/idle/open time tracking with a per-project time-on-task report, and
+  an audit trail of every write, with SHA-256 and the WARP commit on every
+  export and import
 
 ## Requirements
 
@@ -81,9 +102,10 @@ docling, after which it can be annotated.
 
 Snapshots live in `config/warp/snapshots/` and are not committed; the registry
 (`config/warp/registry.yaml`) records which releases are approved and what each
-one is, and every load verifies the snapshot against it. See the
-[admin guide](docs/admin-guide.md) for approving a new WARP release and moving
-a project to it.
+one is, and every load verifies the snapshot against it. See
+[site administration](docs/admin-guide.md) for approving a new WARP release,
+and [Run a project](docs/user-guide/project-admin.md#the-warp-release) for
+moving a project to it.
 
 ## Environment variables
 
@@ -105,11 +127,19 @@ All variables live in `.env` (copied from `.env.example`). Never commit `.env`.
 | `LOOM_MAX_RIS_UPLOAD_MB` | No | `10` | RIS upload limit |
 | `LOOM_MAX_BUNDLE_UPLOAD_MB` | No | `2048` | Compressed RIS/PDF bundle limit |
 | `LOOM_MAX_BUNDLE_UNCOMPRESSED_MB` | No | `2048` | Expanded bundle safety limit |
+| `LOOM_MAX_BUNDLE_FILES` | No | `1000` | Most files in one RIS/PDF bundle |
+| `LOOM_MAX_ZIP_COMPRESSION_RATIO` | No | `200` | Largest compression ratio a bundle may have |
 | `LOOM_MAX_WORKBOOK_UPLOAD_MB` | No | `20` | WARP workbook import upload limit |
 | `WARP_CHECKOUT` | No | `../warp` | WARP checkout that `warp acquire` copies releases from |
 | `WARP_CONFIG_DIR` | No | `config/warp` | Where the registry, hints and snapshots live |
 | `WARP_MAX_WORKERS` | No | `2` | WARP script processes kept running, one per pinned release |
 | `ANTHROPIC_API_KEY` | No | — | Default key for Anthropic model endpoints (interstitial workflow) |
+| `INTERSTITIAL_CONFIG_DIR` | No | `config/interstitial` | Model profiles file location |
+| `INTERSTITIAL_DATA_DIR` | No | `media/interstitial/papers` | Interstitial papers' working files |
+| `INTERSTITIAL_CACHE_DIR` | No | `media/interstitial/cache` | Term and bibliographic lookup caches |
+| `REDIS_URL` | Prod | `redis://cache:6379/1` | Shared cache for `loom.settings.prod` |
+| `SECURE_HSTS_SECONDS` | No | `31536000` | HSTS max-age in production |
+| `SECURE_HSTS_PRELOAD` | No | off | Opt in to HSTS preload; see the operations runbook |
 | `GUNICORN_CMD_ARGS` | No | `--timeout=300` | Gunicorn options; allows large bundle file I/O to finish |
 
 ## Running without Docker
@@ -117,7 +147,7 @@ All variables live in `.env` (copied from `.env.example`). Never commit `.env`.
 ```bash
 # Install dependencies (pinned versions for reproducibility)
 pip install -r requirements.lock
-pip install -e ".[dev]"
+pip install -e ".[dev,nlp,docs]"    # tests, spaCy model, MkDocs (what CI installs)
 pip install -e ".[interstitial]"    # docling and model clients, for the worker
 
 # Start Postgres separately (must match .env credentials)
@@ -137,6 +167,7 @@ python manage.py create_project "My Project" --admin <username>
 python manage.py import_ris <project_id> refs.ris
 python manage.py attach_pdf <document_id> paper.pdf
 python manage.py convert_documents --project <id>    # queue docling conversions
+python manage.py fill_bibliography [--project <id>]  # Crossref records for earlier PDF uploads
 
 # WARP releases
 python manage.py warp acquire --revision <tag>       # copy a release into a snapshot
@@ -150,6 +181,7 @@ python manage.py process_jobs --watch
 # Interstitial
 python manage.py import_llm_endpoints                # copy config/interstitial/web_models.yaml
 python manage.py interstitial warp_cli --help        # the engine's command-line tools
+python manage.py interstitial prune_paper_dirs       # list orphaned paper directories
 ```
 
 Exports, workbooks and imports are in the web interface: each annotation's
@@ -254,19 +286,25 @@ loom/
 | Role | Capabilities |
 |---|---|
 | `annotator` | Annotate assigned documents; mark statements complete; submit work |
-| `reviewer` | See every annotation of a document; review statements (complete → reviewed → gold); return work |
-| `admin` | All reviewer capabilities, plus members, assignments, workflows and the project's WARP release |
+| `reviewer` | See every annotation in the project; review statements (complete → reviewed → gold, or back to draft); mark work reviewed or return it |
+| `admin` | All reviewer capabilities, plus documents, members, assignments, workflows and the time-on-task report |
 
-Roles are per-project. A user can be an admin in one project and an annotator in another.
+Roles are per-project. A user can be an admin in one project and an annotator
+in another. The project's creator is its *owner*: only the owner (or a
+superuser) changes its settings, including the interstitial workflow and the
+WARP release, and deletes it.
 
 ## Annotation access and lifecycle
 
 Project membership permits document viewing, but annotation requires a
 document assignment for the current user. Assignments in `assigned`,
-`in_progress`, or `returned` state are editable. Opening assigned or returned
-work moves it to `in_progress`; submitting it moves it to `submitted` and makes
-the annotation read-only. A reviewer or project admin can return submitted work
-from the review screen, after which the annotator can resume it.
+`in_progress`, or `returned` state are editable. Opening assigned work moves
+it to `in_progress`; submitting it moves it to `submitted` and makes the
+annotation read-only. A reviewer or project admin can return submitted work
+from the review screen, after which the annotator can resume it. A manual
+annotation can always be submitted, with anything unfinished listed for the
+reviewer; an interstitial paper is submitted only when every sentence is
+verified or ignored and every verified sentence has an accepted annotation.
 
 A statement is a draft until its annotator marks it complete, which Loom allows
 only while its current check passes; editing it, or a node it uses, makes it a
@@ -312,6 +350,10 @@ identity rule on every export.
   annotation of a document; two people cannot edit one annotation at once.
 - **Text comes from docling.** Passages index the docling text of the PDF,
   not PDF coordinates; heavily scanned or image-only PDFs convert less well.
+- **The interstitial models are not yet evaluated.** The workflow's
+  mechanics are tested, but how well any model extracts, fits or judges has
+  not been measured at scale; every sentence and statement is checked by a
+  person for that reason.
 
 ---
 

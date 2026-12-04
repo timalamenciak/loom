@@ -1,5 +1,7 @@
 # Operating Loom
 
+*Technical documentation, for whoever deploys and maintains a Loom server.*
+
 This runbook covers the minimum production checks, backups, restores, and
 upgrades expected for a self-hosted Loom deployment. Test every command against
 a non-production copy before relying on it.
@@ -22,7 +24,8 @@ condition: service_completed_successfully`), `web` (gunicorn, from the
 Dockerfile's default `CMD`; unlike the dev compose it does not bind-mount
 the repo or override the command with the dev server), and `worker`
 (`process_jobs --watch`: docling conversions, interstitial steps and WARP's
-checks of manual annotations, one job at a time). Bring it up with:
+checks of manual annotations, one job at a time; the development compose file
+calls it `interstitial-worker`). Bring it up with:
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env up -d --build
@@ -31,7 +34,7 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 The image carries `config/warp/`, so acquire the WARP releases the
 deployment runs on before building it (`python manage.py warp acquire
 --revision <tag>` on a machine with a WARP checkout; see the
-[admin guide](admin-guide.md#warp-releases)). Every load verifies a snapshot
+[site administration guide](admin-guide.md#warp-releases)). Every load verifies a snapshot
 against its manifest and the registry, so a missing or altered snapshot fails
 with the command that fixes it.
 
@@ -44,10 +47,35 @@ python manage.py collectstatic --noinput
 python manage.py warp verify --all
 ```
 
+The README lists every environment variable. Three more move the interstitial
+workflow's files: `INTERSTITIAL_CONFIG_DIR` (model profiles, default
+`config/interstitial/`), `INTERSTITIAL_DATA_DIR` (paper working files, default
+`media/interstitial/papers/`) and `INTERSTITIAL_CACHE_DIR` (lookup caches,
+default `media/interstitial/cache/`).
+
 The reverse proxy must set `X-Forwarded-Proto` accurately and terminate TLS.
 Do not expose the Django development server or PostgreSQL port publicly.
 Enable `SECURE_HSTS_PRELOAD` only after every subdomain is permanently HTTPS
 and the organization has reviewed the browser preload-list requirements.
+
+## Outbound network access
+
+Loom works without the internet: term lookup always searches WARP's own
+register, and a `TODO:label` placeholder is always accepted. With outbound
+HTTPS, the server also uses:
+
+| Host | For |
+|---|---|
+| `www.ebi.ac.uk` (OLS) and `terminology.services.base4nfdi.de` (TS4NFDI) | Ontology term lookup |
+| `www.wikidata.org` | Places and taxa in term lookup |
+| `raw.githubusercontent.com` | Downloading the ELMO vocabulary |
+| `api.crossref.org` | Bibliographic records of uploaded PDFs |
+| The model endpoints a site admin configures | The interstitial workflow |
+
+Lookups are cached on disk under the media directory. Only short labels and
+synonyms are sent to term services; the paper's text goes only to the model
+endpoints, so choose them with the papers' licences and your data policy in
+mind.
 
 ## Health probes
 
@@ -119,7 +147,10 @@ its own procedure: follow [Upgrading to WARP-only Loom](upgrade-to-warp.md).
    worker, and export.
 
 A code upgrade never moves a project to another WARP release; approving a
-release and moving projects to it are separate steps in the admin guide.
+release ([site administration](admin-guide.md#approving-a-new-release)) and
+moving a project to it
+([Run a project](user-guide/project-admin.md#the-warp-release)) are separate
+steps.
 
 Application rollback is safe only when the previous release understands the
 new database schema. Prefer a forward fix after irreversible migrations; if a

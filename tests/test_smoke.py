@@ -89,3 +89,7 @@ def test_help_pages_describe_warp_annotation(client, superuser):
     assert index.status_code == 200 and guide.status_code == 200
     assert b"Statement status" in index.content
     assert b"WARP statements" in guide.content
+    interstitial = client.get(reverse("docs-interstitial-sentences"))
+    assert interstitial.status_code == 200
+    assert b"Accept annotation" in interstitial.content
+    assert reverse("docs-interstitial-sentences").encode() in index.content

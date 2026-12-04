@@ -49,7 +49,7 @@ from __future__ import annotations
 import copy
 import re
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Sequence
 
 from apps.warp.core import policy, warp_adapter, warp_identifiers
 from apps.warp.core.vocab_sources import normalize
@@ -180,11 +180,11 @@ def strip(
         if view.kind == "class":
             if isinstance(value, list):
                 value = [
-                    strip(schema, item, view.range, f"{here}[{i}]", removed)
+                    strip(schema, item, view.target, f"{here}[{i}]", removed)
                     for i, item in enumerate(value)
                 ]
             else:
-                value = strip(schema, value, view.range, here, removed)
+                value = strip(schema, value, view.target, here, removed)
         kept[key] = value
     return kept
 
@@ -220,13 +220,13 @@ def _supporting_references(
         for c in schema.supporting
         if not c.node_keyed and c.class_name != policy.AGENT_CLASS
     }
-    found = []
+    found: list[tuple[tuple[str, ...], str, bool]] = []
     for view in schema.authoring_slots(class_name):
         if view.kind == "reference" and view.range in targets:
-            found.append(((view.name,), view.range, view.required))
+            found.append(((view.name,), view.target, view.required))
         elif view.kind == "class" and depth < 3 and not view.multivalued:
             for path, rng, required in _supporting_references(
-                schema, view.range, depth + 1
+                schema, view.target, depth + 1
             ):
                 found.append(((view.name, *path), rng, view.required and required))
     return found
@@ -629,8 +629,8 @@ def build_manual_fragment(
     source: dict[str, Any],
     *,
     statements: list[dict[str, Any]],
-    nodes: list[dict[str, Any]] = (),
-    node_definitions: list[dict[str, Any]] = (),
+    nodes: Sequence[dict[str, Any]] = (),
+    node_definitions: Sequence[dict[str, Any]] = (),
     supporting: dict[str, list[dict[str, Any]]] | None = None,
     created: str,
     unit: str = MANUAL_UNIT,
@@ -667,6 +667,14 @@ def build_manual_fragment(
         for item in (supporting or {}).get(collection.name) or []:
             class_name = collection.class_name
             handle = item.get(collection.key)
+            if handle is None:
+                refused.append(
+                    {
+                        "record": item,
+                        "reason": f"a {class_name} needs its {collection.key}",
+                    }
+                )
+                continue
             clean = strip(
                 schema, item, class_name, f"{collection.name}:{handle}", removed
             )
@@ -688,7 +696,7 @@ def build_manual_fragment(
     kept: list[tuple[warp_adapter.Group, dict[str, Any]]] = []
     taken = node_ids | {h for handles in established.values() for h in handles}
     for entry in statements:
-        handle, group = entry["handle"], groups.get(entry.get("group"))
+        handle, group = entry["handle"], groups.get(entry.get("group") or "")
         if handle in taken:
             refused.append(
                 {"record": entry, "reason": f"handle {handle} is already in use"}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Checking interstitial sentences — Loom{% endblock %}
+{% block content %}
+<div class="page-header">
+  <a href="{% url 'docs-index' %}" class="muted">&larr; Help &amp; documentation</a>
+  <h1>Checking interstitial sentences</h1>
+</div>
+<div class="help-page" style="max-width:720px">
+  <p>In the <strong>interstitial sentences</strong> workflow a model writes the first draft
+    and you check it. A model reads the sections you choose and writes one short sentence
+    per finding, with the quotation it comes from. You verify each sentence; a model fits
+    each verified sentence to a WARP statement; you accept each statement. The models only
+    propose: nothing you have not verified and accepted is exported.</p>
+
+  <h2>1. Set the predicate group</h2>
+  <p>In <strong>My queue</strong>, select <strong>Open</strong>. Check the
+    <strong>Predicate group</strong>: it decides which findings the model looks for. It is
+    fixed once sentences are generated; to change it later, select <strong>Start again</strong>,
+    which starts the paper again from its PDF (the earlier sentences are kept in the
+    project's records but no longer count).</p>
+
+  <h2>2. Convert the PDF</h2>
+  <p>Choose the <strong>Heading levels</strong> method and select <strong>Convert PDF</strong>.
+    Check the <strong>Source document</strong> details against the article. If the section
+    list in the next step has headings missing or nested wrongly, select
+    <strong>Convert again</strong> with another method.</p>
+
+  <h2>3. Choose sections and generate sentences</h2>
+  <p>Tick the sections the model should read (<strong>Findings only</strong> is a quick
+    start; add methods when your project records what was done or what it cost). Select
+    <strong>Generate sentences</strong>. A long paper can take several minutes; you can
+    leave the page and come back.</p>
+
+  <h2>4. Verify each sentence</h2>
+  <p>Read each sentence against its quotation. A good sentence states one finding, stands
+    on its own, keeps the authors' hedging, and claims no more than the quotation. Fix the
+    wording if needed, then select <strong>Verify</strong>, or <strong>Ignore</strong> a
+    sentence that does not state a finding of the group. Alignments and a judge's advice,
+    when shown, are optional help; they never change anything themselves.</p>
+
+  <h2>5. Annotate and accept</h2>
+  <p>Select <strong>Annotate verified statements</strong>. For each sentence, read WARP's
+    sentence for the statement (the readback) against your sentence, check the nodes and
+    their terms, and set the <strong>Scope</strong> if it is wrong. Select
+    <strong>Accept annotation</strong> when it says what the paper says.</p>
+
+  <h2>6. Submit</h2>
+  <p>Select <strong>Submit for review</strong>. Loom refuses until every sentence is
+    verified or ignored and every verified sentence has an accepted annotation, and tells
+    you which ones are missing.</p>
+
+  <h2>Quick reference</h2>
+  <table style="width:100%;border-collapse:collapse;font-size:.875rem;margin:0 0 1rem">
+    <thead><tr><th style="text-align:left">Annotation status</th><th style="text-align:left">What to do</th></tr></thead>
+    <tbody>
+      <tr><td>draft</td><td>Valid: read it, then accept it or correct it</td></tr>
+      <tr><td>needs terminology review</td><td>Valid, but a term was not found: check the nodes</td></tr>
+      <tr><td>invalid</td><td>Read the problems, then correct it or annotate again</td></tr>
+      <tr><td>stale or failed</td><td>Annotate again</td></tr>
+      <tr><td>accepted</td><td>Done</td></tr>
+    </tbody>
+  </table>
+  <p>Your time counts only while the tab is visible and you are working; select
+    <strong>Pause timer</strong> when you step away.</p>
+  <p>The full guide is in the project documentation (<code>docs/user-guide/interstitial.md</code>).</p>
+</div>
+{% endblock %}

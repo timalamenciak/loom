@@ -25,6 +25,7 @@ from apps.interstitial.engine.paper_store import PaperNotFound
 from apps.interstitial.engine.review_service import ServiceError
 from apps.projects.models import Assignment, Workflow, WorkSession
 from apps.projects.policies import assignment_is_editable
+from apps.projects.services import return_notes
 from apps.projects.sessions import close_session, open_session
 from apps.warp import pins
 
@@ -123,6 +124,7 @@ class ReviewPageView(LoginRequiredMixin, View):
                 "paper": paper,
                 "editable": editable,
                 "session": session,
+                "return_note": return_notes([assignment]).get(assignment.pk),
             },
         )
 
@@ -321,6 +323,29 @@ class SubmitView(LoginRequiredMixin, View):
         )
         messages.success(request, "Work submitted for review.")
         return redirect("my-queue")
+
+
+class RestartView(LoginRequiredMixin, View):
+    """POST: start the annotator's paper again, keeping the old one."""
+
+    def post(self, request, assignment_pk):
+        assignment = annotator_assignment(request, assignment_pk)
+        if not assignment_is_editable(assignment):
+            messages.info(
+                request, f"Assignment is {assignment.get_status_display().lower()}."
+            )
+            return redirect("interstitial-review", assignment_pk=assignment.pk)
+        try:
+            services.restart_paper(assignment, request.user)
+        except ServiceError as error:
+            messages.error(request, error.message or "The paper could not restart.")
+        else:
+            messages.success(
+                request,
+                "Started again from the PDF. The earlier sentences are kept in "
+                "the project's records but no longer count for this assignment.",
+            )
+        return redirect("interstitial-review", assignment_pk=assignment.pk)
 
 
 class ReviewerView(LoginRequiredMixin, View):

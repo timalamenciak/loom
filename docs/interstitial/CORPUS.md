@@ -253,20 +253,20 @@ the runs and is derived, so it cannot be asserted. A run that did not record
 which sections it was given leaves its paragraphs `unreviewed`, never
 `out_of_scope`: silence about scope is not evidence of exclusion.
 
-From the interface:
+Through the page's API (Loom has no button for it yet):
 
 ```
-GET  /api/documents/<id>/coverage[?status=no_findings_reported]
-POST /api/documents/<id>/coverage   {"version": n, "units": [...], "status": "confirmed_absent", "note": "..."}
+GET  /interstitial/assignments/<assignment>/api/documents/<id>/coverage[?status=no_findings_reported]
+POST /interstitial/assignments/<assignment>/api/documents/<id>/coverage   {"version": n, "units": [...], "status": "confirmed_absent", "note": "..."}
 ```
 
 From the command line:
 
-```powershell
+```bash
 python manage.py interstitial warp_cli cover papers/<id> --list no_findings_reported
 ```
 
-```powershell
+```bash
 python manage.py interstitial warp_cli cover papers/<id> --status confirmed_absent --unit "txt:4c71…/s9/p3" --reviewer "A. Reviewer"
 ```
 
@@ -330,8 +330,8 @@ One JSON object per line, UTF-8, nothing application-specific needed to read it.
 
 **A directory**, for research use:
 
-```powershell
-python manage.py interstitial warp_cli corpus web_data/* --out corpus_2026_11
+```bash
+python manage.py interstitial warp_cli corpus media/interstitial/papers/* --out corpus_2026_11
 ```
 
 | file | one line is |
@@ -358,10 +358,10 @@ detectable rather than merely smaller.
 characters of surrounding context per passage (default 600); `--note` records a
 line in the manifest saying what the export is for.
 
-**One file**, from the browser: `Download → corpus`, or
+**One file**, from the interstitial page: **Download parallel corpus** (or **Parallel corpus** on the reviewer page), or
 
 ```
-GET /api/documents/<id>/download?variant=corpus
+GET /interstitial/assignments/<assignment>/api/documents/<id>/download?variant=corpus
 ```
 
 which is the same records as a single `.corpus.jsonl` whose first line is the
@@ -389,16 +389,16 @@ in progress.
 
 ## Migrating saved papers
 
-```powershell
-python manage.py interstitial migrate_corpus preview web_data
+```bash
+python manage.py interstitial migrate_corpus preview media/interstitial/papers
 ```
 
-```powershell
-python manage.py interstitial migrate_corpus apply web_data --report corpus_migration.yaml
+```bash
+python manage.py interstitial migrate_corpus apply media/interstitial/papers --report corpus_migration.yaml
 ```
 
-```powershell
-python manage.py interstitial migrate_corpus verify web_data
+```bash
+python manage.py interstitial migrate_corpus verify media/interstitial/papers
 ```
 
 `apply` is additive: it adds the `corpus` block, a `run_id`, `passage_ids` and

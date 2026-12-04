@@ -2,7 +2,7 @@
 
 A conventional dependency parser reads the article's own passages and the
 interstitial sentences written from them, and records what it finds. No model,
-no network, no prompt: `python manage.py interstitial warp_cli parse web_data` is the one command in
+no network, no prompt: `python manage.py interstitial warp_cli parse media/interstitial/papers` is the one command in
 this tool that needs nothing but the text.
 
 The purpose is recurring structure. "The grazing treatment increased plant
@@ -51,8 +51,8 @@ patterns and differ at `surface` and `lemma`: the shared abstract pattern with
 the lexical and semantic distinctions intact. A pattern id is a hash of its
 level and its text, so `warp_cli.py patterns` only has to count:
 
-```powershell
-python manage.py interstitial warp_cli patterns web_data --level dependency
+```bash
+python manage.py interstitial warp_cli patterns media/interstitial/papers --level dependency
 ```
 
 An `ontology_constrained` pattern is only produced where a term the annotation
@@ -74,27 +74,26 @@ the text and the parser.
 
 ## Running it
 
-```powershell
-python manage.py interstitial warp_cli parse web_data --verbose
+```bash
+python manage.py interstitial warp_cli parse media/interstitial/papers --verbose
 ```
 
-```powershell
-python manage.py interstitial warp_cli parse web_data --model en_core_web_lg --refresh
+```bash
+python manage.py interstitial warp_cli parse media/interstitial/papers --model en_core_web_lg --refresh
 ```
 
 It also runs automatically at the end of extraction and of the **Propose
 alignments again** step, where it costs nothing and needs no model. Install the
 parser with:
 
-```powershell
-pip install -e ".[parse]"
+```bash
+pip install -e ".[nlp]"
 ```
 
-```powershell
-python -m spacy download en_core_web_sm
-```
-
-The model is a separate download because pip does not carry it.
+The `nlp` extra installs spaCy and `en_core_web_sm` together, pinned to
+spaCy 3.7 and model 3.7.1: the parser tests and the rule-library baseline
+were recorded with that model, and model 3.8 parses some terse sentences
+differently. The `interstitial` extra includes the same pins.
 
 Without it, everything else in the tool works unchanged and the layer reports
 itself unavailable with the command that fixes it.

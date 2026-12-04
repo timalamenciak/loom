@@ -217,19 +217,19 @@ failure in alignment costs the alignment calls and nothing else.
 To propose them again — after editing the prompt, or for papers extracted
 before this existed:
 
-```powershell
+```bash
 python manage.py interstitial warp_cli align papers/<id> --model spark-gemma
 ```
 
-```powershell
+```bash
 python manage.py interstitial warp_cli align papers/<id> --refresh --chunk 4
 ```
 
-In the browser, **Propose alignments again** above the sentence list. Both run
+On the interstitial page, **Propose alignments again** above the sentence list. Both run
 only on sentences whose alignments are missing, failed or stale unless
 `--refresh` is given, and never on an ignored sentence.
 
-A paper needs its corpus first (`python manage.py interstitial migrate_corpus apply web_data`),
+A paper needs its corpus first (`python manage.py interstitial migrate_corpus apply media/interstitial/papers`),
 because alignments are offsets into the canonical text.
 
 The prompt lives in `corpus_align_prompts.md`, version `corpus-align/1`, and is
@@ -241,7 +241,7 @@ own version, and can be re-derived without touching an annotation.
 ## Inspecting alignments
 
 ```
-GET /api/documents/<id>/findings/<finding_id>/alignments
+GET /interstitial/assignments/<assignment>/api/documents/<id>/findings/<finding_id>/alignments
 ```
 
 returns the sentence, the source windows, and the spans to highlight in each —
@@ -255,7 +255,7 @@ the other side. Cross-sentence evidence appears as two highlighted windows, one
 per paragraph.
 
 ```
-POST /api/documents/<id>/findings/<finding_id>/alignments/review
+POST /interstitial/assignments/<assignment>/api/documents/<id>/findings/<finding_id>/alignments/review
      {"version": n, "decision": "accepted" | "rejected" | "pending"}
 ```
 
@@ -266,8 +266,8 @@ records a person's verdict on the proposals. Optional.
 `alignments.jsonl` in the parallel corpus export, one record per line, with the
 document and passage identifiers that join it to the rest:
 
-```powershell
-python manage.py interstitial warp_cli corpus web_data/* --out corpus_2026_11
+```bash
+python manage.py interstitial warp_cli corpus media/interstitial/papers/* --out corpus_2026_11
 ```
 
 Each line carries the full record above plus `sentence_id`, `run_id`,

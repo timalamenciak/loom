@@ -139,3 +139,125 @@ def test_project_model_fallbacks_and_display_values(workspace):
     document.authors = ["One", "Two", "Three"]
     assert document.short_authors == "One et al."
     assert workspace.user.username in str(workspace.assignment)
+
+
+# ── Work-session heartbeat ───────────────────────────────────────────────────
+
+
+def _beat(client, session, body):
+    import json
+
+    return client.post(
+        reverse("heartbeat", args=[session.pk]),
+        body if isinstance(body, str) else json.dumps(body),
+        content_type="application/json",
+    )
+
+
+def test_heartbeat_accrues_active_time_and_closes(client, workspace):
+    from django.db import transaction
+
+    from apps.projects.sessions import open_session
+
+    with transaction.atomic():
+        session = open_session(workspace.assignment, workspace.user)
+    client.force_login(workspace.user)
+    response = _beat(client, session, {"active_delta": 30, "idle_delta": 5})
+    assert response.status_code == 200 and response.json()["active_seconds"] == 30
+    session.refresh_from_db()
+    assert (session.active_seconds, session.idle_seconds) == (30, 5)
+
+    response = _beat(client, session, {"active_delta": 10, "ended": True})
+    session.refresh_from_db()
+    assert response.status_code == 200 and session.ended_at is not None
+    assert _beat(client, session, {"active_delta": 10}).status_code == 409
+    session.refresh_from_db()
+    assert session.active_seconds == 40  # nothing accrues once it has ended
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "not json",
+        [1, 2],
+        {"active_delta": -1},
+        {"active_delta": True},
+        {"idle_delta": "many"},
+        {"ended": "yes"},
+    ],
+)
+def test_heartbeat_refuses_malformed_time(client, workspace, body):
+    from django.db import transaction
+
+    from apps.projects.sessions import open_session
+
+    with transaction.atomic():
+        session = open_session(workspace.assignment, workspace.user)
+    client.force_login(workspace.user)
+    assert _beat(client, session, body).status_code == 400
+    session.refresh_from_db()
+    assert session.active_seconds == 0
+
+
+def test_heartbeat_is_the_annotators_own_and_stops_when_read_only(client, workspace):
+    from django.db import transaction
+
+    from apps.projects.sessions import open_session
+
+    with transaction.atomic():
+        session = open_session(workspace.assignment, workspace.user)
+    client.force_login(workspace.other)
+    assert _beat(client, session, {"active_delta": 5}).status_code == 404
+    client.force_login(workspace.user)
+    Assignment.objects.filter(pk=workspace.assignment.pk).update(
+        status=Assignment.STATUS_SUBMITTED
+    )
+    assert _beat(client, session, {"active_delta": 5}).status_code == 409
+
+
+# ── Members and PDFs (admin) ─────────────────────────────────────────────────
+
+
+def test_members_page_removes_members_but_never_the_owner(client, workspace):
+    ProjectMembership.objects.filter(project=workspace.project).update(
+        role=ProjectMembership.ROLE_ADMIN
+    )
+    ProjectMembership.objects.create(
+        project=workspace.project,
+        user=workspace.other,
+        role=ProjectMembership.ROLE_ANNOTATOR,
+    )
+    url = reverse("project-members", args=[workspace.project.pk])
+    client.force_login(workspace.other)
+    assert client.get(url).status_code == 403
+    client.force_login(workspace.user)
+    assert client.get(url).status_code == 200
+
+    client.post(url, {"remove_user": workspace.user.pk})
+    assert ProjectMembership.objects.filter(
+        project=workspace.project, user=workspace.user
+    ).exists()
+    client.post(url, {"remove_user": workspace.other.pk})
+    assert not ProjectMembership.objects.filter(
+        project=workspace.project, user=workspace.other
+    ).exists()
+
+
+def test_attaching_a_pdf_checks_the_file(client, workspace, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    settings.MEDIA_ROOT = str(tmp_path / "media")
+    ProjectMembership.objects.filter(project=workspace.project).update(
+        role=ProjectMembership.ROLE_ADMIN
+    )
+    url = reverse(
+        "document-attach-pdf", args=[workspace.project.pk, workspace.document.pk]
+    )
+    client.force_login(workspace.user)
+    assert client.get(url).status_code == 200
+    refused = client.post(
+        url, {"pdf_file": SimpleUploadedFile("paper.pdf", b"not a pdf")}
+    )
+    assert refused.status_code == 200 and refused.context["form"].errors
+    workspace.document.refresh_from_db()
+    assert not workspace.document.pdf_file

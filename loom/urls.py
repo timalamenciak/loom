@@ -29,6 +29,13 @@ urlpatterns = [
         name="docs-annotating-first-paper",
     ),
     path(
+        "docs/interstitial-sentences/",
+        login_required(
+            TemplateView.as_view(template_name="docs/interstitial-sentences.html")
+        ),
+        name="docs-interstitial-sentences",
+    ),
+    path(
         "",
         login_required(TemplateView.as_view(template_name="home.html")),
         name="home",

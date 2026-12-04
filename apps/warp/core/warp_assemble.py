@@ -312,11 +312,11 @@ class Assembler:
                         }
                     )
             for document_record in records.get("documents") or []:
-                new = local.get(document_record["id"])
-                if new and new not in {d["id"] for d in out["documents"]}:
-                    out["documents"].append({**document_record, "id": new})
+                minted = local.get(document_record["id"])
+                if minted and minted not in {d["id"] for d in out["documents"]}:
+                    out["documents"].append({**document_record, "id": minted})
             for criteria in records.get("criteria_sets") or []:
-                issuer = next(
+                issuer: dict[str, Any] = next(
                     (
                         a
                         for a in records.get("agents") or []
@@ -556,9 +556,9 @@ def derive(
             encoding="utf-8",
         )
         plan = schema.derivation_plan.scripts
-        runs = []
+        runs: list[warp_worker.ScriptResult] = []
         for script in plan:
-            argv = [target if runs else source, target]
+            argv: list[str | Path] = [target if runs else source, target]
             if schema.takes_names(script):
                 argv += ["--names", target]
             runs.append(worker.run(script, argv))

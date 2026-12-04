@@ -313,7 +313,8 @@ def resolve_sections(sections: list[tuple[str, str]],
     Front and back matter inherits nothing either way, to stop "Acknowledgments"
     becoming part of the conclusion.
     """
-    nested = bool(depths) and len(set(depths)) > 1
+    levels = depths or []
+    nested = len(set(levels)) > 1
     keys: list[str | None] = []
     carried: str | None = None
     stack: list[tuple[int, str]] = []  # (depth, key) of enclosing sections
@@ -322,7 +323,7 @@ def resolve_sections(sections: list[tuple[str, str]],
         ends_the_paper = (re.search(FRONT_AND_BACK_MATTER, normalize(heading))
                           or is_reference_section(heading))
         if nested:
-            depth = depths[index]
+            depth = levels[index]
             while stack and stack[-1][0] >= depth:
                 stack.pop()
             if ends_the_paper:

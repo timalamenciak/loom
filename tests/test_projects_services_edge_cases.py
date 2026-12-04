@@ -8,6 +8,7 @@ events transactionally. Tests use database fixtures.
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 
 from apps.audit.models import AuditEvent
@@ -242,3 +243,43 @@ class TestDeleteProjectTransactional:
 
         # File should still exist
         assert pdf_path.exists()
+
+
+@pytest.mark.django_db
+def test_return_notes_take_the_latest_return_of_returned_work():
+    from apps.projects.services import return_notes
+
+    User = get_user_model()
+    owner = User.objects.create_user("notes-owner", password="pw")
+    reviewer = User.objects.create_user("notes-reviewer", password="pw")
+    project = Project.objects.create(name="Notes", created_by=owner)
+    returned, submitted = (
+        Assignment.objects.create(
+            project=project,
+            document=Document.objects.create(
+                project=project, source=Document.SOURCE_MANUAL, title=title
+            ),
+            annotator=owner,
+            assigned_by=owner,
+            status=status,
+        )
+        for title, status in (
+            ("Returned", Assignment.STATUS_RETURNED),
+            ("Submitted", Assignment.STATUS_SUBMITTED),
+        )
+    )
+    for assignment, note in ((returned, "first"), (returned, ""), (submitted, "old")):
+        AuditEvent.objects.create(
+            actor=reviewer,
+            action="assignment.return",
+            target_type="Assignment",
+            target_id=str(assignment.pk),
+            diff={"note": note},
+        )
+    notes = return_notes([returned, submitted])
+    assert list(notes) == [returned.pk]
+    assert (
+        notes[returned.pk]["note"] == ""
+        and notes[returned.pk]["by"] == "notes-reviewer"
+    )
+    assert return_notes([submitted]) == {}

@@ -350,7 +350,7 @@ def assign_document(
         membership = ProjectMembership.objects.filter(
             project=project, user=annotator
         ).first()
-        workflow = membership.workflow if membership else Workflow.MANUAL
+        workflow = membership.workflow if membership else str(Workflow.MANUAL)
     if workflow == Workflow.INTERSTITIAL:
         if not project.interstitial_enabled:
             raise ValueError(
@@ -411,6 +411,35 @@ def assign_documents(
             else:
                 created += 1
     return created, skipped, problems
+
+
+def return_notes(assignments) -> dict[int, dict]:
+    """Why each returned assignment came back: the note, reviewer and time of
+    its latest `assignment.return` event, by assignment pk.
+
+    Both workflows record a reviewer's decision in the audit log, so the note
+    is read from there rather than copied onto the assignment. Assignments
+    that are not returned get nothing: an old note no longer applies.
+    """
+    returned = {
+        str(a.pk): a.pk for a in assignments if a.status == Assignment.STATUS_RETURNED
+    }
+    notes: dict[int, dict] = {}
+    if not returned:
+        return notes
+    events = AuditEvent.objects.filter(
+        action="assignment.return",
+        target_type="Assignment",
+        target_id__in=list(returned),
+    ).select_related("actor")
+    for event in events.order_by("ts"):  # the latest return wins
+        actor = event.actor
+        notes[returned[event.target_id]] = {
+            "note": (event.diff or {}).get("note", ""),
+            "by": (actor.get_full_name() or actor.username) if actor else "",
+            "at": event.ts,
+        }
+    return notes
 
 
 def can_unassign(assignment: Assignment) -> bool:

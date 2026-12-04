@@ -1,5 +1,8 @@
 # Upgrading to WARP-only Loom
 
+*Technical documentation, for whoever runs an instance that predates
+WARP-only Loom. A new instance does not need it.*
+
 Loom is moving from the Causal Mosaic (CAMO) schema to WARP as its only
 schema. The WARP-only release **drops all CAMO-era data**:
 
@@ -133,8 +136,8 @@ docker compose exec -T web python manage.py remove_stale_contenttypes --include-
 
 Then:
 
-1. Acquire and approve the WARP release the deployment will use; see the
-   admin guide.
+1. Acquire and approve the WARP release the deployment will use; see
+   [site administration](admin-guide.md#warp-releases).
 2. Check that `/health/ready/` succeeds.
 3. Check that a WARP interstitial paper still opens.
 4. Check that former graph assignments now show as *manual* and *assigned*.

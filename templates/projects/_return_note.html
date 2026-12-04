@@ -1,0 +1,4 @@
+{% if return_note %}<div class="message message-warning return-note" role="note">
+  <strong>Returned for more work</strong>{% if return_note.by %} by {{ return_note.by }}{% endif %}, {{ return_note.at|date:"Y-m-d" }}.
+  {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}
+</div>{% endif %}

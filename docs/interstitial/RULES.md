@@ -251,7 +251,7 @@ eight-sentence corpus in `test_rule_library.py`:
 version — so a library edit cannot quietly keep an old baseline. After reading
 the new numbers, refresh it on purpose:
 
-```powershell
+```bash
 $env:REFRESH_RULE_BASELINE=1; python -m pytest test_rule_library.py; Remove-Item Env:\REFRESH_RULE_BASELINE
 ```
 
@@ -401,7 +401,7 @@ library *does*, not what is known about it.
 
 ## Using it
 
-```powershell
+```bash
 python manage.py interstitial warp_cli parse papers/                       # dependency parses, no model
 python manage.py interstitial warp_cli apply-rules papers/ --library rule_library.yaml --statuses experimental
 python manage.py interstitial warp_cli induce papers/ --out proposals.json # propose rules, no model

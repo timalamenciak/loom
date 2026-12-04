@@ -500,9 +500,9 @@ def read_commit(
     for entry in listing.split(b"\0"):
         if not entry:
             continue
-        meta, name = entry.split(b"\t", 1)
+        meta, raw_name = entry.split(b"\t", 1)
         mode, kind, blob = meta.decode().split()
-        path = name.decode("utf-8")
+        path = raw_name.decode("utf-8")
         if kind == "blob" and mode != "120000" and included(path):
             blobs.append((path, blob))
     output = _git(
@@ -1130,9 +1130,12 @@ def main(argv: list[str] | None = None) -> int:
                     + ("acquired" if present else "NOT ACQUIRED")
                 )
             return 0
-        commits = registry.commits if args.all else [args.only or registry.default]
-        for commit in commits:
-            snapshot = load(registry.config(commit), cache=False)
+        # None is the default release, and `config` says if there is none.
+        chosen: list[str | None] = (
+            list(registry.commits) if args.all else [args.only or registry.default]
+        )
+        for selected in chosen:
+            snapshot = load(registry.config(selected), cache=False)
             if args.command == "verify":
                 print(
                     f"OK: WARP {snapshot.schema_version} @ {snapshot.commit[:12]}, "

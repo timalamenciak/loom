@@ -17,6 +17,11 @@ urlpatterns = [
         name="interstitial-submit",
     ),
     path(
+        "assignments/<int:assignment_pk>/restart/",
+        views.RestartView.as_view(),
+        name="interstitial-restart",
+    ),
+    path(
         "assignments/<int:assignment_pk>/reviewer/",
         views.ReviewerView.as_view(),
         name="interstitial-reviewer",

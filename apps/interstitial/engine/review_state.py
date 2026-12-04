@@ -206,7 +206,7 @@ def annotation_inputs(state: dict[str, Any], finding: dict[str, Any],
         "versions": {"prompt": context.prompt_version, "digest": context.digest_version,
                      "grounding": context.grounding_version, "fit": context.fit_version},
         "model": model_inputs(context.model),
-        "choices": (context.choices or {}).get(finding.get("finding_id"), {}),
+        "choices": (context.choices or {}).get(finding.get("finding_id") or "", {}),
     }
 
 
@@ -284,7 +284,9 @@ def accept(envelope: dict[str, Any], *, by: str, decision: str = "accepted") -> 
 # --- freshness ----------------------------------------------------------------------
 
 def _applies(result: dict[str, Any] | None, envelope: dict[str, Any]) -> bool:
-    return bool(result) and result.get("fragment_hash") == envelope.get("fragment_hash")
+    if not result:
+        return False
+    return result.get("fragment_hash") == envelope.get("fragment_hash")
 
 
 def freshness(state: dict[str, Any], finding: dict[str, Any],
@@ -307,7 +309,7 @@ def freshness(state: dict[str, Any], finding: dict[str, Any],
                        finding)
     if annotation.get("error"):
         return _result("failed", [annotation["error"]], finding, annotation)
-    reasons: list[str] = []
+    reasons = []
     if annotation.get("finding_revision") != finding.get("revision"):
         reasons.append("the sentence was edited after this annotation")
     if context is not None:

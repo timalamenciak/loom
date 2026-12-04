@@ -23,7 +23,11 @@
   <tbody>
     {% for a in assignments %}
     <tr>
-      <td><a href="{% url 'document-detail' a.project.pk a.document.pk %}">{{ a.document.title|truncatechars:65 }}</a></td>
+      <td><a href="{% url 'document-detail' a.project.pk a.document.pk %}">{{ a.document.title|truncatechars:65 }}</a>
+        {% if a.return_note %}<div class="muted" style="font-size:.8rem;margin-top:.25rem">
+          Returned{% if a.return_note.by %} by {{ a.return_note.by }}{% endif %}{% if a.return_note.note %}: “{{ a.return_note.note|truncatechars:160 }}”{% else %}, with no note{% endif %}
+        </div>{% endif %}
+      </td>
       <td><a href="{% url 'project-detail' a.project.pk %}">{{ a.project.name }}</a></td>
       <td>
         {% if a.document.text_source == "pdf" %}<span class="tag tag-pdf">PDF</span>

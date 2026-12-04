@@ -42,6 +42,8 @@
     <p class="intro">Extract the findings. Check the wording. Annotate with WARP, then review each annotation.</p>
   </header>
   {% for message in messages %}<div class="notice{% if message.tags == 'success' %} ok{% endif %}">{{ message }}</div>{% endfor %}
+  {% if return_note %}<div class="notice" role="note"><strong>Returned for more work</strong>{% if return_note.by %} by {{ return_note.by }}{% endif %}, {{ return_note.at|date:"Y-m-d" }}.
+    {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}</div>{% endif %}
   {% if not editable %}<div class="notice">This assignment is {{ assignment.get_status_display|lower }}. It is read-only unless a reviewer returns it.</div>{% endif %}
   <div id="error" role="alert" hidden></div>
   <section id="setup" class="panel setup">
@@ -55,6 +57,13 @@
         <select id="predicate-group"><option value="" disabled selected>Choose a sentence type…</option></select>
         <p id="predicate-group-note" class="muted"></p>
       </div>
+      {% if editable %}
+      <form id="restart" method="post" action="{% url 'interstitial-restart' assignment.pk %}" hidden
+            onsubmit="return confirm('Start this paper again from the PDF? Its sentences and annotations will no longer count for this assignment (they stay in the project\'s records), and you will generate and check them again.')">
+        {% csrf_token %}
+        <button type="submit" title="Start again from the PDF to choose another predicate group, heading method or sections">Start again</button>
+      </form>
+      {% endif %}
     </div>
     <div class="resume" hidden><label for="documents">Paper</label>
       <select id="documents"><option value="">Choose a paper…</option></select>

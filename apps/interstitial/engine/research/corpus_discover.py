@@ -125,8 +125,8 @@ class Finding:
 
     @property
     def evidence_classes(self) -> tuple[str, ...]:
-        return tuple(sorted({record.get("evidence_class") for record in self.alignments
-                             if record.get("evidence_class")}))
+        return tuple(sorted({found for record in self.alignments
+                             if (found := record.get("evidence_class"))}))
 
     @property
     def predicate(self) -> dict[str, Any] | None:
@@ -167,7 +167,7 @@ class View:
     structural: bool
     description: str
     key: Callable[[Finding], str | None]
-    display: Callable[[Finding], str] | None = None
+    display: Callable[[Finding], str | None] | None = None
 
 
 def _pattern_view(level: str) -> Callable[[Finding], str | None]:
@@ -581,7 +581,8 @@ def discovery_curve(findings: Sequence[Finding], *, view: str, iterations: int,
     by_document: dict[str, list[Finding]] = {}
     for finding in findings:
         by_document.setdefault(finding.doc_id, []).append(finding)
-    keys = {doc_id: {VIEWS[view].key(finding) for finding in members} - {None}
+    keys = {doc_id: {key for finding in members
+                     if (key := VIEWS[view].key(finding)) is not None}
             for doc_id, members in by_document.items()}
     random_source = random.Random(seed)
     curves: list[list[int]] = []

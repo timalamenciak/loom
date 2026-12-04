@@ -1,19 +1,20 @@
 ## High
-- It should save as the annotator types, and make it clear through an icon that shows when the entry was last saved.
+- The manual annotation forms should save as the annotator types (the interstitial page already does), and show when the entry was last saved.
 
 ## Medium
 - Implement lookup of province and country based on StudyCoordinates
 - Implement GeoNames lookup for nearest named location based on StudyCoordinates
 - Implement auto-calculation for study_duration_month if possible.
-- Make sure Loom is writing the annotator ORCID to       CausalEdge.annotator
-- Replace the ELMO type-ahead for `entity_type: management_intervention` with an
-  "Insert ELMO term" button that opens a popup class-tree browser (navigate the
-  hierarchy, click "insert" on the class that fits) — mirrors the existing
-  `node_picker` widget pattern. Removes an entire class of autocomplete
-  fragility (debounce timing, dropdown click races) in favor of an explicit,
-  visible pick. Also: when an annotator submits free text instead of a real
-  ontology term on any ontology-routed slot, flag that node/edge for reviewer
-  attention rather than letting it pass silently.
+- Write the annotator's ORCID (`User.orcid`) into exports: today the annotator's
+  `EcoAgent` (`apps/annotation/fragments.annotator`, `warp_fragment.person_agent`)
+  carries only their name. Needs the WARP slot an agent's ORCID belongs in.
+- Replace the typed ELMO lookup in node-template term fields whose target is
+  ELMO (management interventions) with an "Insert ELMO term" button that opens
+  a class-tree browser (navigate the hierarchy, click "insert" on the class
+  that fits). Removes a class of autocomplete fragility (debounce timing,
+  dropdown click races) in favour of an explicit, visible pick. Also: flag a
+  node whose terms are `TODO:` placeholders for reviewer attention on the
+  review page, rather than letting it pass unnoticed.
 
 ## Non-urgent
  - Remove credit for icon from every single page (it should just appear once)

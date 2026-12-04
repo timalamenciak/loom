@@ -230,6 +230,40 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
     return paper
 
 
+@transaction.atomic
+def restart_paper(assignment: Assignment, user) -> InterstitialPaper:
+    """Start the assignment's paper again from its PDF, with the project's
+    defaults, so the annotator can choose another predicate group or
+    conversion after sentences were generated.
+
+    The old paper is detached from the assignment, not deleted: its sentences,
+    annotations and working files stay, and the audit log links the two.
+    """
+    paper = (
+        InterstitialPaper.objects.select_for_update()
+        .filter(assignment=assignment)
+        .first()
+    )
+    if paper is None:
+        raise ServiceError(404, "This assignment has no paper to start again.")
+    if paper.busy or get_service().document(paper.identifier).get("busy"):
+        raise ServiceError(409, "Wait for the current job to finish.")
+    paper.assignment = None
+    paper.save(update_fields=["assignment"])
+    fresh = open_paper(assignment, user)
+    audit(
+        user,
+        "interstitial.paper.restart",
+        fresh,
+        {
+            "assignment": assignment.pk,
+            "previous": paper.identifier,
+            "previous_predicate_group": paper.predicate_group,
+        },
+    )
+    return fresh
+
+
 def project_defaults(project, service, warp) -> dict:
     """The project's interstitial settings, as the engine's update body takes
     them. Only names the paper's release and the engine know are passed on."""

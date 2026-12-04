@@ -1,6 +1,5 @@
 import csv
 import json
-import re
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -47,6 +46,7 @@ from .services import (
     delete_project,
     import_ris_file,
     import_zipped_ris_bundle,
+    return_notes,
 )
 from .sessions import close_session, heartbeat
 
@@ -108,11 +108,15 @@ class MyQueueView(LoginRequiredMixin, ListView):
     context_object_name = "assignments"
 
     def get_queryset(self):
-        return (
+        assignments = list(
             Assignment.objects.filter(annotator=self.request.user)
             .select_related("document", "project")
             .order_by("status", "-assigned_at")
         )
+        notes = return_notes(assignments)
+        for assignment in assignments:
+            assignment.return_note = notes.get(assignment.pk)
+        return assignments
 
 
 # ---------------------------------------------------------------------------
@@ -860,15 +864,7 @@ class UnassignView(LoginRequiredMixin, View):
 
 
 # ---------------------------------------------------------------------------
-# Ad-hoc ontology registration
-# ---------------------------------------------------------------------------
-
-_VALID_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
-_VALID_URL_SCHEMES = ("http://", "https://")
-
-
-# ---------------------------------------------------------------------------
-# Phase 7 exports
+# Time-on-task report
 # ---------------------------------------------------------------------------
 
 
@@ -910,7 +906,7 @@ class TimeReportView(LoginRequiredMixin, View):
                 "active_minutes",
                 "open_seconds",
                 # Appended, so existing readers of the columns above are
-                # unaffected: graph (manual) or interstitial (model-assisted)
+                # unaffected: manual or interstitial (model-assisted)
                 # time, the comparison the time measure exists for.
                 "workflow",
             ]
@@ -930,23 +926,6 @@ class TimeReportView(LoginRequiredMixin, View):
                 ]
             )
         return resp
-
-
-# Columns the IRR CSV already carries, or that identify rather than describe
-# an edge; every other CausalEdge slot becomes a column.
-_IRR_FIXED_SLOTS = frozenset(
-    {
-        "id",
-        "edge_id",
-        "subject",
-        "object",
-        "predicate",
-        "claim_strength",
-        "source_spans",
-        "source_document",
-        "annotator",
-    }
-)
 
 
 # ── Work-session heartbeat (every workflow) ──────────────────────────────────

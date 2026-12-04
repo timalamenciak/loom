@@ -122,7 +122,7 @@ def run(caller: Any, state: dict[str, Any], *, findings: Iterable[str] | None = 
             and (refresh or cnl.needs_cnl(finding))
             and finding.get("review") != "ignored"
             and (finding.get("sentence") or "").strip()]
-    report = {"version": GENERATE_VERSION, "grammar_version": cnl.GRAMMAR_VERSION,
+    report: dict[str, Any] = {"version": GENERATE_VERSION, "grammar_version": cnl.GRAMMAR_VERSION,
               "registry_version": cnl.REGISTRY_VERSION, "findings": len(todo),
               "written": 0, "parsed": 0, "invalid": 0, "refused": 0, "failed": 0,
               "by_status": {}, "error": None}

@@ -516,7 +516,7 @@ def resolve(state: dict[str, Any], structure: dict[str, Any], finding: dict[str,
     else:
         if problems:
             status = "unverified"
-    record = {
+    record: dict[str, Any] = {
         "format": RECORD_FORMAT,
         "alignment_id": alignment_id(sentence_id, role, source_spans, sentence_spans),
         "sentence_id": sentence_id,
@@ -925,7 +925,7 @@ def run(caller: Any, state: dict[str, Any], directory: Path, *,
             and (refresh or needs_alignment(finding))
             and finding.get("review") != "ignored"
             and (finding.get("sentence") or "").strip()]
-    report = {"version": ALIGN_VERSION, "findings": len(todo), "aligned": 0, "failed": 0,
+    report: dict[str, Any] = {"version": ALIGN_VERSION, "findings": len(todo), "aligned": 0, "failed": 0,
               "alignments": 0, "by_status": {status: 0 for status in STATUSES},
               "problems": {}, "error": None}
     if not todo:

@@ -3,7 +3,7 @@
 How the tool got here, not how to use it. Nothing in this folder is
 documentation for a user, and nothing here is kept up to date -- each file is
 a record of a decision or a state at the time it was written. Current
-documentation is the `README.md` at the top of the repository and the design
+documentation is `../README.md` (the workflow inside Loom) and the design
 docs beside it (`CORPUS.md`, `RULES.md`, `ALIGNMENT.md`, `CNL.md`,
 `PARSING.md`, `DISCOVERY.md`, `EVALUATION.md`, `VOCAB_HELPER.md`).
 `WEB_INTERFACE.md`, the guide to the stand-alone server Loom replaced, is
@@ -20,6 +20,7 @@ current docs and from Loom's WARP registry.
 | `camo-modes.md` | The documentation of the CAMO modes and schema-test mode, removed when Loom became WARP-only. |
 | `ecoskos-vocab-helper.md` | The EcoSKOS vocabulary helper (`vocab_helper.py`), removed with CAMO. |
 | `VOCAB_VERIFICATION.md` | Notes on the CAMO-era vocabulary verification stage. |
+| `evaluation-track-a.md` | Evaluation track A (CAMO fits against WARP fits of the same sentences), its run plan and the 2026-11-25 smoke test; moved out of `EVALUATION.md` when CAMO was removed. |
 
 Note that these predate version control -- the tool's first commit is
 2026-11-30. For anything after that date the git history is the record, and

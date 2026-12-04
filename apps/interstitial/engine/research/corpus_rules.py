@@ -259,7 +259,7 @@ def revise(rule: dict[str, Any], changes: dict[str, Any], *, by: str, reason: st
 
 def set_status(rule: dict[str, Any], status: str, *, by: str, reason: str) -> dict[str, Any]:
     """Move a rule's status explicitly. Never a side effect of anything else."""
-    current = rule.get("status")
+    current = str(rule.get("status"))
     if status not in STATUSES:
         raise ValueError(f"status must be one of {', '.join(STATUSES)}")
     if status not in PROMOTABLE.get(current, ()):
@@ -574,7 +574,7 @@ def match(rule: dict[str, Any], analysis: dict[str, Any], sentence: dict[str, An
             result["reasons"].append(f"{flag} is {flags.get(flag)}, not {bool(wanted)}")
             return result
     root_index = (sentence.get("root") or {}).get("i")
-    root = tokens.get(root_index)
+    root = tokens.get(root_index) if root_index is not None else None
     if root is None:
         result["reasons"].append("the sentence's root is not in this analysis")
         return result
@@ -963,7 +963,7 @@ def _call_llm(llm: Callable[[], dict[str, Any]] | None) -> tuple[list[dict[str, 
 
 
 def _covered_sentences(analysis: dict[str, Any],
-                       findings: Sequence[dict[str, Any]]) -> set[str]:
+                       findings: Sequence[dict[str, Any]]) -> set[str | None]:
     return {finding.get("sentence_id") for finding in findings}
 
 

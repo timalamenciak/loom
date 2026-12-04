@@ -31,7 +31,10 @@ the tests that call WARP's scripts for real.
 - Keep `manage.py warp contract` passing for every group of every approved
   release when changing forms, binding, workbooks or export.
 - Preserve source spans, WARP pins and audit provenance.
-- Update user and operator documentation in the same pull request.
+- Update the documentation in the same pull request: the user guide (and the
+  in-app help in `templates/docs/`) for what people see or do, the technical
+  pages and README for setup, commands and architecture. See
+  `docs/development.md`.
 - Do not let automation move a statement to complete, reviewed or gold.
 
 Use precise commit messages that explain the behavior changed. Pull requests

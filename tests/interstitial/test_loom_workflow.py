@@ -314,6 +314,55 @@ def test_submitted_work_is_read_only(client, people, assignment, service):
     assert response.status_code == 409 and "read-only" in response.json()["error"]
 
 
+def test_a_returned_paper_shows_the_reviewers_note(client, people, assignment, service):
+    open_and_extract(client, people, assignment)
+    assignment.status = Assignment.STATUS_SUBMITTED
+    assignment.save()
+    client.force_login(people["checker"])
+    client.post(reverse("interstitial-review-decision", args=[assignment.pk]),
+                {"decision": "returned", "note": "Sentence f2 overstates the effect."})
+
+    client.force_login(people["writer"])
+    page = client.get(reverse("interstitial-review", args=[assignment.pk]))
+    assert page.context["return_note"]["note"] == "Sentence f2 overstates the effect."
+    assert b"Returned for more work" in page.content and b"by Checker" in page.content
+    queue = client.get(reverse("my-queue"))
+    assert b"Sentence f2 overstates the effect." in queue.content
+
+
+def test_starting_again_keeps_the_old_paper(client, people, assignment, service):
+    old, _ = open_and_extract(client, people, assignment)
+    client.force_login(people["outsider"])
+    assert client.post(reverse("interstitial-restart", args=[assignment.pk])).status_code == 403
+
+    client.force_login(people["writer"])
+    response = client.post(reverse("interstitial-restart", args=[assignment.pk]))
+    assert response.status_code == 302
+    fresh = InterstitialPaper.objects.get(assignment=assignment)
+    old.refresh_from_db()
+    assert fresh.identifier != old.identifier and old.assignment is None
+    assert not service.document(fresh.identifier)["findings"]
+    assert service.document(old.identifier)["findings"]  # the earlier work is kept
+    event = AuditEvent.objects.get(action="interstitial.paper.restart")
+    assert event.diff["previous"] == old.identifier and event.actor == people["writer"]
+    assert fresh.predicate_group == "causal"  # the project's default again
+
+    # Not while a job runs, and not once the work is submitted.
+    InterstitialPaper.objects.filter(pk=fresh.pk).update(busy=True)
+    client.post(reverse("interstitial-restart", args=[assignment.pk]))
+    assert InterstitialPaper.objects.get(assignment=assignment).pk == fresh.pk
+    InterstitialPaper.objects.filter(pk=fresh.pk).update(busy=False)
+    assignment.status = Assignment.STATUS_SUBMITTED
+    assignment.save()
+    client.post(reverse("interstitial-restart", args=[assignment.pk]))
+    assert InterstitialPaper.objects.get(assignment=assignment).pk == fresh.pk
+
+
+def test_starting_again_needs_a_paper(people, assignment, service):
+    with pytest.raises(ServiceError):
+        services.restart_paper(assignment, people["writer"])
+
+
 @pytest.mark.slow
 def test_annotate_accept_submit_and_review(client, people, assignment, service):
     """End to end through WARP's own scripts (slow: the worker process)."""

@@ -137,7 +137,8 @@ def _manual_report(project, commit: str) -> dict:
         .select_related("assignment__document", "assignment__annotator")
         .order_by("pk")
     )
-    moving, staying = [], []
+    moving: list[dict] = []
+    staying: list[dict] = []
     schema = None
     for aset in sets:
         assignment = aset.assignment

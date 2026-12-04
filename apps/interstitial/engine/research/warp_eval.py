@@ -49,7 +49,10 @@ def sample_papers(directory: Path, n: int, seed: int) -> dict[str, Any]:
 
 def extract_report(directory: Path) -> dict[str, Any]:
     """Coverage of a track-B extraction (warp_cli extract output directories)."""
-    topics, kinds, flags, versions_seen = Counter(), Counter(), Counter(), set()
+    topics: Counter[str] = Counter()
+    kinds: Counter[str] = Counter()
+    flags: Counter[str] = Counter()
+    versions_seen: set[tuple[Any, ...]] = set()
     papers = 0
     for state_path in sorted(Path(directory).glob("*/state.json")):
         state = read_json(state_path)

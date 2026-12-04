@@ -10,7 +10,7 @@ The values are placeholders (`TODO:` terms, the first enum value), never data.
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 
 from apps.warp.core import formspec
 
@@ -60,7 +60,7 @@ def _value(spec: formspec.Field, handles: Mapping[str, Iterable[str]]) -> Any:
 def _record(
     fields: list[formspec.Field],
     handles: Mapping[str, Iterable[str]],
-    alternatives: list[tuple[str, tuple[str, ...]]] = (),
+    alternatives: Sequence[tuple[str, tuple[str, ...]]] = (),
 ) -> dict[str, Any]:
     by_name = {spec.name: spec for spec in fields}
     wanted = {spec.name for spec in fields if spec.required}

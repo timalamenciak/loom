@@ -32,6 +32,7 @@ from apps.projects.models import (
     Workflow,
 )
 from apps.projects.policies import assignment_is_editable, require_annotation_assignment
+from apps.projects.services import return_notes
 from apps.projects.sessions import open_session
 from apps.warp.core import binding, formspec, policy, warp_identifiers
 
@@ -173,6 +174,7 @@ class AnnotateView(LoginRequiredMixin, View):
                 "aset": aset,
                 "editable": editable,
                 "session": open_session(assignment, request.user) if editable else None,
+                "return_note": return_notes([assignment]).get(assignment.pk),
                 "text": marked_text(
                     aset.document_text.canonical_text, my_spans(aset, request.user)
                 ),

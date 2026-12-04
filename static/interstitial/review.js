@@ -323,6 +323,7 @@ function updateControls() {
   const ready = !!state.sections && chosenSections().length > 0 &&
     !!$('predicate-group').value;
   $('predicate-group').disabled = state.busy || groupLocked();
+  if ($('restart')) $('restart').querySelector('button').disabled = state.busy;
   $('convert').disabled = state.busy || !!state.extraction || !$('predicate-group').value;
   $('extract').disabled = state.busy || !!state.extraction || !ready;
   $('extract-model').disabled = state.busy || !!state.extraction;
@@ -483,7 +484,7 @@ function renderSections() {
   const levels = new Set(state.sections.map(entry => entry.depth || 1)).size;
   const stale = !frozen && state.converted_with && state.conversion !== state.converted_with;
   $('section-note').textContent = frozen
-    ? `The sentences below were generated from the sections checked here, converted with ${state.converted_with || 'flat'}. Upload the PDF again to synthesize a different selection.`
+    ? `The sentences below were generated from the sections checked here, converted with ${state.converted_with || 'flat'}. Select Start again (under the predicate group) to choose different sections.`
     : stale
       ? `These sections came from ${state.converted_with}. Click Convert again to apply ${state.conversion}.`
       : levels > 1
@@ -519,10 +520,12 @@ function renderAlignmentNote() {
 function render() {
   $('document').hidden = false; $('filename').textContent = state.filename;
   $('predicate-group').value = state.predicate_group || state.extraction?.predicate_group || '';
+  // Starting again is a Loom form, present only while the assignment is editable.
+  if ($('restart')) $('restart').hidden = !groupLocked();
   $('predicate-group-note').textContent = groupLocked()
     ? ($('predicate-group').value
-      ? 'Fixed for this paper. Upload the PDF again to generate sentences for another predicate group.'
-      : 'This saved paper was generated before predicate-group selection. Upload the PDF again to generate sentences for a specific group.')
+      ? 'Fixed for this paper. Select Start again to generate sentences for another predicate group.'
+      : 'This saved paper was generated before predicate-group selection. Select Start again to generate sentences for a specific group.')
     : 'Choose the type of atomic sentence to extract. This choice guides generation and annotation and is fixed when generation starts.';
   for (const step of ['extract', 'annotate', 'judge']) {
     const select = $(step + '-model');

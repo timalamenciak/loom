@@ -269,7 +269,7 @@ def register_entry(row: dict[str, str]) -> dict[str, Any]:
         upstream["target"] = row["upstream_target"]
     if row.get("upstream_reason"):
         upstream["reason"] = row["upstream_reason"]
-    entry = {"id": row["id"].split(":", 1)[1], "label": row["label"], "definition": row["definition"]}
+    entry: dict[str, Any] = {"id": row["id"].split(":", 1)[1], "label": row["label"], "definition": row["definition"]}
     if row.get("broader"):
         entry["broader"] = row["broader"]
     entry["upstream"] = upstream
@@ -311,7 +311,8 @@ def apply(schema: warp_adapter.WarpSchema, workspace: Path, destination: Path | 
     proposals = {p["proposal_id"]: p for p in payload.get("proposals") or []}
     rows = read_worksheet(workspace / "review.tsv")
     register = warp_identifiers.Register.load(schema.snapshot)
-    approved, problems, seen = [], [], set()
+    approved, problems = [], []
+    seen: set[str] = set()
     for proposal_id, row in rows.items():
         if row.get("decision") != "approve":
             continue
@@ -327,7 +328,7 @@ def apply(schema: warp_adapter.WarpSchema, workspace: Path, destination: Path | 
         if not found:
             seen.add(row["id"])
             approved.append((row["id"].split(":", 1)[0], register_entry(row)))
-    plan = {"approved": [f"{prefix}:{entry['id']}" for prefix, entry in approved], "problems": problems,
+    plan: dict[str, Any] = {"approved": [f"{prefix}:{entry['id']}" for prefix, entry in approved], "problems": problems,
             "destination": str(destination) if destination else None, "written": []}
     if problems or not write:
         return plan
@@ -336,7 +337,7 @@ def apply(schema: warp_adapter.WarpSchema, workspace: Path, destination: Path | 
     for prefix, entry in approved:
         scheme_id, kind = SCHEMES[prefix]
         path = destination / "vocab" / "local" / f"{scheme_id}.yaml"
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {
+        data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {
             "scheme": {"id": scheme_id, "label": f"WARP {scheme_id.replace('-', ' ')}", "prefix": prefix,
                        "kind": kind}, "terms": []}
         if data["scheme"].get("prefix") != prefix:

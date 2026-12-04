@@ -71,9 +71,8 @@ services:
   # credentials (e.g. ANTHROPIC_API_KEY) come from .env. It needs the pinned
   # WARP snapshot in config/warp/snapshots/ (run
   # `python manage.py warp acquire` on a machine with the
-  # WARP checkout). For the spaCy parser, also run
-  # `python -m spacy download en_core_web_sm` in this container; without it the
-  # linguistic layer reports itself unavailable and the rest works.
+  # WARP checkout). The extra includes spaCy and its English model (pinned in
+  # pyproject.toml) for the linguistic layer.
   interstitial-worker:
     build:
       context: .

@@ -10,7 +10,7 @@ urlpatterns = [
         views.HeartbeatView.as_view(),
         name="heartbeat",
     ),
-    # Phase 7 exports
+    # Time-on-task report
     path(
         "<int:pk>/time-report.csv",
         views.TimeReportView.as_view(),

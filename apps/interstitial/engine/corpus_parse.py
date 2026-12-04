@@ -681,7 +681,8 @@ def load_sentence_analysis(state: dict[str, Any], directory: Path,
 
 # --- reading a span out of an analysis ------------------------------------------------------
 
-def tokens_in(analysis: dict[str, Any], start: int, end: int) -> list[dict[str, Any]]:
+def tokens_in(analysis: dict[str, Any], start: int | None,
+              end: int | None) -> list[dict[str, Any]]:
     """Every token overlapping a character range, by the offsets it carries."""
     if start is None or end is None:
         return []

@@ -140,24 +140,24 @@ def judge_caller_for(args: argparse.Namespace, profile: dict[str, Any]) -> Any:
     """The judge's own caller. A judgement reads one sentence or one fit, not
     the article, so it is given the annotation token budget."""
     if args.mock:
-        from tests.interstitial import warp_mock
-        return warp_mock.caller()
+        from apps.interstitial.engine.research import mock_models
+        return mock_models.caller()
     from apps.interstitial.engine.pipeline import make_caller
     return make_caller(profile, "annotate")
 
 
 def caller_for(args: argparse.Namespace, profile: dict[str, Any], step: str) -> Any:
     if args.mock:
-        from tests.interstitial import warp_mock
-        return warp_mock.caller()
+        from apps.interstitial.engine.research import mock_models
+        return mock_models.caller()
     from apps.interstitial.engine.pipeline import make_caller
     return make_caller(profile, step)
 
 
 def gateway_for(args: argparse.Namespace) -> Any:
     if args.mock:
-        from tests.interstitial import warp_mock
-        return warp_mock.Gateway()
+        from apps.interstitial.engine.research import mock_models
+        return mock_models.Gateway()
     return None
 
 
@@ -842,7 +842,7 @@ def cmd_apply_rules(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeli
         return 1
     print(f"{len(chosen)} rule(s) from {args.library}: "
           + ", ".join(f"{rule['rule_id']} v{rule['version']}" for rule in chosen))
-    totals = Counter()
+    totals: Counter[str] = Counter()
     units = 0
     for source in args.papers:
         for directory in _paper_directories(source):

@@ -1,17 +1,22 @@
-# Administrator guide
+# Site administration
 
-This guide covers what a **site admin** (a staff or superuser account, or
-whoever runs `manage.py` on the server) and a **project admin** do outside the
-annotation page itself: the WARP releases Loom runs on, projects and their
-documents, members and workflows, the interstitial models, and review. It
-complements [Operations](operations.md) (deployment, backups, health checks)
-and the [annotator guide](user-guide/index.md).
+*Technical documentation, for the people who run a Loom instance: staff or
+superuser accounts, and whoever runs `manage.py` on the server. Project
+admins working in the browser want [Run a project](user-guide/project-admin.md).
+Deployment, backups and upgrades are in [Operations](operations.md).*
 
-- **Site admin**: approves WARP releases and makes them available, manages
-  model endpoints, runs the worker.
-- **Project admin**: a `ProjectMembership` with role *admin* on one project.
-  Adds members, loads and assigns documents, chooses each assignment's
-  workflow, moves the project to another WARP release, and reviews.
+A site admin:
+
+- approves the WARP releases Loom may run on and installs them on the server;
+- keeps the model endpoints the interstitial workflow calls;
+- keeps the worker running;
+- can do anything in any project: a superuser passes every project's
+  membership, admin and owner checks, including each project's settings.
+
+Accounts are created in the Django admin (`/admin/`) or with
+`python manage.py createsuperuser`. Set each annotator's full name: exports
+name the annotator, as an `EcoAgent`, by it (or by their username). A user's
+**ORCID** is kept on the user record but not yet written into exports.
 
 ## WARP releases
 
@@ -44,7 +49,9 @@ python manage.py warp acquire --revision <commit>   # another approved one
 `acquire` copies the commit's Git objects, never the working tree, so the
 checkout may be on any branch. Acquiring the same commit twice gives the same
 bytes. In production the image carries `config/warp/`, so acquire before
-building it.
+building it. A release that is approved but not acquired shows as **not
+acquired here** on a project's WARP release page, and Loom's system checks
+report any project pinned to a release that is missing.
 
 ### Approving a new release
 
@@ -63,8 +70,8 @@ resolve in order, the hints match, and every predicate group meets the
 *contract* (Loom builds its form, binds a minimal statement through it, and
 checks it). A release with any problem is not recorded.
 `python manage.py warp contract --commit <c> --scripts` also runs WARP's own
-scripts on each group, which takes longer. Commit the
-updated `registry.yaml`.
+scripts on each group, which takes longer. Commit the updated
+`registry.yaml`.
 
 Nothing in Loom's code names a predicate group, so a new group needs no Loom
 change: it appears in both workflows as soon as a project moves to the
@@ -73,124 +80,106 @@ widget a slot uses) go in `config/warp/loom_hints.yaml`; `approve` refuses a
 release that a hint names something missing from, so a renamed slot is caught
 before any project uses the release.
 
-### Moving a project to another release
+### Moving projects
 
-**Project → Settings → WARP release** shows the release the project uses and
-every approved one. **Review upgrade** on another release shows the upgrade
-report before anything changes:
+Approving a release never moves a project. The project's owner (or a site
+admin) does that on the project's **Settings → WARP release** page, after
+reading the upgrade report; see
+[Run a project](user-guide/project-admin.md#the-warp-release). The move is
+audited as `project.warp.upgrade`, with `annotation.release.move` for each
+manual annotation that moves.
 
-- what differs between the two releases (groups added or removed, rule
-  versions);
-- the **manual annotations that move**: those still open for editing (assigned,
-  in progress or returned) whose nodes, records and statements all fit the new
-  release. They move with the project, each statement is checked again, and
-  WARP's checks of the whole annotation are queued. Statuses stay; an export
-  still refuses a statement that no longer passes its check;
-- the **manual annotations that stay**, with the reasons: submitted or reviewed
-  work keeps the release it was reviewed on, and an annotation with something
-  the new release refuses (say, a statement of a group it removed) stays until
-  that is fixed;
-- the interstitial papers, which always keep the release they were made on, so
-  their model fits stay reproducible, and any that use a group the new release
-  lacks.
+## Model endpoints (interstitial workflow)
 
-**Move the project to this release** confirms it; the move is in the audit log
-(`project.warp.upgrade`, and `annotation.release.move` for each annotation).
+The interstitial workflow calls the models a site admin keeps in the Django
+admin under **LLM endpoints**. Each endpoint has:
 
-## Projects and documents
+- a **key** (stored on papers and project defaults; keep it stable) and a
+  **label** (shown in the model lists);
+- the **backend** (Ollama, another OpenAI-compatible API, or Anthropic), the
+  provider's **model** name and, except for Anthropic, the **base URL**;
+- an **API key**, stored and never displayed again, or the name of an
+  **environment variable** holding one. For Anthropic endpoints,
+  `ANTHROPIC_API_KEY` is the fallback;
+- generation settings: structured output, thinking, effort, temperature,
+  timeout and token limits (blank means the default shown in the form);
+- whether it is **enabled**, and whether it is the default for sentence
+  generation, annotation or judging. With no default judge, judging is off
+  unless a project or annotator chooses a judge.
 
-A project is made from **Projects → New project**, or:
+Changes apply at once, including to jobs already queued, because the key is
+read when the call is made. While no endpoint is enabled, Loom reads
+`config/interstitial/web_models.yaml` instead. To copy that file into
+endpoints:
+
+```bash
+python manage.py import_llm_endpoints
+```
+
+Each project's owner then chooses the project's default models among the
+enabled endpoints. The workflow's models only propose: the annotator verifies
+every sentence and accepts every statement, and a reviewer reviews at
+submission.
+
+## The worker
+
+Document conversions, every interstitial step and WARP's checks of manual
+annotations run in the worker, one job at a time:
+
+```bash
+python manage.py process_jobs --watch     # docker: the worker (or interstitial-worker) service
+```
+
+Without it, documents stay at "Preparing the paper's text…", interstitial
+steps never finish, and WARP's checks stay queued. At start the worker
+recovers each queue's jobs that a stopped worker left running (an interstitial
+step is marked failed, so the annotator can run it again). Each app registers
+its queue in `apps/projects/jobs.py`. (`process_interstitial_jobs` is an old
+name for the same command.)
+
+## Projects and documents from the command line
+
+Everything a project admin does in the browser can be done there. These
+commands help with bulk work and recovery:
 
 ```bash
 python manage.py create_project "Grassland Map" --admin <username>
+python manage.py import_ris <project_id> refs.ris          # bibliographic records, PDF optional
+python manage.py attach_pdf <document_id> paper.pdf
 ```
 
-Load references from the project page:
-
-- **Upload PDFs** one at a time;
-- **Import RIS** for bibliographic records, with or without PDFs
-  (`python manage.py import_ris <project_id> refs.ris`);
-- **Import RIS + PDF ZIP** for a bundle of both;
-- **Attach PDF** to a record that arrived without one
-  (`python manage.py attach_pdf <document_id> paper.pdf`).
-
-Every PDF is converted once with docling, in the worker. The converted text is
-what annotators select passages from, in both workflows, so every annotator's
-passages index the same text. A document with only an abstract is annotated
-on its abstract. To queue conversions by hand (after an upgrade, or for a
-document whose conversion failed):
+Every PDF is converted once with docling, in the worker; the converted text
+is what annotators select passages from, in both workflows. To queue
+conversions by hand (after an upgrade, or for a document whose conversion
+failed):
 
 ```bash
 python manage.py convert_documents --project <id>
 python manage.py convert_documents --document <id> [<id> ...]
 ```
 
-The worker must be running for conversions, interstitial steps and WARP's
-checks of manual annotations:
+A converted PDF upload is looked up in Crossref, and the fields Crossref
+establishes (title, authors, year, journal, DOI) replace the upload's own;
+RIS records are left alone. For uploads converted before the lookup existed:
 
 ```bash
-python manage.py process_jobs --watch     # docker: the worker service
+python manage.py fill_bibliography [--project <id>] [--document <id>]
 ```
 
-## Members, assignments and workflows
-
-**Project → Members** adds a user by username and sets their role:
-
-| Role | Can |
-|---|---|
-| annotator | annotate the documents assigned to them; mark statements complete; submit |
-| reviewer | see every annotation of a document; review statements; mark annotations reviewed or return them |
-| admin | everything a reviewer can, plus members, documents, assignments, workflows and the WARP release |
-
-Each member also has a default **workflow**: *manual* (selecting passages and
-filling WARP forms) or *interstitial sentences* (verifying model-written
-sentences and accepting the statements a model fits to them). The interstitial
-choice is offered only when the project enables that workflow.
-
-To assign documents, select them on the project page, choose the annotators
-under **Assign to**, and optionally a **Workflow** that overrides the
-members' defaults for these documents. One document may be assigned to
-several annotators; each makes their own annotation.
-
-## The interstitial workflow
-
-**Project → Settings → Interstitial sentences** turns the workflow on for the
-project and sets its defaults for new papers: the default predicate group, the
-sentence generation, annotation and judge models, and whether a second model
-judges each sentence (*LLM-as-a-judge*) or the extraction also writes a
-controlled-language form of each sentence.
-
-Model endpoints are managed by a site admin in the Django admin (**LLM
-endpoints**): backend, model, base URL, and an API key or the name of the
-environment variable that holds one (for Anthropic endpoints,
-`ANTHROPIC_API_KEY` is the fallback). To load the endpoints in
-`config/interstitial/web_models.yaml`:
+## Maintenance
 
 ```bash
-python manage.py import_llm_endpoints
+python manage.py interstitial prune_paper_dirs            # list paper directories no paper owns
+python manage.py interstitial prune_paper_dirs --delete   # and remove them
 ```
 
-The workflow's models only propose: the annotator verifies every sentence and
-accepts every statement, and a reviewer reviews at submission. See
-[Interstitial sentences](user-guide/interstitial.md) for the annotator's side.
+The Django admin also lists interstitial papers and jobs, for inspecting a
+paper's state or a failed job's error. Change annotation data through the
+application, not the Django admin, so that every change is audited.
 
-## Reviewing submitted work
+## The audit log
 
-**Review** on a document (from the project page) shows every annotation of
-it, one section per annotator:
-
-- what the annotator's submission flagged (statements still drafts, statements
-  whose check fails);
-- the result of WARP's checks of the whole annotation, which a reviewer can
-  run again;
-- each statement as WARP renders it in plain language, with what the sentence
-  leaves out, its passages and its check. A reviewer moves a complete
-  statement to *reviewed* and then *gold*, or sends it back to *draft*;
-- **Show graph**, a drawing of the annotation's nodes and statements;
-- **Download StatementSet** (complete, reviewed and gold statements) and
-  **Gold only**. A download is offered only when exactly what would be written
-  passes WARP's checks; otherwise the page lists every reason.
-
-Once an annotation is submitted, **Mark the annotation reviewed** finishes it
-and **Return it to the annotator** sends it back for more work, with an
-optional note. Every decision is in the audit log.
+Every write is an `AuditEvent` (actor, time, action, target, and what
+changed); exports and imports also record the file's SHA-256, the WARP commit
+and the exporter version. The log is append-only. See the
+[data model](data-model.md#audit-audit) for the fields.

@@ -304,7 +304,7 @@ def envelope(stage: str, payload: dict[str, Any], checked: dict[str, Any], *,
     drafts = list((previous or {}).get("drafts") or [])
     if draft is not None:
         drafts.append({"created": now(), "reply": copy.deepcopy(draft)})
-    record = {
+    record: dict[str, Any] = {
         "format": JUDGEMENT_FORMAT,
         "version": JUDGE_VERSION,
         "stage": stage,
@@ -508,7 +508,7 @@ def run(caller: Any, state: dict[str, Any], *, findings: Iterable[str] | None = 
             and (refresh or needs_judgement(finding))
             and finding.get("review") != "ignored"
             and (finding.get("sentence") or "").strip()]
-    report = {"version": JUDGE_VERSION, "format": JUDGEMENT_FORMAT, "stage": "extraction",
+    report: dict[str, Any] = {"version": JUDGE_VERSION, "format": JUDGEMENT_FORMAT, "stage": "extraction",
               "created": now(), "judge_model": copy.deepcopy(judge_model),
               "judged_model": copy.deepcopy(judged_model),
               "self_judged": self_judged(judge_model, judged_model),
@@ -660,7 +660,9 @@ def annotation_applies(annotation: dict[str, Any]) -> bool:
     rule validation and rendering follow.
     """
     judgement = annotation.get("judgement")
-    return bool(judgement) and judgement.get("fragment_hash") == annotation.get("fragment_hash")
+    if not judgement:
+        return False
+    return judgement.get("fragment_hash") == annotation.get("fragment_hash")
 
 
 def run_annotations(caller: Any, state: dict[str, Any], *, findings: Iterable[str] | None = None,
@@ -684,7 +686,7 @@ def run_annotations(caller: Any, state: dict[str, Any], *, findings: Iterable[st
         if not refresh and annotation_applies(annotation):
             continue
         todo.append(finding)
-    report = {"version": JUDGE_VERSION, "format": JUDGEMENT_FORMAT, "stage": "annotation",
+    report: dict[str, Any] = {"version": JUDGE_VERSION, "format": JUDGEMENT_FORMAT, "stage": "annotation",
               "created": now(), "judge_model": copy.deepcopy(judge_model),
               "annotations": len(todo), "judged": 0, "failed": 0,
               "by_verdict": {verdict: 0 for verdict in VERDICTS}, "by_criterion": {},

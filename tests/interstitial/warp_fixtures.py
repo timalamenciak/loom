@@ -19,6 +19,18 @@ import yaml
 
 from apps.interstitial.engine import model_support as support
 
+# The fixture paper's sentences and the canned answers about them live with
+# the research command line's `--mock` mode, which serves them too.
+from apps.interstitial.engine.research.mock_models import (
+    ALIGNMENTS,
+    CAUSAL,
+    FITS,
+    GUIDANCE,
+    NULL,
+    PLANS,
+    FakeGateway,
+)
+
 SECTIONS = [
     dict(index=0, heading="Restoring a coastal dune", section=None, inherited=False, role="title",
          characters=30, words=5, depth=1, include=True),
@@ -36,11 +48,6 @@ SOURCE = {"version": "source-document/2",
                          "authors": {"source": "crossref"}, "year": {"source": "crossref"},
                          "journal": {"source": "crossref"}},
           "article": {}, "crossref": {"matched_on": "doi", "record": {}, "retrievals": []}, "warnings": []}
-CAUSAL = ("Planting Ammophila breviligulata increased mean dune height by 0.4 m (95% CI 0.2 to 0.6) "
-          "after two growing seasons.")
-GUIDANCE = ("Managers should fence new Ammophila breviligulata plantings, because fencing reduces "
-            "browsing of the culms.")
-NULL = "Fencing did not change the cover of Cakile edentula."
 # The fixture article itself. The fake pipeline writes it where docling would
 # have written its conversion, so the corpus has a real canonical text to take
 # character offsets in and the quotations below are really found in it.
@@ -129,30 +136,6 @@ class FakeWebPipeline:
                                                         for s in chosen]}}
 
 
-RECORDS = {
-    "planting": {"id": "ELMO:9000001", "label": "planting", "definition": "Putting plants into the ground."},
-    "Ammophila breviligulata": {"id": "NCBITaxon:9000002", "label": "Ammophila breviligulata", "definition": ""},
-    "height": {"id": "PATO:9000003", "label": "height", "definition": "A length in the vertical direction."},
-    "dune": {"id": "ENVO:9000004", "label": "dune", "definition": "A hill of sand built by wind."},
-    "fencing": {"id": "ELMO:9000005", "label": "fencing", "definition": "Erecting a fence around an area."},
-    "browsing": {"id": "GO:9000006", "label": "browsing", "definition": "Feeding on shoots and leaves."},
-    "cover": {"id": "PATO:9000007", "label": "cover", "definition": "The proportion of ground covered."},
-    "Cakile edentula": {"id": "NCBITaxon:9000008", "label": "Cakile edentula", "definition": ""},
-}
-
-
-class FakeGateway:
-    def __init__(self, fail: bool = False) -> None:
-        self.fail = fail
-
-    def search(self, concept, target=None):
-        if self.fail:
-            return {"candidates": [], "errors": ["TS4NFDI unreachable (fixture)"], "searched": []}
-        record = RECORDS.get(concept["label"])
-        found = [dict(record, provider="ts4nfdi")] if record else []
-        return {"candidates": found, "errors": [], "searched": [concept["label"]]}
-
-
 class FixtureParser:
     """A dependency parser's shape without a dependency parser.
 
@@ -220,7 +203,7 @@ class FixtureParser:
         from apps.interstitial.engine import corpus_parse
         words = [(match.group(0), match.start()) for match in
                  re.finditer(r"\w+(?:[%.\-]\w+)*|[^\w\s]", text)]
-        tokens = []
+        tokens: list[dict[str, Any]] = []
         for index, (word, at) in enumerate(words):
             pos, tag = self._pos(word)
             tokens.append({"i": index, "text": word, "start": at, "end": at + len(word),
@@ -271,7 +254,7 @@ class FixtureParser:
                          morph={}, sentence_id=f"{unit_id}#s0", entity=None,
                          is_punct=token["pos"] == "PUNCT", is_stop=False, is_space=False,
                          start=token["start"] + offset, end=token["end"] + offset)
-        sentence = {
+        sentence: dict[str, Any] = {
             "format": "corpus-parse-sentence/1", "sentence_id": f"{unit_id}#s0", "index": 0,
             "start": offset, "end": offset + len(text), "text": text,
             "tokens": [token["i"] for token in tokens],
@@ -335,122 +318,11 @@ class FixtureParser:
                 "derived_by": "parser", "validated": False}
 
 
-def _filler(var, label, kind):
-    return {"var": var, "label": label, "definition": label, "kind": kind, "evidence_text": label}
-
-
-PLANS = {
-    CAUSAL: {"nodes": [
-        {"handle": "n1", "label": "planting Ammophila breviligulata", "entity_type": "management_intervention",
-         "template": "intervention_involving_taxon",
-         "fillers": [_filler("action", "planting", "intervention"),
-                     _filler("taxon", "Ammophila breviligulata", "taxon")]},
-        {"handle": "n2", "label": "dune height", "entity_type": "environmental_variable",
-         "template": "attribute_of_environmental_material",
-         "fillers": [_filler("attribute", "height", "quality"), _filler("material", "dune", "environment")]}],
-        "terms": []},
-    GUIDANCE: {"nodes": [
-        {"handle": "n1", "label": "fencing", "entity_type": "management_intervention", "template": "", "fillers": []},
-        {"handle": "n2", "label": "browsing of culms", "entity_type": "environmental_process", "template": "",
-         "fillers": []},
-        {"handle": "n3", "label": "protected plantings", "entity_type": "environmental_variable", "template": "",
-         "fillers": []}], "terms": []},
-    NULL: {"nodes": [
-        {"handle": "n1", "label": "fencing", "entity_type": "management_intervention", "template": "", "fillers": []},
-        {"handle": "n2", "label": "cover of Cakile edentula", "entity_type": "taxon", "template": "",
-         "fillers": []}], "terms": []},
-}
-FITS = {
-    CAUSAL: ({"status": "routed", "groups": ["causal"], "reason": "a change in one thing brings a change in another"},
-             {"fit": "lossy", "residue": [{"text": "mean", "placed_in": "quantitative_value", "label": "statistic"}],
-              "statements": [{"handle": "@s1", "group": "causal", "record": {
-                  "subject": "node:h1", "predicate": "causes", "object": "node:h2", "scope": "assertional",
-                  "modality": "observed", "causal_language": "direct_causal",
-                  "temporal_extent": {"time_since_intervention_text": "after two growing seasons"},
-                  "predicate_qualifiers": {"effect_strength": {
-                      "quantitative_value": "0.4 m", "quantitative_numeric": 0.4, "interval_lower": 0.2,
-                      "interval_upper": 0.6, "interval_level": 0.95, "interval_type": "confidence",
-                      "effect_metric": "raw_mean_difference"}}}}]}),
-    GUIDANCE: ({"status": "routed", "groups": ["causal", "recommendation"],
-                "reason": "tells someone what to do, and why"},
-               {"fit": "lossy", "residue": [], "statements": [
-                   {"handle": "@s1", "group": "causal", "record": {
-                       "subject": "node:h1", "predicate": "prevents", "object": "node:h2", "scope": "contingent",
-                       "modality": "inferred", "statementText": "Fencing reduces browsing of the culms."}},
-                   {"handle": "@s2", "group": "recommendation", "record": {
-                       "subject": "node:h1", "predicate": "suggested_to", "object": "node:h3", "scope": "contingent",
-                       "predicate_qualifiers": {"guidance": "do"}, "justified_by": ["@s1"],
-                       "statementText": "Managers should fence new plantings."}}]}),
-    NULL: ({"status": "routed", "groups": ["causal"], "reason": "a null result about an effect"},
-           {"fit": "full", "residue": [], "statements": [{"handle": "@s1", "group": "causal", "record": {
-               "subject": "node:h1", "predicate": "causes", "object": "node:h2", "negated": True,
-               "causal_language": "no_relationship", "scope": "assertional", "modality": "observed"}}]}),
-}
-
-
 def _sentence(user: str) -> str:
     for sentence in PLANS:
         if sentence in user:
             return sentence
     raise KeyError("fixture has no answer for this sentence")
-
-
-# Semantic alignments for the three fixture sentences, as a model would propose
-# them: quotations only, no offsets, and labels that are deliberately a mixed
-# bag - a clean copy, a resolved coreference with a second source span, a
-# dropped hedge and a role with no source at all - so the resolver and every
-# guard have something real to act on offline.
-ALIGNMENTS = {
-    CAUSAL: [
-        {"role": "source_entity", "source_quotations": ["Planting Ammophila breviligulata"],
-         "sentence_quotations": ["Planting Ammophila breviligulata"], "operations": ["COPY"]},
-        {"role": "target_entity", "source_quotations": ["mean dune height"],
-         "sentence_quotations": ["mean dune height"], "operations": ["COPY"]},
-        {"role": "predicate", "source_quotations": ["increased"],
-         "sentence_quotations": ["increased"], "operations": ["COPY"]},
-        {"role": "direction", "source_quotations": ["increased"],
-         "sentence_quotations": ["increased"], "operations": ["COPY"]},
-        {"role": "quantity",
-         "source_quotations": ["by 0.4 m (95% CI 0.2 to 0.6)"],
-         "sentence_quotations": ["by 0.4 m (95% CI 0.2 to 0.6)"], "operations": ["COPY"]},
-        {"role": "temporal_context", "source_quotations": ["after two growing seasons"],
-         "sentence_quotations": ["after two growing seasons"], "operations": ["COPY"]},
-        {"role": "experimental_context",
-         "source_quotations": ["We planted Ammophila breviligulata in twelve plots"],
-         "sentence_quotations": ["Planting Ammophila breviligulata"],
-         "operations": ["MERGE", "REORDER"], "note": "the treatment named in the methods"},
-        {"role": "spatial_context", "implicit": True,
-         "implicit_reason": "the sentence names no site; the article says only \"a degraded "
-                            "foredune\" in the methods",
-         "sentence_quotations": ["dune"], "operations": ["INFER"]},
-    ],
-    GUIDANCE: [
-        {"role": "source_entity", "source_quotations": ["fencing"],
-         "sentence_quotations": ["fence"], "operations": ["NORMALIZE"]},
-        {"role": "target_entity", "source_quotations": ["browsing of the culms"],
-         "sentence_quotations": ["browsing of the culms"], "operations": ["COPY"]},
-        {"role": "predicate", "source_quotations": ["reduces"],
-         "sentence_quotations": ["reduces"], "operations": ["COPY"]},
-        {"role": "population_context",
-         "source_quotations": ["Ammophila breviligulata", "new Ammophila breviligulata plantings"],
-         "sentence_quotations": ["new Ammophila breviligulata plantings"],
-         "operations": ["RESOLVE_COREFERENCE", "MERGE"],
-         "note": "\"the culms\" are the plantings' culms, named earlier in the passage"},
-        {"role": "attribution", "implicit": True,
-         "implicit_reason": "the recommendation is the authors' own claim, not marked in the text",
-         "sentence_quotations": ["Managers should"], "operations": ["EXPLICITATE"]},
-    ],
-    NULL: [
-        {"role": "source_entity", "source_quotations": ["Fencing"],
-         "sentence_quotations": ["Fencing"], "operations": ["COPY"]},
-        {"role": "target_entity", "source_quotations": ["the cover of Cakile edentula"],
-         "sentence_quotations": ["the cover of Cakile edentula"], "operations": ["COPY"]},
-        {"role": "negation", "source_quotations": ["did not change"],
-         "sentence_quotations": ["did not change"], "operations": ["COPY"]},
-        {"role": "predicate", "source_quotations": ["change"],
-         "sentence_quotations": ["change"], "operations": ["COPY"]},
-    ],
-}
 
 
 CONTROLLED = {

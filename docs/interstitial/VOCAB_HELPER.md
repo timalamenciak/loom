@@ -10,15 +10,15 @@ sources** (each annotation's grounding audit; TS4NFDI again only through
 `lookup`, with its cache), and the **proposal destination** (a WARP working
 copy, given only when applying).
 
-```powershell
-python manage.py interstitial warp_vocab collect web_data/<paper id> papers/<paper id> exports/x.warp.review.yaml --workspace vocab_review
+```bash
+python manage.py interstitial warp_vocab collect media/interstitial/papers/<paper id> papers/<paper id> exports/x.warp.review.yaml --workspace vocab_review
 ```
 
-```powershell
+```bash
 python manage.py interstitial warp_vocab lookup --workspace vocab_review
 ```
 
-```powershell
+```bash
 python manage.py interstitial warp_vocab apply --workspace vocab_review --destination C:/path/to/warp-working-copy
 ```
 

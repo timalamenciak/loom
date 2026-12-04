@@ -503,7 +503,7 @@ def fit_metrics(
             per_group.setdefault(group.name, Counter()).update(
                 classify(schema, statement, group.statement_class)
             )
-    support = Counter()
+    support: Counter[str] = Counter()
     for node in records.get("nodes") or []:
         defined = node["id"] in {
             d["node"] for d in records.get("node_definitions") or []

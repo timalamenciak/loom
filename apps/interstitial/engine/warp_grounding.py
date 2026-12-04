@@ -183,7 +183,9 @@ class WarpGrounder:
                                            "templates": self.template_menu()}, finding_id)
             plan, calls = planned["payload"], [planned["call"]]
         templates = node_templates(self.schema)
-        nodes, items, warnings = [], [], []
+        nodes, warnings = [], []
+        # (the node entry a filler belongs to, or None for a plain term; concept; target)
+        items: list[tuple[dict[str, Any] | None, dict[str, Any], Target]] = []
         for position, node in enumerate(plan.get("nodes") or [], 1):
             template_id = node.get("template") or ""
             # Handles are positional, so a re-plan that keeps the same nodes
@@ -209,11 +211,12 @@ class WarpGrounder:
             cls, slot = SLOT_TARGETS[term["target"]]
             items.append((None, {**term, "kind": "other", "var": term["target"]},
                           slot_target(self.schema, cls, slot)))
-        pending = []
+        pending: list[tuple[dict[str, Any], Target | None]] = []
         for owner, concept, target in items:
             evidence = normalize(concept.get("evidence_text", ""))
             if not evidence or evidence not in normalize(sentence):
-                record = {"concept": concept, "target": target.as_dict(), "decision": {"action": "hold"},
+                record: dict[str, Any] = {"concept": concept, "target": target.as_dict(),
+                                          "decision": {"action": "hold"},
                           "problems": ["evidence is not in the reviewed sentence"], "owner": owner}
                 pending.append((record, None))
                 continue
@@ -243,10 +246,10 @@ class WarpGrounder:
             if len(rows) != len(to_decide) or set(decisions) != {str(i) for i, _ in to_decide}:
                 raise ValueError("Term reconciliation returned missing, duplicate or unknown item IDs")
         selected, proposals, unresolved = {}, [], []
-        for i, (record, target) in enumerate(pending):
+        for i, (record, decided) in enumerate(pending):
             concept = record["concept"]
-            if target is not None:
-                decision, problems = guard(concept, decisions[str(i)], record["search"], target, self.prefixes)
+            if decided is not None:
+                decision, problems = guard(concept, decisions[str(i)], record["search"], decided, self.prefixes)
                 record.update(decision=decision, problems=problems)
             decision = record["decision"]
             record["lookup_complete"] = bool(record.get("search")) and not record["search"]["errors"]
@@ -256,8 +259,8 @@ class WarpGrounder:
                                                                      "provider", "ontology", "kind",
                                                                      "source_url", "retrieval_url")}
                 record["value"] = chosen["id"]
-            elif decision["action"] == "propose":
-                proposals.append(proposal(concept, decision, target, finding_id))
+            elif decision["action"] == "propose" and decided is not None:  # held items have no target
+                proposals.append(proposal(concept, decision, decided, finding_id))
                 record["proposal"] = proposals[-1]["id"]
             if "value" not in record:
                 unresolved.append({"label": concept["label"], "target": record["target"]["path"],

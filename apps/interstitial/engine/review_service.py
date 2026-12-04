@@ -25,6 +25,7 @@ import copy
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable
 
 import yaml
 
@@ -149,8 +150,10 @@ class ReviewService:
 
     def __init__(self, *, config, store, engine, submit, warp=None, warp_for=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
-                 reviewer=None, logger=None, switches=None):
+                 reviewer=None, logger=None, switches=None) -> None:
         self.config = config
+        # Rereads `config` before each use when set (Loom's model endpoints).
+        self.config_source: Callable[[], Any] | None = None
         self.store = store
         self.engine = engine
         self.submit = submit

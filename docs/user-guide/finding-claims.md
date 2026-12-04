@@ -5,8 +5,9 @@ with the passage that makes it.
 
 ## What to look for
 
-Each predicate group answers a different kind of question. The buttons under
-**New statement** describe their groups; common ones are:
+Each predicate group answers a different kind of question. In the manual
+workflow, the buttons under **New statement** describe their groups; common
+ones are:
 
 - **Causal**: one state, change or process makes a difference to another
   ("nitrogen addition increased grass biomass").
@@ -23,7 +24,9 @@ Each predicate group answers a different kind of question. The buttons under
   definition (of degradation, of effectiveness).
 
 Your project may use a WARP release with other groups; every group it has
-appears as a button.
+appears as a button. In the interstitial sentences workflow you choose the
+group once per paper, before sentences are generated, and the model looks
+only for claims of that group.
 
 ## Where claims are
 

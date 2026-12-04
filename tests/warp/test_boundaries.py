@@ -79,3 +79,16 @@ def test_the_two_workflows_do_not_import_each_other():
         if module.startswith(other)
     ]
     assert not problems, problems
+
+
+def test_application_code_never_imports_the_tests():
+    """The Docker image ships `apps/` and `loom/` without `tests/`, so a
+    feature that imports a test module works in a checkout and fails there."""
+    problems = [
+        f"{path.relative_to(LOOM_ROOT)}: {module}"
+        for package in ("apps", "loom")
+        for path in sorted((LOOM_ROOT / package).rglob("*.py"))
+        for module in imported_modules(path)
+        if module.split(".")[0] == "tests"
+    ]
+    assert not problems, problems

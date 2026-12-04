@@ -154,6 +154,14 @@ class SlotView:
     def authorable(self) -> bool:
         return self.role == "authored"
 
+    @property
+    def target(self) -> str:
+        """The class a class or reference slot holds: its range, always set
+        for those kinds (`_view` gives them a class range)."""
+        if self.range is None:
+            raise ValueError(f"{self.owner}.{self.name} has no class range")
+        return self.range
+
 
 @dataclass
 class Problem:
@@ -281,7 +289,7 @@ class WarpSchema:
         statement_slots = {g.statements_slot for g in self.groups}
         found = []
         for name in self.induced("StatementSet"):
-            view = self.slot("StatementSet", name)
+            view = self.induced_slot("StatementSet", name)
             if (
                 name in statement_slots
                 or not view.authorable
@@ -289,8 +297,8 @@ class WarpSchema:
                 or not view.multivalued
             ):
                 continue
-            key = next((s.name for s in self.slots(view.range) if s.identifier), "id")
-            found.append(Collection(name, view.range, key))
+            key = next((s.name for s in self.slots(view.target) if s.identifier), "id")
+            found.append(Collection(name, view.target, key))
         return tuple(found)
 
     def collection(self, name: str) -> Collection:
@@ -417,8 +425,17 @@ class WarpSchema:
             self._views[key] = view
             return view
 
+    def induced_slot(self, class_name: str, slot_name: str) -> SlotView:
+        """The view of a slot `induced` lists for the class, so it exists."""
+        view = self.slot(class_name, slot_name)
+        if view is None:
+            raise KeyError(f"{class_name} has no slot {slot_name!r}")
+        return view
+
     def slots(self, class_name: str) -> list[SlotView]:
-        return [self.slot(class_name, name) for name in self.induced(class_name)]
+        return [
+            self.induced_slot(class_name, name) for name in self.induced(class_name)
+        ]
 
     def _view(self, owner: str, slot: Any) -> SlotView:
         ranges = tuple(
@@ -457,7 +474,7 @@ class WarpSchema:
             allowed_prefixes=prefixes,
         )
         view.role = self._role(owner, slot, view)
-        if kind == "reference":
+        if kind == "reference" and primary is not None:  # a reference has a class range
             view.reference_target = self._reference_target(primary)
         return view
 
@@ -717,7 +734,7 @@ class WarpSchema:
                 if isinstance(item, dict):
                     yield from self.walk(
                         item,
-                        view.range,
+                        view.target,
                         f"{here}[{index}]" if isinstance(value, list) else here,
                     )
 

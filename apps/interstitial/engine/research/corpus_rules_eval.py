@@ -141,7 +141,8 @@ class Item:
         return self.finding.doc_id
 
     @property
-    def analysis(self) -> dict[str, Any] | None:
+    def analysis(self) -> dict[str, Any]:
+        # `items_of` admits only findings that carry a parse.
         return self.finding.parse
 
 
@@ -461,7 +462,7 @@ def evaluate(rules: Sequence[dict[str, Any]], items: Sequence[Item], *,
                         for reason in (entry.get("reasons") or [])],
             "comparison": comparison,
         })
-    out = {
+    out: dict[str, Any] = {
         "format": REPORT_FORMAT, "version": EVAL_VERSION, "rules_version":
             corpus_rules.RULES_VERSION, "name": name, "at": now(),
         "reference_level": reference_level,
@@ -647,7 +648,7 @@ def _llm(rows: Sequence[dict[str, Any]],
          tokens: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
     """Calls and tokens the rules would have made unnecessary, as an attribution."""
     covered = [row for row in rows if row["comparison"]["produced"]]
-    out = {"items": len(rows), "calls_avoided": len(covered),
+    out: dict[str, Any] = {"items": len(rows), "calls_avoided": len(covered),
            "calls_still_needed": len(rows) - len(covered),
            "call_reduction": _ratio(len(covered), len(rows)),
            "note": "one call per item in the rule-first arm. This is arithmetic over the "
@@ -900,7 +901,7 @@ def sweep(rules: Sequence[dict[str, Any]], findings: Sequence[Any], *,
     for size in sizes:
         if size < 1 or size > len(documents):
             continue
-        runs = []
+        runs: list[dict[str, Any]] = []
         for iteration in range(iterations):
             sampler = random.Random(f"{seed}-{size}-{iteration}")
             sample = set(sampler.sample(documents, size))
@@ -1141,7 +1142,7 @@ def _readme(report: dict[str, Any], files: Sequence[dict[str, Any]] = ()) -> str
         f"- library: {len(report.get('library') or [])} rule(s), digest "
         f"`{report.get('library_digest')}`",
         f"- reference level: `{report.get('reference_level')}` - "
-        f"{REFERENCE_LEVELS.get(report.get('reference_level'), '')}",
+        f"{REFERENCE_LEVELS.get(str(report.get('reference_level')), '')}",
         f"- reference validated: **{report.get('reference_validated')}**",
         "",
         "## Headline",

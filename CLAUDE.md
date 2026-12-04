@@ -257,10 +257,12 @@ python manage.py import_llm_endpoints                    # copy web_models.yaml 
 pytest -m slow                                           # tests that run WARP's scripts for real
 ```
 
-`./validate.sh` runs, as **blocking** gates: `ruff check`, `black --check`, the
-migration-drift check, the Django `--deploy` check (`--fail-level WARNING`,
-`loom.settings.prod`), and `pytest` with a **coverage floor of 85%**. It runs
-`pip-audit` and `mypy apps/ loom/` as **advisory** (non-blocking), matching CI.
+`./validate.sh` runs, as **blocking** gates: the spaCy model check, `ruff
+check`, `black --check`, the migration-drift check, the Django `--deploy`
+check (`--fail-level WARNING`, `loom.settings.prod`), `mkdocs build --strict`,
+`mypy apps/ loom/` (pinned in the `dev` extra), and `pytest` with a
+**coverage floor of 85%**. It runs `pip-audit` as **advisory**
+(non-blocking), matching CI. Install `.[dev,nlp,docs]` to run it.
 
 ---
 
@@ -326,9 +328,9 @@ Before making changes:
 Before finishing any task:
 - Auto-fix formatting first: `ruff check --fix .` and `black .`.
 - Then run the single quality gate: `./validate.sh` (mirrors CI: ruff, black,
-  migration drift, deploy check, and pytest with the 85% coverage floor; runs
-  pip-audit and mypy as advisory). This is the source of truth; do not
-  re-enumerate individual checks that can drift from it.
+  migration drift, deploy check, docs build, mypy, and pytest with the 85%
+  coverage floor; runs pip-audit as advisory). This is the source of truth; do
+  not re-enumerate individual checks that can drift from it.
 - If `pre-commit` or `bandit` is configured for the repo, run it as well.
 - Do not report a task complete while `./validate.sh` is red, or with any
   outstanding lint or format errors.

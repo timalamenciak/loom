@@ -450,7 +450,7 @@ def parse(text: str, *, grammar: str | None = None) -> dict[str, Any]:
                                        "grammar; it was not resolved",
                             "readings": _readings(tree)}]}
     statement, problems = _statement_of(tree)
-    if problems:
+    if problems or statement is None:
         return {**result, "ast": _ast(tree), "errors": problems}
     return {**result, "status": "parsed", "statement": statement,
             "record": statement.as_dict(), "ast": _ast(tree), "errors": []}
@@ -501,7 +501,7 @@ def _statement_of(tree: Any) -> tuple[Statement | None, list[dict[str, Any]]]:
                              "value": item.filler.text, "allowed": list(values),
                              "message": f"{item.key} takes a controlled value, one of "
                                         + ", ".join(values)})
-    if problems:
+    if problems or source is None or target is None or predicate is None:
         return None, problems
     return Statement(source=source, predicate=predicate, target=target, modality=modality,
                      negated=negated, contexts=tuple(contexts)), []
@@ -582,7 +582,7 @@ def ground(statement: Statement, terms: Sequence[dict[str, Any]], *,
     for term in terms or []:
         if term.get("id") and term.get("label"):
             by_label.setdefault(_fold(term["label"]), []).append(term)
-    report = {"version": CNL_FORMAT, "matched": {}, "unresolved": [], "conflicts": [],
+    report: dict[str, Any] = {"version": CNL_FORMAT, "matched": {}, "unresolved": [], "conflicts": [],
               "reused": [], "validated": bool(validated)}
 
     def resolve(role: str, filler: Filler) -> Filler:

@@ -243,7 +243,7 @@ less certain by a hedge.
 
 ## Testing a sentence
 
-```powershell
+```bash
 python manage.py interstitial warp_cli cnl "[fencing] MAY PREVENTS [browsing of culms] ."
 ```
 

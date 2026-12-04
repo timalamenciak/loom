@@ -1,5 +1,7 @@
 # Data model
 
+*Technical documentation, for developers.*
+
 Loom keeps a thin relational layer for what it queries (who, which document,
 which group and status, when) and stores WARP content as JSONB exactly as the
 form bound it. WARP slots are never columns, so a new WARP release needs no
@@ -7,10 +9,12 @@ migration.
 
 ## Accounts and projects
 
-**User** (`accounts`): Django's user, plus `orcid`, which identifies the
-annotator as an `EcoAgent` in exports.
+**User** (`accounts`): Django's user, plus `orcid`. In exports the annotator
+is an `EcoAgent` with their full name (or username); the ORCID is not yet
+written there.
 
-**Project** (`projects`): `name`, `description`, `created_by`,
+**Project** (`projects`): `name`, `description`, `created_by` (the owner,
+who alone changes the project's settings),
 `warp_commit` (the pinned WARP release), `interstitial_enabled`,
 `interstitial_settings` (JSONB: default predicate group, models, judge and
 controlled-language switches).
@@ -20,12 +24,14 @@ controlled-language switches).
 
 **Document**: `project`, `source` (PDF upload, RIS import, manual), `pdf_file`,
 `sha256`, bibliographic fields (`title`, `authors`, `year`, `doi`, `journal`,
-`abstract`) and `ris_raw`. These become the statements' `EcoDocument`.
+`abstract`) and `ris_raw`. These become the statements' `EcoDocument`. For
+a PDF upload, the fields Crossref establishes replace the uploaded ones once
+the PDF is converted (`apps/documents/bibliography.py`).
 
 **Assignment**: `project`, `document`, `annotator`, `assigned_by`,
 `workflow`, `status` (`assigned`, `in_progress`, `submitted`, `reviewed`,
-`returned`), and `validation_issues` (what the annotator's submission
-flagged, for the reviewer).
+`returned`), `has_validation_issues` and `validation_issues` (what the
+annotator's submission flagged, for the reviewer).
 
 **WorkSession**: `assignment`, `annotator`, `started_at`, `ended_at`,
 `active_seconds`, `idle_seconds`, `open_seconds`, `source`. Only
@@ -75,7 +81,7 @@ annotators of one paper never collide.
 
 ## Interstitial (`interstitial`)
 
-**InterstitialPaper**: `identifier`, `assignment`, `state` (JSONB: the
+**InterstitialPaper**: `identifier`, `assignment` (one to one), `state` (JSONB: the
 paper's sentences, verifications, fits and acceptances), `predicate_group`,
 `busy`, `warp_commit`. Working files live in
 `MEDIA_ROOT/interstitial/papers/<identifier>/`.
@@ -83,15 +89,26 @@ paper's sentences, verifications, fits and acceptances), `predicate_group`,
 **InterstitialJob**: one step of a paper for the worker: `paper`, `step`,
 `profile`, `status`, `requested_by`, `error`, timestamps.
 
-**LLMEndpoint**: a model the workflow may call: `key`, `label`, `backend`,
-`model`, `base_url`, `api_key` or `api_key_env`, and its generation settings
-and defaults.
+**LLMEndpoint**: a model the workflow may call: `key`, `label`, `enabled`,
+`backend`, `model`, `base_url`, `api_key` or `api_key_env`, its generation
+settings, and whether it is the default for each step (`default_extract`,
+`default_annotate`, `default_judge`).
 
 ## Audit (`audit`)
 
 **AuditEvent**: `actor`, `ts`, `action` (for example
 `annotation.statement.create`, `annotation.statement.status`,
-`assignment.submit`, `annotation.export`, `annotation.import`,
-`project.warp.upgrade`), `target_type`, `target_id`, and `diff` (JSONB: what
+`assignment.submit`, `assignment.review`, `assignment.return`,
+`annotation.export`, `annotation.import`, `project.warp.upgrade`,
+`interstitial.paper.open`, `interstitial.paper.restart`, `interstitial.job.done`,
+`interstitial.export`), `target_type`, `target_id`, and `diff` (JSONB: what
 changed; for exports and imports, the file's SHA-256, the WARP commit and the
 exporter or format version). Append-only.
+
+A reviewer's note is not copied anywhere else: the annotator's queue and work
+pages read it from the latest `assignment.return` event of a returned
+assignment (`projects.services.return_notes`).
+
+An interstitial paper started again is detached from its assignment
+(`InterstitialPaper.assignment` set to null) rather than deleted; its
+`interstitial.paper.restart` event names the paper it replaced.

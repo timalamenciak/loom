@@ -100,6 +100,29 @@ def test_deciding_on_a_submitted_assignment(client, aset, people, statement):
         services.decide(assignment, people["rita"], "reviewed")
 
 
+def test_the_annotator_sees_why_their_work_came_back(client, aset, people, statement):
+    services.submit(aset, people["annie"])
+    services.decide(aset.assignment, people["rita"], "returned", "add the evidence")
+    client.force_login(people["annie"])
+    page = client.get(
+        reverse(
+            "annotate", args=[aset.assignment.project_id, aset.assignment.document_id]
+        )
+    )
+    assert page.context["return_note"]["note"] == "add the evidence"
+    assert b"Returned for more work" in page.content
+    assert b"add the evidence" in client.get(reverse("my-queue")).content
+
+    # Once resubmitted, the note no longer applies.
+    services.submit(aset, people["annie"])
+    page = client.get(
+        reverse(
+            "annotate", args=[aset.assignment.project_id, aset.assignment.document_id]
+        )
+    )
+    assert page.context["return_note"] is None
+
+
 def test_nothing_finished_is_not_exported(client, aset, people, statement):
     client.force_login(people["annie"])
     refused = client.get(reverse("annotation-export", args=[aset.pk]))
