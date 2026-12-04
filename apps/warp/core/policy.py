@@ -32,6 +32,8 @@ VERDICT_SLOT = "direction"
 # document rather than from the annotation of a statement.
 NODE_CLASS = "CausalNode"
 NODE_DEFINITION_CLASS = "NodeDefinition"
+# NodeDefinition slots a form posts as such; the rest are refinements.
+NODE_DEFINITION_OWN = ("node", "template", "fillers")
 DOCUMENT_CLASS = "EcoDocument"
 AGENT_CLASS = "EcoAgent"
 FRAME_SUPPLIED = frozenset({NODE_CLASS, NODE_DEFINITION_CLASS, DOCUMENT_CLASS})

@@ -2,8 +2,10 @@
 
 A project pins one approved release (`Project.warp_commit`), chosen from the
 registry's default when the project is made. Moving it to another approved
-release is an owner's decision taken from an upgrade report; interstitial
-papers stay on the release they were created against.
+release is an owner's decision taken from an upgrade report. Manual
+annotations still open for editing move with the project when everything in
+them binds against the new release; submitted ones, and interstitial papers,
+stay on the release they were made on.
 """
 
 from __future__ import annotations
@@ -117,16 +119,57 @@ def upgrade_report(project, commit: str) -> dict:
             .distinct()
         ),
         "default_group_lost": bool(default_group) and default_group not in groups,
+        **_manual_report(project, commit),
     }
+
+
+def _manual_report(project, commit: str) -> dict:
+    """Which manual annotations move: those still open for editing whose
+    nodes, records and statements all bind against `commit`."""
+    from apps.annotation import services as manual
+    from apps.annotation.models import AnnotationSet
+    from apps.projects.policies import EDITABLE_ASSIGNMENT_STATUSES
+    from apps.warp.core import warp_adapter
+
+    sets = (
+        AnnotationSet.objects.filter(assignment__project=project)
+        .exclude(warp_commit=commit)
+        .select_related("assignment__document", "assignment__annotator")
+        .order_by("pk")
+    )
+    moving, staying = [], []
+    schema = None
+    for aset in sets:
+        assignment = aset.assignment
+        entry = {
+            "set": aset.pk,
+            "assignment": assignment.pk,
+            "document": assignment.document.title,
+            "annotator": assignment.annotator.username,
+            "problems": [],
+        }
+        if assignment.status not in EDITABLE_ASSIGNMENT_STATUSES:
+            entry["problems"] = [
+                f"{assignment.get_status_display().lower()} work stays"
+            ]
+            staying.append(entry)
+            continue
+        if schema is None:
+            schema = warp_adapter.open_schema(warp_snapshot.load(commit=commit))
+        entry["problems"] = manual.rebinding_problems(aset, schema)
+        (staying if entry["problems"] else moving).append(entry)
+    return {"manual_moving": moving, "manual_staying": staying}
 
 
 @transaction.atomic
 def upgrade_pin(project, commit: str, actor) -> dict:
     """Move the project to `commit`; returns the report it was moved on.
 
-    New papers use the new release. Existing interstitial papers keep the
-    release they were created against, so their fits stay reproducible. A
-    default predicate group the new release lacks is cleared."""
+    New papers and annotations use the new release. Open manual annotations
+    that bind against it move with the project and are checked again;
+    submitted ones and existing interstitial papers keep the release they were
+    made on, so their reviews and fits stay reproducible. A default predicate
+    group the new release lacks is cleared."""
     report = upgrade_report(project, commit)
     if report["same"]:
         return report
@@ -138,5 +181,13 @@ def upgrade_pin(project, commit: str, actor) -> dict:
         project.interstitial_settings = settings
         fields.append("interstitial_settings")
     project.save(update_fields=fields)
+    if report["manual_moving"]:
+        from apps.annotation import services as manual
+        from apps.annotation.models import AnnotationSet
+
+        for aset in AnnotationSet.objects.filter(
+            pk__in=[entry["set"] for entry in report["manual_moving"]]
+        ):
+            manual.move_release(aset, commit, actor)
     emit(actor, "project.warp.upgrade", "Project", project.pk, diff=report)
     return report

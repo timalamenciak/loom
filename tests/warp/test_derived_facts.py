@@ -51,6 +51,8 @@ def test_every_frame_name_exists(warp_schema):
         policy.PROPOSITION_CLASS,
     ):
         assert name in classes, name
+    for name in policy.NODE_DEFINITION_OWN:
+        assert warp_schema.slot(policy.NODE_DEFINITION_CLASS, name) is not None, name
     for name in (*policy.JUDGEMENT_SLOTS, policy.VERDICT_SLOT):
         assert warp_schema.slot(policy.STATEMENT_CLASS, name) is not None, name
     for owner, name in policy.SLOT_TARGETS.values():

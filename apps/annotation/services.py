@@ -632,6 +632,122 @@ def submit(aset: AnnotationSet, user) -> list[str]:
     return issues
 
 
+# ── moving to another release ────────────────────────────────────────────────
+
+
+def form_data(
+    schema, kind: str, key: str, record: Mapping[str, Any], definition=None
+) -> dict[str, str]:
+    """A node (`kind` "nodes"), supporting record ("collection", `key` its
+    collection) or statement ("group", `key` its group) as the form data the
+    functions above take. Raises Invalid when the release lacks the key."""
+    if kind == "nodes":
+        data = binding.flatten(schema, policy.NODE_CLASS, record)
+        definition = definition or {}
+        if definition.get("template"):
+            data["definition__template"] = definition["template"]
+            for i, filler in enumerate(definition.get("fillers") or []):
+                data[f"definition__fillers__{i}__var"] = filler["var"]
+                data[f"definition__fillers__{i}__value"] = filler["value"]
+            # The node, template and fillers are posted as such; the rest
+            # (refinements) as NodeDefinition's own fields.
+            rest = {
+                k: v
+                for k, v in definition.items()
+                if k not in policy.NODE_DEFINITION_OWN
+            }
+            data.update(
+                {
+                    f"definition__{k}": v
+                    for k, v in binding.flatten(
+                        schema, policy.NODE_DEFINITION_CLASS, rest
+                    ).items()
+                }
+            )
+        return data
+    if kind == "collection":
+        return binding.flatten(schema, collection_of(schema, key).class_name, record)
+    group, fields = statement_fields(schema, key)
+    return binding.flatten(schema, group.statement_class, record, fields)
+
+
+def bind_errors(
+    aset, schema, kind: str, key: str, data, known, handle: str = "node:h0"
+) -> dict[str, str]:
+    """What binding `data` as its form would refuse; nothing is written."""
+    try:
+        if kind == "nodes":
+            bound = binding.bind(schema, policy.NODE_CLASS, data, handles=known)
+            errors = dict(bound.errors)
+            try:
+                bind_definition(schema, aset, handle, data)
+            except Invalid as invalid:
+                errors.update(invalid.errors)
+            return errors
+        if kind == "collection":
+            collection = collection_of(schema, key)
+            return dict(
+                binding.bind(schema, collection.class_name, data, handles=known).errors
+            )
+        group, fields = statement_fields(schema, key)
+        return dict(
+            binding.bind(
+                schema, group.statement_class, data, handles=known, fields=fields
+            ).errors
+        )
+    except Invalid as invalid:
+        return invalid.errors
+
+
+def rebinding_problems(aset: AnnotationSet, schema) -> list[str]:
+    """What of the set another release (`schema`) would refuse: each node,
+    record and statement bound again as its form would post it."""
+    known = handles(aset, schema)
+    rows = (
+        [("nodes", "", n.handle, n.record, n.definition) for n in aset.nodes.all()]
+        + [
+            ("collection", r.collection, r.handle, r.record, None)
+            for r in aset.records.all()
+        ]
+        + [("group", s.group, s.handle, s.record, None) for s in aset.statements.all()]
+    )
+    problems = []
+    for kind, key, handle, record, definition in rows:
+        try:
+            data = form_data(schema, kind, key, record, definition)
+            errors = bind_errors(aset, schema, kind, key, data, known, handle)
+        except Invalid as invalid:
+            errors = invalid.errors
+        problems += [
+            f"{handle}: {reason}" if field == "*" else f"{handle} {field}: {reason}"
+            for field, reason in errors.items()
+        ]
+    return problems
+
+
+@transaction.atomic
+def move_release(aset: AnnotationSet, commit: str, user) -> None:
+    """Move the set to another approved release: every statement is checked
+    again against it and WARP's checks of the whole set are queued. Statuses
+    stay; an export still refuses any statement that no longer passes."""
+    from . import checking
+
+    before = aset.warp_commit
+    aset.warp_commit = commit
+    aset.save(update_fields=["warp_commit", "updated_at"])
+    schema = schema_of(aset)
+    for statement in aset.statements.all():
+        check_statement(statement, schema)
+    checking.request(aset)
+    emit(
+        user,
+        "annotation.release.move",
+        "AnnotationSet",
+        aset.pk,
+        {"from": before, "to": commit},
+    )
+
+
 DECISIONS = {
     "reviewed": Assignment.STATUS_REVIEWED,
     "returned": Assignment.STATUS_RETURNED,

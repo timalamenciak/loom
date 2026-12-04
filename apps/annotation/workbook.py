@@ -21,7 +21,7 @@ from django.utils import timezone
 from apps.audit.services import emit
 from apps.documents.models import TextSpan
 from apps.documents.services import create_span, find_passage
-from apps.warp.core import binding, excel, policy
+from apps.warp.core import excel, policy
 
 from . import fragments, services
 from .models import AnnotationSet, Statement
@@ -105,31 +105,7 @@ def _rewrite(value: Any, handles: dict[str, str]) -> Any:
 
 def _data(schema, item: excel.Item) -> dict[str, str]:
     """The item as the form data its services take."""
-    if item.kind == "nodes":
-        data = binding.flatten(schema, policy.NODE_CLASS, item.record)
-        definition = item.definition or {}
-        if definition.get("template"):
-            data["definition__template"] = definition["template"]
-            for i, filler in enumerate(definition.get("fillers") or []):
-                data[f"definition__fillers__{i}__var"] = filler["var"]
-                data[f"definition__fillers__{i}__value"] = filler["value"]
-            rest = {
-                k: v for k, v in definition.items() if k not in excel.DEFINITION_OWN
-            }
-            data.update(
-                {
-                    f"definition__{k}": v
-                    for k, v in binding.flatten(
-                        schema, policy.NODE_DEFINITION_CLASS, rest
-                    ).items()
-                }
-            )
-        return data
-    if item.kind == "collection":
-        collection = services.collection_of(schema, item.key)
-        return binding.flatten(schema, collection.class_name, item.record)
-    group, fields = services.statement_fields(schema, item.key)
-    return binding.flatten(schema, group.statement_class, item.record, fields)
+    return services.form_data(schema, item.kind, item.key, item.record, item.definition)
 
 
 def _existing(aset: AnnotationSet, item: excel.Item):
@@ -151,22 +127,9 @@ def _describe(item: excel.Item) -> str:
 
 def _bound_errors(aset, schema, item, handles) -> dict[str, str]:
     """What binding the item, as a form, would refuse (nothing written)."""
-    data = _data(schema, item)
-    if item.kind == "nodes":
-        bound = binding.bind(schema, policy.NODE_CLASS, data, handles=handles)
-        errors = dict(bound.errors)
-        try:
-            services.bind_definition(schema, aset, "node:h0", data)
-        except services.Invalid as invalid:
-            errors.update(invalid.errors)
-        return errors
-    if item.kind == "collection":
-        collection = services.collection_of(schema, item.key)
-        return binding.bind(schema, collection.class_name, data, handles=handles).errors
-    group, fields = services.statement_fields(schema, item.key)
-    return binding.bind(
-        schema, group.statement_class, data, handles=handles, fields=fields
-    ).errors
+    return services.bind_errors(
+        aset, schema, item.kind, item.key, _data(schema, item), handles
+    )
 
 
 def plan(aset: AnnotationSet, content: bytes) -> dict[str, Any]:

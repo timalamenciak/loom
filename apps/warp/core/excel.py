@@ -42,7 +42,7 @@ ENUMS = "enums"
 VAR = "var:"
 DEFINITION = "definition."
 # NodeDefinition's slots that the nodes sheet spells another way.
-DEFINITION_OWN = ("node", "template", "fillers")
+DEFINITION_OWN = policy.NODE_DEFINITION_OWN
 
 
 class WorkbookError(ValueError):

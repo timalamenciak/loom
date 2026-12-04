@@ -1,8 +1,8 @@
 # Changelog
 
 All notable changes to Loom are documented here. The project follows
-Semantic Versioning. Application versions are independent of CAMO schema
-versions.
+Semantic Versioning. Application versions are independent of WARP releases,
+which are pinned per project.
 
 ---
 
@@ -282,6 +282,17 @@ the default one.
 - **Workers.** At most `WARP_MAX_WORKERS` (default 2) persistent WARP worker
   processes run at once, least recently used closed first. A worker asked for
   by path no longer collapses every path onto one worker.
+
+### Hand annotations move with their project's WARP release
+
+Moving a project to another approved release now takes its manual
+annotations with it: each one still open for editing whose nodes, records
+and statements all bind against the new release moves, every statement is
+checked again, and WARP's checks of the whole annotation are queued
+(`annotation.release.move` in the audit log). Statuses stay; an export still
+refuses a statement that no longer passes. Submitted work, and annotations
+with something the new release refuses, keep the release they were made on;
+the upgrade report on the project's WARP page lists them with the reasons.
 
 ### CAMO apps removed
 
