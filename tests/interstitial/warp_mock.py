@@ -40,7 +40,7 @@ def extract(user: str) -> dict[str, Any]:
     for index, (section, sentence) in enumerate(_sentences(text)[:12], 1):
         kind = "null_result" if re.search(r"did not|no effect", sentence, re.I) else "result"
         findings.append({"finding_id": f"f{index}", "sentence": sentence, "kind": kind,
-                         "topics": ["cause_effect"], "attribution": "authors_data",
+                         "topics": ["causal"], "attribution": "authors_data",
                          "source_span": {"section": section, "text": sentence}})
     return {"findings": findings}
 

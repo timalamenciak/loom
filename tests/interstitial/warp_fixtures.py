@@ -74,11 +74,11 @@ def article_markdown() -> str:
     return ARTICLE.format(causal=CAUSAL, guidance=GUIDANCE, null=NULL)
 
 FINDINGS = [
-    {"sentence": CAUSAL, "kind": "result", "topics": ["cause_effect"], "attribution": "authors_data",
+    {"sentence": CAUSAL, "kind": "result", "topics": ["causal"], "attribution": "authors_data",
      "source_span": {"section": "results", "text": CAUSAL}},
-    {"sentence": GUIDANCE, "kind": "guidance", "topics": ["guidance", "cause_effect"],
+    {"sentence": GUIDANCE, "kind": "guidance", "topics": ["recommendation", "causal"],
      "attribution": "authors_claim", "source_span": {"section": "discussion", "text": GUIDANCE}},
-    {"sentence": NULL, "kind": "null_result", "topics": ["cause_effect"], "attribution": "authors_data",
+    {"sentence": NULL, "kind": "null_result", "topics": ["causal"], "attribution": "authors_data",
      "source_span": {"section": "results", "text": NULL}},
 ]
 
@@ -115,13 +115,13 @@ class FakeWebPipeline:
         started = corpus.now()
         return {"findings": findings, "source_document": copy.deepcopy(SOURCE),
                 "citation": "Restoring a coastal dune (fixture)",
-                "extraction": {"prompt_version": "warp-mode/3#extract", "model": profile,
+                "extraction": {"prompt_version": "warp-mode/4#extract", "model": profile,
                                "conversion": conversion, "predicate_group": predicate_group,
                                "call": {"stop_reason": "end_turn", "attempts": 1},
                                "started_at": started, "completed_at": corpus.now(),
                                "characters_sent": len(article_markdown()),
                                "prompt": corpus.prompt_record(
-                                   "warp-mode/3#extract", "warp-mode/3", "extract",
+                                   "warp-mode/4#extract", "warp-mode/4", "extract",
                                    "Fixture extraction system prompt.", "Article: {{full_text}}",
                                    {"full_text": article_markdown()},
                                    rendered_user="Article: " + article_markdown()),

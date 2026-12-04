@@ -53,6 +53,9 @@ def test_every_frame_name_exists(warp_schema):
         assert name in classes, name
     for name in (*policy.JUDGEMENT_SLOTS, policy.VERDICT_SLOT):
         assert warp_schema.slot(policy.STATEMENT_CLASS, name) is not None, name
+    for owner, name in policy.SLOT_TARGETS.values():
+        slot = warp_schema.slot(owner, name)
+        assert slot is not None and slot.allowed_prefixes, (owner, name)
     # camo_edge_id is gone from WARP; filled by the tool wherever it still appears.
     assert set(policy.TOOL_FILLED) - {"camo_edge_id"} <= slots
     assert (

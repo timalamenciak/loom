@@ -4,7 +4,7 @@ Prompts for annotating articles into WARP (docs/history/dev_plan-11-24-2026.md, 
 and 6). Read at run time by `warp_prompts.py`; editing this file changes the
 run, and the version below is stored with every output.
 
-Prompt version: `warp-mode/3`
+Prompt version: `warp-mode/4`
 
 | Stage | Unit | Input | Output |
 | --- | --- | --- | --- |
@@ -28,6 +28,9 @@ Conventions:
   preserves associational language in fits; extraction is unchanged.
 - `warp-mode/3` extracts atomic sentences only for the predicate group selected
   before generation. The same group is used for subsequent annotation.
+- `warp-mode/4` tags each sentence with topics taken from the WARP release's
+  predicate groups (plus `other`), listed in the prompt, instead of a fixed
+  topic list. Fits made under `warp-mode/3` read as stale.
 
 ---
 
@@ -93,6 +96,9 @@ Selected sentence type: {{predicate_group}}
 
 Extract only atomic claims of this predicate group, as defined above.
 
+Tag each item with every topic it bears on (the selected group among them):
+{{topics}}
+
 Article metadata:
 {{citation}}
 
@@ -121,10 +127,8 @@ Sections chosen by the reviewer, with headings:
           },
           "topics": {
             "type": "array",
-            "items": {
-              "enum": ["cause_effect", "species_interaction", "guidance", "tolerance",
-                       "cost_or_effort", "work_carried_out", "criteria_assessment", "other"]
-            }
+            "description": "the release's predicate groups, and other; filled in by the tool",
+            "items": {"type": "string"}
           },
           "attribution": {"enum": ["authors_data", "authors_claim", "cited"]},
           "cited_source": {"type": "string"},

@@ -72,7 +72,7 @@ def test_single_fragment_derives_and_every_reference_resolves(warp_schema, tmp_p
     result = build(warp_schema, fragments)
     final = result["statement_set"]
     statement = final["causal_statements"][0]
-    assert statement["id"] == "warp:statement/doi-10.9999-dune/f1-s1"
+    assert statement["id"] == "warp:statement/doi-10.9999-dune/p-bbbbbbbbbbbb/f1-s1"
     assert statement["proposition"].startswith("warp:prop/")
     assert statement["reportedIn"] == ["warp:doc/doi-10.9999-dune"]
     assert statement["contributions"][0]["contributor"] == "warp:agent/doi-10.9999-dune/author-1"
@@ -221,7 +221,7 @@ def test_strategy_and_project_derivation(warp_schema, tmp_path):
     final = result["statement_set"]
     statement = final["implementation_statements"][0]
     assert statement["subject"].startswith("node:strategy-")  # canonical strategy
-    assert statement["object"] == "site:doi-10.9999-dune-f1-1"
+    assert statement["object"] == "site:doi-10.9999-dune-p-bbbbbbbbbbbb-f1-1"
     project = final["implementation_propositions"][0]
     assert project["about_project"].startswith("proj:")
     assert statement["proposition"] == project["id"]
@@ -255,3 +255,14 @@ def test_accepted_findings_carry_the_reviewer(warp_schema):
     roles = [c["role"] for c in final["causal_statements"][0]["recordMetadata"]["contributions"]]
     assert roles == ["annotator", "reviewer"]
     assert "warp:agent/reviewer/local-reviewer" in {a["id"] for a in final["agents"]}
+
+
+def test_two_annotations_of_one_paper_never_share_a_statement_id(warp_schema):
+    """warp-tool-identity/2: the same finding and handle in two annotators'
+    work (one paper, one DOI) mint different IDs."""
+    fragments = {"f1": fragment(warp_schema, "f1", [causal()], node_grounding(PLANTING, HEIGHT))}
+    first = wa.Assembler(warp_schema, paper()).assemble(fragments)
+    second = wa.Assembler(warp_schema, paper(), annotation="Assignment 42").assemble(fragments)
+    ids = [r["statement_set"]["causal_statements"][0]["id"] for r in (first, second)]
+    assert ids == ["warp:statement/doi-10.9999-dune/p-bbbbbbbbbbbb/f1-s1",
+                   "warp:statement/doi-10.9999-dune/assignment-42/f1-s1"]

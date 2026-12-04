@@ -69,12 +69,12 @@ def state_for(directory, markdown=ARTICLE):
                                   "warnings": []})
     state["findings"] = [
         {"finding_id": key, "sentence": sentence, "original_sentence": sentence,
-         "kind": "result", "topics": ["cause_effect"], "attribution": "authors_data",
+         "kind": "result", "topics": ["causal"], "attribution": "authors_data",
          "review": "pending", "revision": 0, "annotation": None,
          "checks": {"span_status": "exact"},
          "source_span": {"section": "results", "text": sentence}}
         for key, sentence in SENTENCES.items()]
-    state["extraction"] = {"prompt_version": "warp-mode/3#extract", "conversion": "docling+font",
+    state["extraction"] = {"prompt_version": "warp-mode/4#extract", "conversion": "docling+font",
                            "completed_at": "2026-11-20T10:00:00+00:00",
                            "sections_synthesized": [{"index": entry["index"],
                                                      "heading": entry["heading"]}

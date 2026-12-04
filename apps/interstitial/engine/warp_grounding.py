@@ -42,6 +42,7 @@ from typing import Any, Callable
 
 from apps.interstitial.engine import model_support as support
 from apps.interstitial.engine import warp_prompts
+from apps.warp.core.policy import SLOT_TARGETS
 from apps.warp.core.vocab_sources import (
     digest,
     normalize,
@@ -49,7 +50,6 @@ from apps.warp.core.vocab_sources import (
 )
 from apps.warp.core.warp_identifiers import (
     LOCAL_PREFIXES,
-    SLOT_TARGETS,
     PrefixMap,
     Register,
     Target,

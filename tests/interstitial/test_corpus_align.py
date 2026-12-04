@@ -90,12 +90,12 @@ def state_for(directory, *, which=("f1", "f2", "f3", "f4")):
                                   "provenance": {}, "warnings": []})
     state["findings"] = [
         {"finding_id": key, "sentence": SENTENCES[key], "original_sentence": SENTENCES[key],
-         "kind": "result", "topics": ["cause_effect"], "attribution": "authors_data",
+         "kind": "result", "topics": ["causal"], "attribution": "authors_data",
          "review": "pending", "revision": 0, "annotation": None,
          "checks": {"span_status": "exact"},
          "source_span": {"section": "results", "text": QUOTES[key]}}
         for key in which]
-    state["extraction"] = {"prompt_version": "warp-mode/3#extract", "model": copy.deepcopy(PROFILE),
+    state["extraction"] = {"prompt_version": "warp-mode/4#extract", "model": copy.deepcopy(PROFILE),
                            "conversion": "docling+font", "completed_at": "2026-11-20T10:00:00+00:00",
                            "sections_synthesized": [{"index": s["index"], "heading": s["heading"]}
                                                     for s in sections_of()]}

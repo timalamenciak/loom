@@ -72,12 +72,12 @@ def state_for(directory, *, findings=None, extraction=None, include=None):
                                   "provenance": {}, "warnings": []})
     state["findings"] = findings if findings is not None else [
         {"finding_id": "f1", "sentence": CAUSAL, "original_sentence": CAUSAL, "kind": "result",
-         "topics": ["cause_effect"], "attribution": "authors_data", "review": "pending",
+         "topics": ["causal"], "attribution": "authors_data", "review": "pending",
          "revision": 0, "annotation": None, "checks": {"span_status": "exact"},
          "source_span": {"section": "results", "text": CAUSAL}},
         {"finding_id": "f2", "sentence": "Fencing did not change sea rocket cover.",
          "original_sentence": "Fencing did not change sea rocket cover.", "kind": "null_result",
-         "topics": ["cause_effect"], "attribution": "authors_data", "review": "pending",
+         "topics": ["causal"], "attribution": "authors_data", "review": "pending",
          "revision": 0, "annotation": None, "checks": {"span_status": "exact"},
          "source_span": {"section": "results", "text": NULL}}]
     if extraction is not None:
@@ -86,7 +86,7 @@ def state_for(directory, *, findings=None, extraction=None, include=None):
 
 
 def live_extraction(**overrides):
-    record = {"prompt_version": "warp-mode/3#extract", "code_version": "warp-extract/2",
+    record = {"prompt_version": "warp-mode/4#extract", "code_version": "warp-extract/3",
               "model": copy.deepcopy(PROFILE), "conversion": "docling+font",
               "started_at": "2026-11-20T10:00:00+00:00",
               "completed_at": "2026-11-20T10:02:00+00:00",
@@ -94,7 +94,7 @@ def live_extraction(**overrides):
               "characters_sent": len(ARTICLE), "predicate_group": "causal",
               "sections_synthesized": [{"index": s["index"], "heading": s["heading"]}
                                        for s in sections_of()],
-              "prompt": corpus.prompt_record("warp-mode/3#extract", "warp-mode/3", "extract",
+              "prompt": corpus.prompt_record("warp-mode/4#extract", "warp-mode/4", "extract",
                                              "System prompt.", "Article: {{full_text}}",
                                              {"full_text": ARTICLE, "citation": "Example (2019)"},
                                              rendered_user="Article: " + ARTICLE)}
@@ -175,7 +175,7 @@ def test_a_live_run_records_the_model_the_prompt_and_the_clock(paper):
     assert run["generation"]["max_tokens"] == 48000 and run["generation"]["temperature"] == 0
     assert "api_key_env" not in run["generation"]          # a key's name is not corpus material
     assert run["prompt"]["system"] == "System prompt."
-    assert run["prompt"]["id"] == "warp-mode/3#extract"
+    assert run["prompt"]["id"] == "warp-mode/4#extract"
     assert run["pipeline"]["corpus_format"] == corpus.CORPUS_FORMAT
     assert run["text_sha256"] == state["corpus"]["document"]["text"]["sha256"]
     assert run["produced"] == ["f1", "f2"]

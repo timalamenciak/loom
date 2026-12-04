@@ -49,7 +49,6 @@ RECORD_PREFIXES = frozenset(
     }
 )
 LOCAL_PREFIXES = {"term": "class", "concept": "concept", "place": "concept"}
-SLOT_TARGETS = {"place": ("EcoStatement", "place"), "unit": ("Quantity", "unit")}
 
 
 # --- prefixes and identifiers ----------------------------------------------------

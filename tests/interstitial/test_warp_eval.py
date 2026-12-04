@@ -13,14 +13,14 @@ def test_track_b_report_refuses_mixed_versions(tmp_path):
         (tmp_path / name).mkdir()
         (tmp_path / name / "state.json").write_text(json.dumps({"extraction": {
             "prompt_version": version, "code_version": "warp-extract/1", "model": {"model": "m"}},
-            "findings": [{"kind": "result", "topics": ["cost_or_effort"], "checks": {"flags": ["hedge_not_in_sentence:may"]}}]}),
+            "findings": [{"kind": "result", "topics": ["cost"], "checks": {"flags": ["hedge_not_in_sentence:may"]}}]}),
             encoding="utf-8")
     with pytest.raises(ValueError, match="not pooled"):
         warp_eval.extract_report(tmp_path)
     (tmp_path / "b" / "state.json").unlink()
     (tmp_path / "b").rmdir()
     report = warp_eval.extract_report(tmp_path)
-    assert report["by_topic"] == {"cost_or_effort": 1} and report["flags"] == {"hedge_not_in_sentence": 1}
+    assert report["by_topic"] == {"cost": 1} and report["flags"] == {"hedge_not_in_sentence": 1}
 
 
 def test_sample_papers_is_seeded(tmp_path):

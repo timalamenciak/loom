@@ -25,6 +25,7 @@ restates the results.
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import re
 from collections import Counter
@@ -42,7 +43,7 @@ from apps.interstitial.engine.extract_findings import (
     verify_span,
 )
 
-CODE_VERSION = "warp-extract/2"
+CODE_VERSION = "warp-extract/3"
 DEFAULT_SECTIONS = ("methods", "results", "discussion", "conclusion")
 DUPLICATE_THRESHOLD = 0.90
 SCOPE_EXEMPT_KINDS = ("aim",)
@@ -54,8 +55,22 @@ CITATION = re.compile(r"\(([A-Z][A-Za-z'\-]+(?: et al\.?| and [A-Z][A-Za-z'\-]+)
                       r"(?:[;,] ?[^)]*)?\)|\b[A-Z][A-Za-z'\-]+ et al\.? \((?:19|20)\d\d[a-z]?\)")
 KINDS = ("result", "null_result", "association", "mechanism", "prediction", "general_claim",
          "guidance", "method_report", "aim", "other")
-TOPICS = ("cause_effect", "species_interaction", "guidance", "tolerance", "cost_or_effort",
-          "work_carried_out", "criteria_assessment", "other")
+OTHER_TOPIC = "other"
+
+
+def topics(schema) -> tuple[str, ...]:
+    """What a finding may also bear on: the release's predicate groups, and other."""
+    return tuple(g.name for g in schema.groups) + (OTHER_TOPIC,)
+
+
+def topic_lines(schema) -> str:
+    """Each topic for the prompt: a group and the first sentence of its class."""
+    lines = []
+    for group in schema.groups:
+        description = schema.class_description(group.statement_class) or group.name
+        lines.append(f"- {group.name}: {re.split(r'(?<=[.!?])\s', description.strip(), 1)[0]}")
+    lines.append(f"- {OTHER_TOPIC}: none of these")
+    return "\n".join(lines)
 
 
 def _words(text: str) -> set[str]:
@@ -100,11 +115,20 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
     """One model call over the chosen sections. Returns raw findings and the call record."""
     prompts = prompts or warp_prompts.load()
     stage = prompts.stage("extract")
+    if schema is None:
+        from apps.warp.core.warp_adapter import open_schema
+        schema = open_schema()
     text, chosen = article_text(sections, depths, include)
     description = group_description(predicate_group, schema)
-    system = support.with_output_schema(stage.system, stage.schema)
+    # The topic vocabulary is the release's groups, so the output schema the
+    # model is held to is filled in here rather than written in the prompt file.
+    allowed = topics(schema)
+    output = copy.deepcopy(stage.schema)
+    output["properties"]["findings"]["items"]["properties"]["topics"]["items"] = {
+        "enum": list(allowed)}
+    system = support.with_output_schema(stage.system, output)
     variables = {"citation": citation, "full_text": text, "predicate_group": predicate_group,
-                 "sentence_type": description}
+                 "sentence_type": description, "topics": topic_lines(schema)}
     user = support.fill(stage.user, variables, where="warp extraction")
     # The exact prompt, recorded before the call: a run that fails still says
     # what it asked, and the corpus keeps the prompt that produced a sentence
@@ -112,12 +136,13 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
     prompt = corpus.prompt_record(stage.stage_version, stage.version, stage.name, system,
                                   stage.user, variables, rendered_user=user)
     started = corpus.now()
-    payload, info = caller.call("extract", system, user, stage.schema, label)
+    payload, info = caller.call("extract", system, user, output, label)
     return list(payload.get("findings") or []), {"call": info, "prompt_version": stage.stage_version,
                                                   "prompt": prompt,
                                                   "started_at": started,
                                                   "completed_at": corpus.now(),
                                                   "predicate_group": predicate_group,
+                                                  "topics": list(allowed),
                                                   "sentence_type": description,
                                                   "sections_sent": chosen,
                                                   "characters_sent": len(text)}
@@ -125,8 +150,13 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
 
 def postprocess(findings: list[dict[str, Any]], markdown: str,
                 scope: Iterable[str] | None = None,
-                duplicate_threshold: float = DUPLICATE_THRESHOLD) -> dict[str, Any]:
-    """The code checks, in place, and a coverage summary. Idempotent."""
+                duplicate_threshold: float = DUPLICATE_THRESHOLD,
+                allowed_topics: Iterable[str] | None = None) -> dict[str, Any]:
+    """The code checks, in place, and a coverage summary. Idempotent.
+
+    `allowed_topics` (the release's, from `topics`) drops a topic the model
+    invented; without it any topic named by a string is kept."""
+    allowed = None if allowed_topics is None else set(allowed_topics)
     doc_norm = support.normalize(markdown)
     sentences = [support.normalize(s) for s in split_sentences(markdown)]
     spans = section_spans(markdown)
@@ -138,7 +168,9 @@ def postprocess(findings: list[dict[str, Any]], markdown: str,
         finding.setdefault("review", "pending")
         finding.setdefault("revision", 0)
         finding.setdefault("annotation", None)
-        finding["topics"] = [t for t in finding.get("topics") or [] if t in TOPICS] or ["other"]
+        finding["topics"] = [t for t in finding.get("topics") or []
+                             if isinstance(t, str) and (allowed is None or t in allowed)
+                             ] or [OTHER_TOPIC]
         span = finding.get("source_span") or {}
         quoted = span.get("text", "")
         status, ratio = verify_span(quoted, doc_norm, sentences)
@@ -211,7 +243,7 @@ def run(caller: Any, markdown: str, sections: list[tuple[str, str]], depths: lis
     progress("Extracting findings.")
     findings, record = extract(caller, sections, depths, include, citation, label, prompts,
                                predicate_group=predicate_group, schema=schema)
-    coverage = postprocess(findings, markdown, scope)
+    coverage = postprocess(findings, markdown, scope, allowed_topics=record["topics"])
     return {"findings": findings,
             "extraction": {"prompt_version": record["prompt_version"], "code_version": CODE_VERSION,
                            "prompt": record["prompt"],

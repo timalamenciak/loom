@@ -31,7 +31,7 @@ WORKER = {"backend": "openai", "model": "fixture-model", "base_url": "http://127
 def finding(finding_id="f1", sentence=None, quotation=None, **extra):
     sentence = sentence or fx.CAUSAL
     return {"finding_id": finding_id, "sentence": sentence, "revision": 0, "review": "pending",
-            "kind": "result", "topics": ["cause_effect"], "attribution": "authors_data",
+            "kind": "result", "topics": ["causal"], "attribution": "authors_data",
             "source_span": {"section": "results", "text": quotation or sentence},
             "checks": {"span_status": "exact", "flags": [], "section": "results"}, **extra}
 

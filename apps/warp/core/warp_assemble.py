@@ -4,9 +4,11 @@
 the snapshot: no model calls, deterministic, and re-run from scratch after any
 edit, so a removed finding's records and references disappear with it.
 
-Identity policy `warp-tool-identity/1` (records the tool creates; every
+Identity policy `warp-tool-identity/2` (records the tool creates; every
 minted ID keeps its full identity inputs, and two different inputs minting
-one ID is an error, never a silent merge):
+one ID is an error, never a silent merge). Records made from a finding carry
+the annotation they were made in, so two annotators of one paper never mint
+the same ID for different claims:
 
 | record | ID | identity inputs |
 |---|---|---|
@@ -15,17 +17,19 @@ one ID is an error, never a silent merge):
 | the annotation model | `warp:agent/tool/<model>` | model name |
 | a reviewer | `warp:agent/reviewer/<name>` | reviewer name as configured |
 | an agent the source names | `warp:agent/<paper>/<name hash>` | paper key, normalized name |
-| a statement | `warp:statement/<paper>/<finding>-s<n>` | paper, finding, position in the fragment |
+| a statement | `warp:statement/<paper>/<annotation>/<finding>-s<n>` | paper, annotation, finding, position in the fragment |
 | evidence line, contribution | `warp:el/...`, `warp:contrib/...` | its statement and position |
-| study result | `warp:result/<paper>/<finding>-r<n>` | paper, finding, position |
+| study result | `warp:result/<paper>/<annotation>/<finding>-r<n>` | paper, annotation, finding, position |
 | a node with a definition | `node:d-<hash>` | template, fillers (CURIEs), refinements, entity type, measured attribute, state qualifier, life stage |
 | a node without one | `node:<paper>-<hash>` | paper key and the whole normalized node record |
-| a site | `site:<paper>-<finding>-<n>` | paper, finding, handle (never merged by label) |
-| a strategy's local node | `node:<paper>-<finding>-<n>` | paper, finding, handle (derive_strategies canonicalizes) |
+| a site | `site:<paper>-<annotation>-<finding>-<n>` | paper, annotation, finding, handle (never merged by label) |
+| a strategy's local node | `node:<paper>-<annotation>-<finding>-<n>` | paper, annotation, finding, handle (derive_strategies canonicalizes) |
 | a criteria set | `crit:<paper>/<hash>` | paper, concept, issuer name, version |
 
 `<paper>` is the DOI (lower-cased, `/` as `-`) when there is one, else
-`upload-<first 12 of the paper id>`.
+`upload-<first 12 of the paper id>`. `<annotation>` names who annotated it:
+`p-<first 12 of the paper id>` for an interstitial paper (one per
+assignment), or what the caller passes (the manual workflow's assignment).
 
 Derivation reuses WARP's own scripts from the snapshot, in the order the
 release declares (`WarpSchema.derivation_plan`), in the isolated worker: each
@@ -58,7 +62,7 @@ from apps.warp.core.vocab_sources import normalize
 from apps.warp.core.worker import warp_worker
 
 ASSEMBLY_FORMAT = "warp-assembly/1"
-IDENTITY_RULE = "warp-tool-identity/1"
+IDENTITY_RULE = "warp-tool-identity/2"
 NODE_STRUCTURE = (
     "entity_type",
     "measured_attribute",
@@ -80,6 +84,11 @@ def _hash(value: Any, length: int = 12) -> str:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9._-]+", "-", text.lower()).strip("-")
+
+
+def annotation_key(state: dict[str, Any]) -> str:
+    """The annotation segment of an interstitial paper's IDs: its own id."""
+    return f"p-{str(state.get('id', 'paper'))[:12]}"
 
 
 def paper_key(state: dict[str, Any]) -> str:
@@ -117,14 +126,24 @@ class Assembler:
         schema: warp_adapter.WarpSchema,
         state: dict[str, Any],
         reviewer: str | None = None,
+        annotation: str | None = None,
     ) -> None:
         self.schema, self.state = schema, state
         self.paper = paper_key(state)
+        self.annotation = _slug(annotation) if annotation else annotation_key(state)
         self.prefixes = warp_identifiers.PrefixMap(schema)
         self.ids = Identities()
         self.reviewer = reviewer
 
     # --- ids ---------------------------------------------------------------------
+
+    def scope(self, finding_id: str) -> dict[str, str]:
+        """The identity inputs every record made from one finding shares."""
+        return {
+            "paper": self.paper,
+            "annotation": self.annotation,
+            "finding": finding_id,
+        }
 
     def node_id(self, node: dict[str, Any], definition: dict[str, Any] | None) -> str:
         structure = {
@@ -224,13 +243,15 @@ class Assembler:
                 handle = node["id"]
                 if handle.startswith("site:"):
                     new = self.ids.mint(
-                        f"site:{self.paper}-{finding_id}-{handle.split(':h', 1)[-1]}",
-                        {"paper": self.paper, "finding": finding_id, "handle": handle},
+                        f"site:{self.paper}-{self.annotation}-{finding_id}-"
+                        f"{handle.split(':h', 1)[-1]}",
+                        {**self.scope(finding_id), "handle": handle},
                     )
                 elif handle in strategy_nodes:
                     new = self.ids.mint(
-                        f"node:{self.paper}-{finding_id}-{handle.split(':h', 1)[-1]}",
-                        {"paper": self.paper, "finding": finding_id, "handle": handle},
+                        f"node:{self.paper}-{self.annotation}-{finding_id}-"
+                        f"{handle.split(':h', 1)[-1]}",
+                        {**self.scope(finding_id), "handle": handle},
                     )
                 else:
                     new = self.node_id(node, definitions.get(handle))
@@ -301,15 +322,16 @@ class Assembler:
                 )
             for n, result in enumerate(records.get("study_results") or [], 1):
                 local[result["id"]] = self.ids.mint(
-                    f"warp:result/{self.paper}/{finding_id}-r{n}",
-                    {"paper": self.paper, "finding": finding_id, "n": n},
+                    f"warp:result/{self.paper}/{self.annotation}/{finding_id}-r{n}",
+                    {**self.scope(finding_id), "n": n},
                 )
             for group in self.schema.groups:
                 for statement in records.get(group.statements_slot) or []:
                     handle = statement["id"]
                     new = self.ids.mint(
-                        f"warp:statement/{self.paper}/{finding_id}-{handle.lstrip('@')}",
-                        {"paper": self.paper, "finding": finding_id, "handle": handle},
+                        f"warp:statement/{self.paper}/{self.annotation}/"
+                        f"{finding_id}-{handle.lstrip('@')}",
+                        {**self.scope(finding_id), "handle": handle},
                     )
                     local[handle] = new
                     handle_map[f"{finding_id}/{handle}"] = new
@@ -620,9 +642,10 @@ def build(
     include: Iterable[str] | None = None,
     reviewer: str | None = None,
     workdir: Path | None = None,
+    annotation: str | None = None,
 ) -> dict[str, Any]:
     """Assemble, derive and resolve: the paper-level assembly record."""
-    assembled = Assembler(schema, state, reviewer).assemble(
+    assembled = Assembler(schema, state, reviewer, annotation).assemble(
         fragments, model=model, accepted=accepted, include=include
     )
     derived = derive(schema, assembled["statement_set"], workdir)

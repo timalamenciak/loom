@@ -66,6 +66,29 @@ first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
 lookup no longer asks a model for study-level fields
 (`source-document/2`).
 
+### Statement IDs name the annotation; topics come from WARP
+
+**Every existing interstitial fit reads as stale after this release.**
+Re-annotate a paper to refresh its fits.
+
+- **Identity rule `warp-tool-identity/2`.** IDs minted from a finding now
+  carry the annotation they were made in, so two annotators of one paper never
+  share an ID for different claims:
+  - statements: `warp:statement/<paper>/<annotation>/<finding>-s<n>`;
+  - study results: `warp:result/...`, with the same segment;
+  - sites and strategy-local nodes.
+
+  For an interstitial paper the segment is `p-<first 12 of its id>`, one per
+  assignment. Assembly reruns from scratch, so a paper's next assembly or
+  export uses the new IDs.
+- **Prompt `warp-mode/4` (extractor `warp-extract/3`).** A sentence's topics
+  are the paper's WARP release's predicate groups plus `other`, listed in the
+  extraction prompt, replacing the fixed list (`cause_effect`, ...). Because
+  the prompt version changed, existing fits read as stale.
+- **Frame policy.** The grounding targets outside node templates (a
+  statement's `place`, a quantity's `unit`) are now frame policy. Tests check
+  that every snapshot declares them.
+
 ### Approved WARP releases, pinned per project
 
 `config/warp/registry.yaml` (format `warp-registry/1`) replaces

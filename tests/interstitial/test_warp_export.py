@@ -87,7 +87,7 @@ def test_exclusions_are_explained_in_the_bundle(annotated):
     assert decisions["f2"] == "in the StatementSet"
     assert decisions["f1"].startswith("not exported: current")
     export = bundle["statement_set_export"]
-    assert export["validation"]["valid"] is True and export["identity_rule"] == "warp-tool-identity/1"
+    assert export["validation"]["valid"] is True and export["identity_rule"] == "warp-tool-identity/2"
     assert bundle["dependency"]["commit"] == "130d694d9247c6bc7679411303f5933f1572160c"
     assert bundle["source_document"]["fields_without_a_warp_slot"]["journal"]["value"] == "Journal of Fixtures"
 

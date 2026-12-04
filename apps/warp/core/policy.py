@@ -43,3 +43,10 @@ PROPOSITION_CLASS = "EcoProposition"
 # The derivation that turns statements into propositions; it runs last, after
 # any script that adds statements' supporting records.
 PROPOSITION_DERIVATION = "derive_propositions"
+# Terms a fit may ground outside any node template: a named region on a
+# statement and a unit of measure. Both are frame slots that declare their
+# allowed prefixes in WARP; the grounding prompt offers exactly these targets.
+SLOT_TARGETS = {
+    "place": (STATEMENT_CLASS, "place"),
+    "unit": ("Quantity", "unit"),
+}

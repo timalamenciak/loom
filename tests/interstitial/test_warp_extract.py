@@ -54,44 +54,44 @@ def finding(sentence, kind, topics, span, section, attribution="authors_data", *
 
 FINDINGS = [
     finding("Planting Ammophila breviligulata culms at 0.5 m spacing across 4.2 ha of Site 12 in "
-            "spring 2019 used a crew of six volunteers.", "method_report", ["work_carried_out"],
+            "spring 2019 used a crew of six volunteers.", "method_report", ["implementation"],
             "We planted Ammophila breviligulata culms at 0.5 m spacing across 4.2 ha of Site 12 in "
             "spring 2019, using a crew of six volunteers.", "methods"),
     finding("Planting and fencing at Site 12 cost USD 18,400 in total, including 220 person-hours "
-            "of labour.", "method_report", ["cost_or_effort"],
+            "of labour.", "method_report", ["cost"],
             "Planting and fencing cost USD 18,400 in total, including 220 person-hours of labour.",
             "methods"),
     finding("Under the provincial dune-condition standard (version 2), Site 12 was assessed as "
-            "degraded in 2018.", "result", ["criteria_assessment"],
+            "degraded in 2018.", "result", ["criteria"],
             "Under the provincial dune-condition standard (version 2), Site 12 was assessed as "
             "degraded in 2018.", "methods"),
     finding("Planting Ammophila breviligulata increased mean dune height at Site 12 by 0.4 m (95% "
-            "CI 0.2 to 0.6) after two growing seasons.", "result", ["cause_effect"],
+            "CI 0.2 to 0.6) after two growing seasons.", "result", ["causal"],
             "Planting increased mean dune height by 0.4 m (95% CI 0.2 to 0.6) after two growing "
             "seasons.", "results"),
     finding("Fencing at Site 12 did not change the cover of Cakile edentula.", "null_result",
-            ["cause_effect"], "Fencing did not change the cover of Cakile edentula.", "results"),
+            ["causal"], "Fencing did not change the cover of Cakile edentula.", "results"),
     finding("Odocoileus virginianus browsed Ammophila breviligulata culms at unfenced plots of "
-            "Site 12.", "result", ["species_interaction"],
+            "Site 12.", "result", ["interaction"],
             "Odocoileus virginianus browsed Ammophila breviligulata culms at unfenced plots.",
             "results"),
     finding("Ammophila breviligulata tolerates burial of up to 1 m of sand per year.",
             "general_claim", ["tolerance"],
             "Ammophila breviligulata tolerates burial of up to 1 m of sand per year.", "discussion"),
     finding("Burial stimulates tiller production in Ammophila breviligulata, which explains the "
-            "height gain at Site 12.", "mechanism", ["cause_effect"],
+            "height gain at Site 12.", "mechanism", ["causal"],
             "Burial may stimulate tiller production, which probably explains the height gain.",
             "discussion", hedging=[]),
     finding("Managers should fence new Ammophila breviligulata plantings where Odocoileus "
             "virginianus is present, because deer browse the culms.", "guidance",
-            ["guidance", "species_interaction"],
+            ["recommendation", "interaction"],
             "Managers should fence new plantings where deer are present.", "discussion"),
     finding("Dune height at Site 12 will likely continue to increase as Ammophila breviligulata "
-            "plantings mature.", "prediction", ["cause_effect"],
+            "plantings mature.", "prediction", ["causal"],
             "Dune height will likely continue to increase as plantings mature.", "discussion",
             hedging=["likely"]),
     finding("Grazing by Odocoileus virginianus reduced Ammophila breviligulata cover.", "result",
-            ["species_interaction", "cause_effect"],
+            ["interaction", "causal"],
             "Earlier work found that grazing by Odocoileus virginianus reduced Ammophila cover "
             "(Smith et al., 2001).", "introduction", attribution="cited",
             cited_source="Smith et al. 2001"),
@@ -99,8 +99,8 @@ FINDINGS = [
             ["other"], "The aim of this study was to restore native dune vegetation at Site 12.",
             "introduction"),
     finding("Planting Ammophila breviligulata certainly increased dune height.", "result",
-            ["cause_effect"], "Planting Ammophila breviligulata increased dune height.", "abstract"),
-    finding("Burial invented a new quotation.", "result", ["cause_effect"],
+            ["causal"], "Planting Ammophila breviligulata increased dune height.", "abstract"),
+    finding("Burial invented a new quotation.", "result", ["causal"],
             "Burial was observed to double tiller density in every plot.", "results"),
 ]
 
@@ -125,7 +125,7 @@ def run(*args, **kwargs):
 def test_prompt_file_parses_and_describes_atomic_extraction():
     prompts = warp_prompts.load()
     stage = prompts.stage("extract")
-    assert prompts.version == "warp-mode/3" and stage.stage_version == "warp-mode/3#extract"
+    assert prompts.version == "warp-mode/4" and stage.stage_version == "warp-mode/4#extract"
     for word in ("CausalStatement", "StatementSet", "predicate_qualifiers", "WARP", "CAMO"):
         assert word not in stage.system
     assert set(stage.schema["properties"]["findings"]["items"]["properties"]["kind"]["enum"]) == set(wx.KINDS)
@@ -177,16 +177,16 @@ def test_every_category_reaches_review_with_its_quotation():
     result = run(mock(FINDINGS), ARTICLE, sections, depths, None, "Dune paper")
     findings = result["findings"]
     topics = {t for f in findings for t in f["topics"]}
-    assert {"cause_effect", "species_interaction", "guidance", "tolerance", "cost_or_effort",
-            "work_carried_out", "criteria_assessment"} <= topics
+    assert {"causal", "interaction", "recommendation", "tolerance", "cost",
+            "implementation", "criteria"} <= topics
     for f in findings[:12]:
         assert f["checks"]["span_status"] == "exact", f["sentence"]
         assert f["review"] == "pending" and f["revision"] == 0 and f["annotation"] is None
         assert f["original_sentence"] == f["sentence"]
     assert [f["finding_id"] for f in findings] == [f"f{i}" for i in range(1, len(FINDINGS) + 1)]
     coverage = result["extraction"]["coverage"]
-    assert coverage["by_topic"]["work_carried_out"] == 1
-    assert result["extraction"]["prompt_version"] == "warp-mode/3#extract"
+    assert coverage["by_topic"]["implementation"] == 1
+    assert result["extraction"]["prompt_version"] == "warp-mode/4#extract"
 
 
 def test_methods_passages_are_kept_and_placed_in_methods():
@@ -202,11 +202,11 @@ def test_kind_is_separate_from_topics():
     sections, depths = parsed()
     findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
     by_kind = {f["kind"]: f for f in findings}
-    assert by_kind["null_result"]["topics"] == ["cause_effect"]
-    assert by_kind["prediction"]["topics"] == ["cause_effect"]
-    assert by_kind["mechanism"]["topics"] == ["cause_effect"]
+    assert by_kind["null_result"]["topics"] == ["causal"]
+    assert by_kind["prediction"]["topics"] == ["causal"]
+    assert by_kind["mechanism"]["topics"] == ["causal"]
     mixed = next(f for f in findings if f["kind"] == "guidance")
-    assert mixed["topics"] == ["guidance", "species_interaction"]
+    assert mixed["topics"] == ["recommendation", "interaction"]
 
 
 def test_attribution_is_kept_and_flagged_not_dropped():
