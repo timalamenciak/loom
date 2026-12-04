@@ -75,6 +75,7 @@ urlpatterns += [
     path(S + "check/", views.SetCheckView.as_view(), name="annotation-set-check"),
     path(S + "submit/", views.SubmitView.as_view(), name="annotation-submit"),
     path(S + "export/", views.ExportView.as_view(), name="annotation-export"),
+    path(S + "graph/", views.GraphView.as_view(), name="annotation-graph"),
     path(
         S + "review/statements/<int:pk>/",
         views.ReviewStatementView.as_view(),

@@ -166,3 +166,35 @@ def test_warps_checks_render_each_statement_and_the_export_passes(
         and event.diff["warp_commit"] == aset.warp_commit
     )
     assert Statement.objects.get().status == "complete"
+
+
+def test_the_graph_draws_nodes_and_statements(client, aset, people, statement):
+    from apps.annotation import graph
+
+    found = graph.payload(aset)
+    assert {n["label"] for n in found["nodes"]} == {
+        "nitrogen addition",
+        "grass biomass",
+    }
+    (edge,) = found["edges"]
+    assert edge["label"] == "causes" and edge["dashed"] and edge["group"] == "Causal"
+    client.force_login(people["rita"])
+    page = client.get(reverse("annotation-graph", args=[aset.pk]))
+    assert page.status_code == 200 and b'id="graph-data"' in page.content
+
+
+def test_the_review_page_shows_warps_sentence(
+    client, project, document, aset, people, statement
+):
+    statement.rendering = {
+        "fragment_hash": statement.validation["fragment_hash"],
+        "text": "Typically nitrogen addition causes grass biomass.",
+        "missing": ["care"],
+    }
+    statement.save()
+    client.force_login(people["rita"])
+    body = client.get(
+        reverse("review-document", args=[project.pk, document.pk])
+    ).content
+    assert b'<p class="rv-rendering">Typically nitrogen addition' in body
+    assert b"Not in WARP's sentence: care" in body

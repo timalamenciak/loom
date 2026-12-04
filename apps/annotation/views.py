@@ -31,7 +31,7 @@ from apps.projects.policies import assignment_is_editable, require_annotation_as
 from apps.projects.sessions import open_session
 from apps.warp.core import binding, formspec, policy, warp_identifiers
 
-from . import checking, forms, fragments, services, terms
+from . import checking, forms, fragments, graph, services, terms
 from .models import AnnotationSet, Node, Statement, SupportingRecord
 
 CHANGED = "loom-set-changed"  # the HX-Trigger event the panel reloads on
@@ -781,6 +781,17 @@ class ExportView(LoginRequiredMixin, View):
         response = HttpResponse(payload, content_type="application/yaml")
         response["Content-Disposition"] = f'attachment; filename="{name}"'
         return response
+
+
+class GraphView(LoginRequiredMixin, View):
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        found = graph.payload(aset)
+        return render(
+            request,
+            "annotation/_graph.html",
+            {"aset": aset, "payload": found, "empty": not found["nodes"]},
+        )
 
 
 # ── review ───────────────────────────────────────────────────────────────────

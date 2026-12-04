@@ -1,11 +1,11 @@
 /**
- * LoomGraphPreview — in-workbench vis-network render of the annotator's
- * in-progress causal graph.
+ * LoomGraphPreview — a vis-network drawing of a manual WARP annotation:
+ * nodes, and each statement as an edge from its subject to its object
+ * (dashed while a draft).
  *
- * Ported/trimmed from the standalone linkml-graph-viewer tool. The payload is
- * produced server-side by apps.export.renderers.render_graph_preview() and
- * embedded as a <script type="application/json"> block; this module reads it,
- * lazily loads the vendored vis-network bundle, and draws the graph.
+ * The payload comes from apps/annotation/graph.py, embedded as a
+ * <script type="application/json"> block; this module reads it, lazily loads
+ * the vendored vis-network bundle, and draws the graph.
  *
  * Public API (all idempotent):
  *   LoomGraphPreview.ensureVis()            -> Promise (resolves when window.vis ready)
@@ -126,20 +126,18 @@
         props = props || {};
         if (kind === 'node') {
             return [
-                ['id', props.id || props.node_id],
-                ['entity type', props.entity_type || props.category],
+                ['id', props.id],
+                ['entity type', props.entity_type],
                 ['entity term', props.entity_term],
-                ['attribute', props.measured_attribute || props.attribute],
-                ['state / change', props.state_or_change_qualifier || props.change_direction],
-                ['applied to', props.applied_to]
+                ['template', props.definition && props.definition.template]
             ];
         }
         return [
-            ['id', props.edge_id],
+            ['statement', props.statement],
+            ['group', props.group],
+            ['status', props.status],
             ['predicate', props.predicate],
-            ['claim strength', props.claim_strength],
-            ['confidence', props.annotation_confidence],
-            ['sentence', props.original_sentence]
+            ['WARP', props.warp_sentence]
         ];
     }
 
@@ -171,7 +169,7 @@
         host.replaceChildren();
         var heading = document.createElement('h4');
         heading.className = 'graph-preview-details-title';
-        heading.textContent = (kind === 'node' ? 'Node' : 'Edge') + ' · ' + label;
+        heading.textContent = (kind === 'node' ? 'Node' : 'Statement') + ' · ' + label;
         host.appendChild(heading);
         var pre = document.createElement('pre');
         pre.className = 'graph-preview-details-json';
@@ -209,6 +207,7 @@
                 label: e.label,
                 title: tooltip('edge', e.label, e.properties),
                 arrows: { to: { enabled: true, scaleFactor: 0.7 } },
+                dashes: !!e.dashed,
                 color: edgeColor(payload, e.group),
                 font: { size: 11, align: 'middle', color: '#334155', strokeWidth: 4, strokeColor: '#fff' }
             };
@@ -279,8 +278,8 @@
 
         fillSelect(nodeGroup, payload.node_groups.concat(
             payload.node_group_counts.missing ? ['missing'] : []
-        ), payload.node_group_counts, 'All node groups');
-        fillSelect(edgeGroup, payload.edge_groups, payload.edge_group_counts, 'All edge types');
+        ), payload.node_group_counts, 'All kinds of node');
+        fillSelect(edgeGroup, payload.edge_groups, payload.edge_group_counts, 'All groups');
 
         function applyFilters() {
             var q = (search && search.value || '').trim().toLowerCase();

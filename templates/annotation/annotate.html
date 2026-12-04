@@ -40,10 +40,12 @@
     </section>
     {% endif %}
     <div id="form-panel" aria-live="polite"></div>
+    <div id="graph-panel"></div>
     <section class="ap-section">
       <h2>Whole annotation</h2>
       {% include "annotation/_set_check.html" %}
       <div class="wf-actions">
+        <button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-graph' aset.pk %}" hx-target="#graph-panel">Show graph</button>
         <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' aset.pk %}">Download StatementSet</a>
         {% if editable %}
         <form method="post" action="{% url 'annotation-submit' aset.pk %}" onsubmit="return confirm('Submit this annotation for review? You can no longer change it unless it is returned.')">
@@ -63,6 +65,7 @@
 <script src="{% static 'js/span-select.js' %}"></script>
 <script src="{% static 'js/warp-form.js' %}"></script>
 <script src="{% static 'js/term-lookup.js' %}"></script>
+<script src="{% static 'js/graph-preview.js' %}"></script>
 {% if editable %}
 <script>
   SpanSelector.init('canonical-text', '{% url "span-create" doc_pk=document.pk %}', '{{ csrf_token }}',

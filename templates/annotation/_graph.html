@@ -1,0 +1,20 @@
+{% load static %}<div class="graph-preview">
+  <div class="wf-head"><h3>Graph · {{ aset.assignment.annotator.username }}</h3>
+    <button type="button" class="wf-close" onclick="this.closest('.graph-preview').remove()" title="Close">×</button></div>
+  <div class="graph-toolbar">
+    <input type="search" id="preview-search" placeholder="Search…" aria-label="Search the graph">
+    <select id="preview-node-group" aria-label="Kind of node"></select>
+    <select id="preview-edge-group" aria-label="Group"></select>
+    <button type="button" id="preview-fit" class="btn btn-secondary btn-sm">Fit</button>
+    <button type="button" id="preview-physics" class="btn btn-secondary btn-sm">Pause physics</button>
+  </div>
+  {% if empty %}<p class="muted">No nodes yet.</p>{% endif %}
+  <div id="preview-network" class="graph-network"></div>
+  <div id="preview-details" class="graph-details" hidden></div>
+  <p class="wf-help">Each statement is an arrow from its subject to its object; dashed while a draft.</p>
+  {{ payload|json_script:"graph-data" }}
+  <script>
+    window.LOOM_VIS_ASSETS = {js: "{% static 'js/vendor/vis-network.min.js' %}", css: "{% static 'css/vendor/vis-network.min.css' %}"};
+    LoomGraphPreview.render(document.getElementById('graph-data'), document.getElementById('preview-network'));
+  </script>
+</div>

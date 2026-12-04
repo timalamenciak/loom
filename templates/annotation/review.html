@@ -2,9 +2,11 @@
 {% load static %}
 {% block title %}Review — {{ document.title|truncatechars:60 }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}">{% endblock %}
+{% block extra_body %}<script src="{% static 'js/graph-preview.js' %}"></script>{% endblock %}
 {% block content %}
 <a href="{% url 'project-detail' pk=project.pk %}" class="muted">&larr; {{ project.name }}</a>
 <h1 style="font-size:1.25rem;margin:.4rem 0 1rem">Review: {{ document.title|truncatechars:110 }}</h1>
+<div id="graph-panel"></div>
 {% for a in annotations %}
 <section class="ap-section rv-annotation">
   <h2>{{ a.assignment.annotator.get_full_name|default:a.assignment.annotator.username }}
@@ -16,6 +18,7 @@
     {% include "annotation/_review_statement.html" with aset=a.aset statement=statement reviewable=a.reviewable message="" %}
   {% empty %}<li class="muted">No statements.</li>{% endfor %}</ul>
   <div class="wf-actions">
+    <button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-graph' a.aset.pk %}" hx-target="#graph-panel" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">Show graph</button>
     <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' a.aset.pk %}">Download StatementSet</a>
     <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' a.aset.pk %}?gold=1">Gold only</a>
   </div>

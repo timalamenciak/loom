@@ -96,6 +96,16 @@ lookup no longer asks a model for study-level fields
 `manage.py convert_documents --project <id>` for projects whose PDFs should
 be converted ahead of use; otherwise opening a document asks for its text.
 
+### Graph preview of a hand annotation
+
+"Show graph" on the annotation page and the review page draws the
+annotation's nodes, with each statement as an arrow from its subject to its
+object. Arrows are coloured by predicate group and dashed while the
+statement is a draft. An object that is a value rather than a node gets its
+own box. The drawing is built from the stored annotation
+(`apps/annotation/graph.py`), so it needs no worker. `graph-preview.js` and
+its vendored vis-network are kept.
+
 ### Review and export of hand annotations (manual workflow, part 3)
 
 - **WARP's checks of the whole annotation.** "Run WARP's checks" queues a job
