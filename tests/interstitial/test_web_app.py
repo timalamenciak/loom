@@ -609,6 +609,11 @@ class FontPostPassTests(unittest.TestCase):
     def setUp(self):
         if not self.PAPER.is_file():
             self.skipTest(f'{self.PAPER.name} is not in the checkout')
+        # The `interstitial` extra: the worker's image has them, CI does not.
+        from importlib.util import find_spec
+        for module in ('docling_core', 'fitz'):
+            if find_spec(module) is None:
+                self.skipTest(f'{module} is not installed (pip install -e ".[interstitial]")')
 
     def test_a_subsection_is_ranked_below_its_section(self):
         """Stover 2017 sets its subsection at body size, so only the face says.
