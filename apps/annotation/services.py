@@ -296,12 +296,12 @@ def check_is_current(statement: Statement, schema=None) -> bool:
 # Who may move a statement from one status to another.
 ANNOTATOR, REVIEWER = "annotator", "reviewer"
 TRANSITIONS = {
-    (Statement.STATUS_DRAFT, Statement.STATUS_COMPLETE): ANNOTATOR,
-    (Statement.STATUS_COMPLETE, Statement.STATUS_DRAFT): ANNOTATOR,
-    (Statement.STATUS_COMPLETE, Statement.STATUS_REVIEWED): REVIEWER,
-    (Statement.STATUS_REVIEWED, Statement.STATUS_GOLD): REVIEWER,
-    (Statement.STATUS_REVIEWED, Statement.STATUS_DRAFT): REVIEWER,
-    (Statement.STATUS_GOLD, Statement.STATUS_DRAFT): REVIEWER,
+    (Statement.STATUS_DRAFT, Statement.STATUS_COMPLETE): (ANNOTATOR,),
+    (Statement.STATUS_COMPLETE, Statement.STATUS_DRAFT): (ANNOTATOR, REVIEWER),
+    (Statement.STATUS_COMPLETE, Statement.STATUS_REVIEWED): (REVIEWER,),
+    (Statement.STATUS_REVIEWED, Statement.STATUS_GOLD): (REVIEWER,),
+    (Statement.STATUS_REVIEWED, Statement.STATUS_DRAFT): (REVIEWER,),
+    (Statement.STATUS_GOLD, Statement.STATUS_DRAFT): (REVIEWER,),
 }
 
 
@@ -312,9 +312,9 @@ def advance(statement: Statement, user, to: str, *, as_role: str) -> Statement:
     needed = TRANSITIONS.get((statement.status, to))
     if needed is None:
         raise Invalid(f"a {statement.status} statement cannot become {to}")
-    if needed != as_role:
+    if as_role not in needed:
         raise Invalid(
-            f"only a {needed} moves a statement from {statement.status} to {to}"
+            f"only a {' or '.join(needed)} moves a statement from {statement.status} to {to}"
         )
     if to == Statement.STATUS_COMPLETE:
         schema = schema_of(statement.annotation_set)
@@ -580,3 +580,82 @@ def select_term(aset: AnnotationSet, user, term: Mapping[str, Any]) -> None:
         aset.selected_terms = [*aset.selected_terms, entry]
         aset.save(update_fields=["selected_terms", "updated_at"])
         emit(user, "annotation.term.select", "AnnotationSet", aset.pk, entry)
+
+
+# ── the assignment ───────────────────────────────────────────────────────────
+
+
+def submission_issues(aset: AnnotationSet) -> list[str]:
+    """What a reviewer should know about a submitted set. Submission is not
+    blocked by them: the reviewer decides."""
+    statements = list(aset.statements.all())
+    issues = []
+    if not statements:
+        issues.append("no statements")
+    for statement in statements:
+        if not (statement.validation or {}).get("valid"):
+            issues.append(f"{statement.handle} does not pass its check")
+        elif statement.status == Statement.STATUS_DRAFT:
+            issues.append(f"{statement.handle} is still a draft")
+    return issues
+
+
+@transaction.atomic
+def submit(aset: AnnotationSet, user) -> list[str]:
+    """Hand the set to review; WARP's checks of the whole set are queued."""
+    from apps.projects.models import WorkSession
+    from apps.projects.sessions import close_session
+
+    from . import checking
+
+    assignment = Assignment.objects.select_for_update().get(pk=aset.assignment_id)
+    issues = submission_issues(aset)
+    for session in WorkSession.objects.filter(
+        assignment=assignment, ended_at__isnull=True
+    ):
+        close_session(session)
+    before = assignment.status
+    assignment.status = Assignment.STATUS_SUBMITTED
+    assignment.validation_issues = issues
+    assignment.has_validation_issues = bool(issues)
+    assignment.save(
+        update_fields=["status", "validation_issues", "has_validation_issues"]
+    )
+    checking.request(aset)
+    emit(
+        user,
+        "assignment.submit",
+        "Assignment",
+        assignment.pk,
+        {"from": before, "to": assignment.status, "issues": issues},
+    )
+    return issues
+
+
+DECISIONS = {
+    "reviewed": Assignment.STATUS_REVIEWED,
+    "returned": Assignment.STATUS_RETURNED,
+}
+
+
+@transaction.atomic
+def decide(assignment: Assignment, user, decision: str, note: str = "") -> None:
+    """A reviewer marks a submitted assignment reviewed, or returns it."""
+    if decision not in DECISIONS:
+        raise Invalid(f"unknown decision {decision!r}")
+    assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
+    if assignment.status != Assignment.STATUS_SUBMITTED:
+        raise Invalid("only a submitted assignment is reviewed or returned")
+    assignment.status = DECISIONS[decision]
+    assignment.save(update_fields=["status"])
+    emit(
+        user,
+        "assignment.review" if decision == "reviewed" else "assignment.return",
+        "Assignment",
+        assignment.pk,
+        {
+            "from": Assignment.STATUS_SUBMITTED,
+            "to": assignment.status,
+            "note": note[:2000],
+        },
+    )

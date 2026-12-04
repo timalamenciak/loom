@@ -6,6 +6,8 @@
     <span class="badge badge-st-{{ statement.status }}">{{ statement.get_status_display }}</span>
     {% if v.valid %}<span class="check-ok">✓ Passes its check</span>{% elif v %}<span class="check-bad">✗ Does not pass its check yet</span>{% else %}<span class="muted">Not checked</span>{% endif %}
   </p>
+  {% if statement.rendering.text %}<p class="rv-rendering" title="WARP's rendering, from the last check of the whole annotation">{{ statement.rendering.text }}</p>{% endif %}
+  {% if statement.rendering.missing %}<p class="wf-help sev-warning">Not in WARP's sentence: {{ statement.rendering.missing|join:", " }}{% if "scope" not in statement.record %}. WARP renders the claim once the statement has a scope.{% endif %}</p>{% endif %}
   {% if v and not v.valid %}<ul class="wf-problems">
     {% for m in v.refused %}<li>{{ m }}</li>{% endfor %}
     {% for m in v.identifier_problems %}<li>{{ m|problem }}</li>{% endfor %}

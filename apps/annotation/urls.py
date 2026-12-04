@@ -70,3 +70,19 @@ urlpatterns = [
         name="annotation-term-select",
     ),
 ]
+
+urlpatterns += [
+    path(S + "check/", views.SetCheckView.as_view(), name="annotation-set-check"),
+    path(S + "submit/", views.SubmitView.as_view(), name="annotation-submit"),
+    path(S + "export/", views.ExportView.as_view(), name="annotation-export"),
+    path(
+        S + "review/statements/<int:pk>/",
+        views.ReviewStatementView.as_view(),
+        name="annotation-review-statement",
+    ),
+    path(
+        S + "review/decision/",
+        views.ReviewDecisionView.as_view(),
+        name="annotation-review-decision",
+    ),
+]

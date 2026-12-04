@@ -30,6 +30,22 @@ class AnnotationSet(models.Model):
     selected_terms = models.JSONField(default=list, blank=True)
     # The last handle number given out (node:h<n>, @s<n>, @r<n>).
     last_handle = models.PositiveIntegerField(default=0)
+    # WARP's own checks over the whole set (assembled, derived, its scripts
+    # run, rendered), done by the worker: checking.py.
+    CHECK_PENDING, CHECK_RUNNING = "pending", "running"
+    CHECK_DONE, CHECK_FAILED = "done", "failed"
+    CHECK_CHOICES = [
+        (CHECK_PENDING, "Pending"),
+        (CHECK_RUNNING, "Running"),
+        (CHECK_DONE, "Done"),
+        (CHECK_FAILED, "Failed"),
+    ]
+    check_status = models.CharField(
+        max_length=10, choices=CHECK_CHOICES, blank=True, db_index=True
+    )
+    check_result = models.JSONField(null=True, blank=True)
+    check_requested_at = models.DateTimeField(null=True, blank=True)
+    check_finished_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -132,7 +148,7 @@ class Statement(models.Model):
     )
     # The last check: {fragment_hash, warp_commit, valid, problems, ...}.
     validation = models.JSONField(null=True, blank=True)
-    # WARP's rendering of it: {fragment_hash, text}.
+    # WARP's rendering of it, from the last whole-set check: {fragment_hash, text}.
     rendering = models.JSONField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"

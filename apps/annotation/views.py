@@ -9,22 +9,29 @@ write goes through services.py. Nothing here names a predicate group.
 
 from __future__ import annotations
 
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.views import View
 
 from apps.documents.models import TextSpan
-from apps.projects.models import Document, Project, ProjectMembership
+from apps.projects.models import (
+    Assignment,
+    Document,
+    Project,
+    ProjectMembership,
+    Workflow,
+)
 from apps.projects.policies import assignment_is_editable, require_annotation_assignment
 from apps.projects.sessions import open_session
 from apps.warp.core import binding, formspec, policy, warp_identifiers
 
-from . import forms, fragments, services, terms
+from . import checking, forms, fragments, services, terms
 from .models import AnnotationSet, Node, Statement, SupportingRecord
 
 CHANGED = "loom-set-changed"  # the HX-Trigger event the panel reloads on
@@ -174,6 +181,7 @@ class AnnotateView(LoginRequiredMixin, View):
                     for g in schema.groups
                 ],
                 **panel_context(aset, schema),
+                **check_context(request, aset),
             },
         )
 
@@ -702,19 +710,182 @@ class TermSelectView(LoginRequiredMixin, View):
         return JsonResponse({"ok": True})
 
 
-# ── review (h3) ──────────────────────────────────────────────────────────────
+# ── WARP's checks of the whole set, submission, export ──────────────────────
+
+
+def check_context(request, aset) -> dict:
+    schema = services.schema_of(aset)
+    return {
+        "aset": aset,
+        "check": aset.check_result or {},
+        "running": aset.check_status
+        in (AnnotationSet.CHECK_PENDING, AnnotationSet.CHECK_RUNNING),
+        "current": checking.is_current(aset, schema) if aset.check_result else False,
+        "can_request": aset.assignment.annotator_id == request.user.pk
+        or _is_reviewer(aset.assignment.project, request.user),
+    }
+
+
+class SetCheckView(LoginRequiredMixin, View):
+    """GET the state of WARP's checks of the set; POST asks for them again."""
+
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        return render(
+            request, "annotation/_set_check.html", check_context(request, aset)
+        )
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk)
+        checking.request(aset, request.user)
+        return render(
+            request, "annotation/_set_check.html", check_context(request, aset)
+        )
+
+
+class SubmitView(LoginRequiredMixin, View):
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        issues = services.submit(aset, request.user)
+        if issues:
+            messages.warning(
+                request,
+                "Submitted for review. Your reviewer will see: "
+                + "; ".join(issues[:5]),
+            )
+        else:
+            messages.success(request, "Submitted for review.")
+        return redirect("my-queue")
+
+
+class ExportView(LoginRequiredMixin, View):
+    """GET ?gold=1: the set's StatementSet, or why it cannot be written."""
+
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        gold_only = request.GET.get("gold") == "1"
+        try:
+            payload, name = checking.export(aset, request.user, gold_only=gold_only)
+        except checking.ExportError as exc:
+            return render(
+                request,
+                "annotation/export_refused.html",
+                {
+                    "aset": aset,
+                    "error": exc,
+                    "document": aset.assignment.document,
+                    "project": aset.assignment.project,
+                },
+                status=409,
+            )
+        response = HttpResponse(payload, content_type="application/yaml")
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
+
+
+# ── review ───────────────────────────────────────────────────────────────────
+
+REVIEWABLE = (Assignment.STATUS_SUBMITTED, Assignment.STATUS_REVIEWED)
 
 
 class ReviewDocumentView(LoginRequiredMixin, View):
-    """Reviewers and admins: being rebuilt with adjudication."""
+    """Every manual annotation of a document, for a reviewer or admin: each
+    statement as WARP renders it, its checks, and the review actions."""
 
     def get(self, request, pk, doc_pk):
         project = get_object_or_404(Project, pk=pk)
         document = get_object_or_404(Document, pk=doc_pk, project=project)
         if not _is_reviewer(project, request.user):
             raise PermissionDenied
+        annotations = []
+        for assignment in (
+            Assignment.objects.filter(document=document, workflow=Workflow.MANUAL)
+            .select_related("annotator")
+            .order_by("annotator__username")
+        ):
+            aset = AnnotationSet.objects.filter(assignment=assignment).first()
+            entry = {"assignment": assignment, "aset": aset, "statements": []}
+            if aset is not None:
+                nodes = {n.handle: n.name for n in aset.nodes.all()}
+                by_statement = (aset.check_result or {}).get("by_statement") or {}
+                for statement in aset.statements.prefetch_related("spans"):
+                    statement.label = statement_label(statement, nodes)
+                    statement.warp_messages = by_statement.get(statement.handle, [])
+                    statement.rendering_current = checking.rendering_is_current(
+                        statement
+                    )
+                    entry["statements"].append(statement)
+                entry.update(check_context(request, aset))
+            entry["reviewable"] = assignment.status in REVIEWABLE
+            annotations.append(entry)
         return render(
             request,
-            "annotation/being_rebuilt.html",
-            {"project": project, "document": document},
+            "annotation/review.html",
+            {"project": project, "document": document, "annotations": annotations},
+        )
+
+
+def _reviewed_set(request, set_pk) -> AnnotationSet:
+    aset = _set(request, set_pk)
+    if not _is_reviewer(aset.assignment.project, request.user):
+        raise PermissionDenied
+    return aset
+
+
+class ReviewStatementView(LoginRequiredMixin, View):
+    """POST to=reviewed|gold|draft on one statement of a submitted set."""
+
+    def post(self, request, set_pk, pk):
+        aset = _reviewed_set(request, set_pk)
+        statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+        message = ""
+        if aset.assignment.status not in REVIEWABLE:
+            message = "Statements are reviewed once the annotation is submitted."
+        else:
+            try:
+                services.advance(
+                    statement,
+                    request.user,
+                    request.POST.get("to", ""),
+                    as_role=services.REVIEWER,
+                )
+            except services.Invalid as invalid:
+                message = "; ".join(invalid.errors.values())
+        statement.refresh_from_db()
+        nodes = {n.handle: n.name for n in aset.nodes.all()}
+        statement.label = statement_label(statement, nodes)
+        statement.warp_messages = (
+            (aset.check_result or {}).get("by_statement") or {}
+        ).get(statement.handle, [])
+        statement.rendering_current = checking.rendering_is_current(statement)
+        return render(
+            request,
+            "annotation/_review_statement.html",
+            {
+                "aset": aset,
+                "statement": statement,
+                "message": message,
+                "reviewable": True,
+            },
+        )
+
+
+class ReviewDecisionView(LoginRequiredMixin, View):
+    """POST decision=reviewed|returned on a submitted assignment."""
+
+    def post(self, request, set_pk):
+        aset = _reviewed_set(request, set_pk)
+        assignment = aset.assignment
+        try:
+            services.decide(
+                assignment,
+                request.user,
+                request.POST.get("decision", ""),
+                request.POST.get("note", ""),
+            )
+            messages.success(request, "Decision recorded.")
+        except services.Invalid as invalid:
+            messages.error(request, "; ".join(invalid.errors.values()))
+        return redirect(
+            "review-document", assignment.project_id, assignment.document_id
         )

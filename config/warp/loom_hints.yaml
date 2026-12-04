@@ -14,3 +14,8 @@ check_layers:
   check_statements: semantic
   check_refs: semantic
   check_values: terminology
+
+# Slots a form shows beside the required ones instead of folding them under
+# "More fields": `slot` or `Class.slot`. WARP renders a statement's claim only
+# once it has a scope, and groups it into a proposition only then.
+prominent: [scope, modality]

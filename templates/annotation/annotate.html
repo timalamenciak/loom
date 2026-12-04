@@ -40,6 +40,18 @@
     </section>
     {% endif %}
     <div id="form-panel" aria-live="polite"></div>
+    <section class="ap-section">
+      <h2>Whole annotation</h2>
+      {% include "annotation/_set_check.html" %}
+      <div class="wf-actions">
+        <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' aset.pk %}">Download StatementSet</a>
+        {% if editable %}
+        <form method="post" action="{% url 'annotation-submit' aset.pk %}" onsubmit="return confirm('Submit this annotation for review? You can no longer change it unless it is returned.')">
+          {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">Submit for review</button>
+        </form>
+        {% endif %}
+      </div>
+    </section>
     <div id="set-panel" hx-get="{% url 'annotation-panel' aset.pk %}" hx-trigger="loom-set-changed from:body">
       {% include "annotation/_panel.html" %}
     </div>

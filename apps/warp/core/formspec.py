@@ -80,6 +80,7 @@ class Field:
     target_class: str | None = None
     pattern: str | None = None
     owner: str | None = None  # the class the slot is read on
+    prominent: bool = False  # shown with the required fields (hints: prominent)
     fields: list["Field"] = field(default_factory=list)
     # For a fieldset: its class's any_of / exactly_one_of over required slots.
     alternatives: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
@@ -101,6 +102,7 @@ class Field:
             "target_class": self.target_class,
             "pattern": self.pattern,
             "owner": self.owner,
+            "prominent": self.prominent,
             "fields": [f.as_dict() for f in self.fields],
             "alternatives": [[kind, list(slots)] for kind, slots in self.alternatives],
         }
@@ -133,6 +135,11 @@ def _hinted(owner: str, name: str) -> str | None:
     return chosen if chosen in WIDGETS else None
 
 
+def _prominent(owner: str, name: str) -> bool:
+    listed = set(hints.load().get("prominent") or ())
+    return name in listed or f"{owner}.{name}" in listed
+
+
 def field_for(schema: Any, view: Any, path: str, depth: int) -> Field:
     """The field for one slot view (warp_adapter.SlotView)."""
     spec = Field(
@@ -147,6 +154,7 @@ def field_for(schema: Any, view: Any, path: str, depth: int) -> Field:
         allowed_prefixes=tuple(view.allowed_prefixes),
         pattern=view.pattern,
         owner=view.owner,
+        prominent=_prominent(view.owner, view.name),
     )
     ranges = tuple(view.ranges) or ((view.range,) if view.range else ())
     if view.kind == "enum":

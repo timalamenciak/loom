@@ -6,7 +6,8 @@
     <li><a href="#" hx-get="{% url 'annotation-statement' aset.pk s.pk %}" hx-target="#form-panel">
       <span class="badge badge-st-{{ s.status }}">{{ s.get_status_display }}</span>
       {% if s.validation.valid %}<span class="check-ok" title="Passes its check">✓</span>{% else %}<span class="check-bad" title="Does not pass its check yet">✗</span>{% endif %}
-      <code>{{ s.handle }}</code> {{ s.label|truncatechars:80 }}</a></li>{% endfor %}
+      <code>{{ s.handle }}</code> {{ s.label|truncatechars:80 }}
+      {% if s.rendering.text %}<span class="ap-rendering">{{ s.rendering.text }}</span>{% endif %}</a></li>{% endfor %}
   </ul>
   {% empty %}<p class="muted">None yet. Select a passage, then start a statement above.</p>{% endfor %}
 </section>

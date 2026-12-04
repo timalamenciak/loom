@@ -98,10 +98,10 @@ def tree(
 
 
 def split(widgets: list[Widget]) -> tuple[list[Widget], list[Widget]]:
-    """(the required fields, the rest): a form shows the first and folds the
-    second, open when any of them is filled in."""
-    required = [w for w in widgets if w.spec.required]
-    return required, [w for w in widgets if not w.spec.required]
+    """(the required and prominent fields, the rest): a form shows the first
+    and folds the second, open when any of them is filled in."""
+    first = [w for w in widgets if w.spec.required or w.spec.prominent]
+    return first, [w for w in widgets if w not in first]
 
 
 def unplaced(errors: Mapping[str, str], widgets: list[Widget]) -> dict[str, str]:

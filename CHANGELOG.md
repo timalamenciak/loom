@@ -96,10 +96,35 @@ lookup no longer asks a model for study-level fields
 `manage.py convert_documents --project <id>` for projects whose PDFs should
 be converted ahead of use; otherwise opening a document asks for its text.
 
+### Review and export of hand annotations (manual workflow, part 3)
+
+- **WARP's checks of the whole annotation.** "Run WARP's checks" queues a job
+  for the worker (`process_jobs`, queue `annotation`). It assembles every
+  statement that passes its own check, runs WARP's derivation and check
+  scripts on the result, and has WARP render each statement. The page shows
+  the outcome by statement, says when the statements have changed since the
+  check, and shows each statement's WARP sentence along with anything the
+  sentence leaves out. Submitting queues the check too.
+- **Submitting.** The annotator submits for review. Unfinished or failing
+  statements don't block submission; they are recorded for the reviewer.
+- **Review page.** For each annotator of a document, it shows each statement
+  with WARP's sentence, its quoted passages and its problems. Reviewers mark
+  statements reviewed, adjudicate them as gold, or send them back to draft.
+  They then mark the annotation reviewed, or return it with a note.
+- **Download StatementSet.** Downloads the complete, reviewed and gold
+  statements, or the gold ones only. A StatementSet is offered only if
+  exactly what is written passes WARP's checks; otherwise every reason is
+  listed. The audit log records the file's SHA-256, the WARP commit, the
+  schema version and the exporter version.
+- **`loom_hints.yaml` `prominent`.** Lists slots shown beside the required
+  ones instead of under "More fields". It is set to `scope` and `modality`,
+  because WARP puts a statement's claim into its sentence only once the
+  statement has a scope.
+
 ### Annotating by hand on WARP (manual workflow, part 2)
 
 Manual assignments open the WARP annotation page again, in place of the
-"being rebuilt" page. Review and export follow in part 3.
+"being rebuilt" page.
 
 - **The page.** The document's converted text sits beside a panel of the
   annotation's statements, nodes and supporting records. Select a passage,
