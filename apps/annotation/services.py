@@ -1,463 +1,777 @@
-"""Service layer for annotation writes. All ORM mutations go through here."""
+"""Every write to a manual WARP annotation, audited.
 
-from contextlib import nullcontext
+Records are bound from form data against the set's WARP release
+(apps/warp/core/binding.py), so nothing the release does not allow is
+stored; a statement is checked on every save (LinkML and identifiers, in
+process) and may be marked complete only when its current check passes. Only
+a person moves a statement's status: draft -> complete by its annotator,
+complete -> reviewed -> gold by a reviewer or admin, and back to draft when
+returned or edited.
+"""
 
-from django.conf import settings
+from __future__ import annotations
+
+import re
+from typing import Any, Iterable, Mapping
+
 from django.db import transaction
-from django.db.models import Q
+from django.utils import timezone
 
-from .models import CausalGraph, Edge, Node, WorkSession
+from apps.audit.services import emit
+from apps.documents import text as document_text
+from apps.documents.models import TextSpan
+from apps.projects.models import Assignment
+from apps.warp import pins
+from apps.warp.core import binding, formspec, policy, warp_fragment, warp_identifiers
 
-# Slots managed by Loom itself (identity/linking), never posted by a form or
-# accepted from an import row. Shared by the live annotation form
-# (apps/annotation/views.py) and the bulk importer (apps/export/graph_import.py)
-# so there is exactly one definition to keep in sync with bind_form_data calls.
-NODE_MANAGED_SLOTS = frozenset({"node_id", "source_spans", "id"})
-EDGE_MANAGED_SLOTS = frozenset({"edge_id", "subject", "object", "source_spans", "id"})
+from . import fragments
+from .models import AnnotationSet, Node, Statement, SupportingRecord
 
-# ── Graph ─────────────────────────────────────────────────────────────────────
+DOCUMENT_HANDLE = warp_fragment.SOURCE
+
+
+class NotReady(Exception):
+    """The document's text is not converted yet."""
+
+
+class Invalid(ValueError):
+    """What a form posted does not bind; `errors` maps field paths to reasons."""
+
+    def __init__(self, errors: Mapping[str, str] | str):
+        self.errors = {"*": errors} if isinstance(errors, str) else dict(errors)
+        super().__init__("; ".join(f"{k}: {v}" for k, v in self.errors.items()))
+
+
+# ── the set and its release ───────────────────────────────────────────────────
+
+
+def schema_of(aset: AnnotationSet):
+    from apps.warp.core import warp_adapter, warp_snapshot
+
+    return warp_adapter.open_schema(warp_snapshot.load(commit=aset.warp_commit))
 
 
 @transaction.atomic
-def update_graph_source_document(graph: CausalGraph, data: dict, actor) -> CausalGraph:
-    pin_graph_ontology_snapshot(graph, actor)
-    graph.source_document = data
-    graph.save(update_fields=["source_document"])
-    emit_audit(actor, "graph.source_document", "CausalGraph", graph.pk, data)
-    return graph
-
-
-@transaction.atomic
-def create_graph(
-    document, annotator, schema_version, ontology_snapshot=None
-) -> CausalGraph:
-    graph = CausalGraph.objects.create(
-        document=document,
-        annotator=annotator,
-        schema_version=schema_version,
-        ontology_snapshot=ontology_snapshot,
+def open_set(assignment: Assignment, user) -> AnnotationSet:
+    """The assignment's set, made on first open against the project's release
+    and the document's converted text. Raises NotReady while the text is not."""
+    existing = AnnotationSet.objects.filter(assignment=assignment).first()
+    if existing:
+        return existing
+    document = assignment.document
+    # Asking makes an abstract's text at once and queues a PDF's conversion.
+    document_text.request(document, actor=user)
+    current = document_text.current(document)
+    if current is None:
+        raise NotReady(document.pk)
+    aset = AnnotationSet.objects.create(
+        assignment=assignment,
+        document_text=current,
+        warp_commit=pins.commit_for(assignment.project),
     )
-    emit_audit(annotator, "graph.create", "CausalGraph", graph.pk)
-    return graph
-
-
-def pin_graph_ontology_snapshot(graph: CausalGraph, actor) -> CausalGraph:
-    """Pin an unversioned graph to its project's current ontology snapshot."""
-
-    if graph.ontology_snapshot_id:
-        return graph
-    snapshot_id = graph.document.project.ontology_snapshot_id
-    if not snapshot_id:
-        return graph
-    graph.ontology_snapshot_id = snapshot_id
-    graph.save(update_fields=["ontology_snapshot"])
-    emit_audit(
-        actor or graph.annotator,
-        "graph.ontology_snapshot.pin",
-        "CausalGraph",
-        graph.pk,
-        {"ontology_snapshot_id": snapshot_id},
+    emit(
+        user,
+        "annotation.set.open",
+        "AnnotationSet",
+        aset.pk,
+        {"assignment": assignment.pk, "warp_commit": aset.warp_commit},
     )
-    return graph
+    if assignment.status == Assignment.STATUS_ASSIGNED:
+        assignment.status = Assignment.STATUS_IN_PROGRESS
+        assignment.save(update_fields=["status"])
+    return aset
+
+
+def _next_handle(aset: AnnotationSet, prefix: str) -> str:
+    locked = AnnotationSet.objects.select_for_update().get(pk=aset.pk)
+    locked.last_handle += 1
+    locked.save(update_fields=["last_handle"])
+    aset.last_handle = locked.last_handle
+    return f"{prefix}{locked.last_handle}"
+
+
+def handles(aset: AnnotationSet, schema) -> dict[str, list[str]]:
+    """What each kind of reference may name in this set: its nodes, its
+    statements, the source document, the source's authors, and its supporting
+    records by what they are (a criteria set, a site, an agent ...)."""
+    found: dict[str, list[str]] = {
+        "node": list(aset.nodes.values_list("handle", flat=True)),
+        "document": [DOCUMENT_HANDLE],
+        "agent": [a["id"] for a in fragments.source(aset)["authors"]],
+    }
+    statements = list(aset.statements.values_list("handle", flat=True))
+    found["statement"] = statements
+    found["proposition"] = list(statements)
+    collections = {c.name: c for c in schema.supporting}
+    for record in aset.records.all():
+        collection = collections.get(record.collection)
+        if collection is None:
+            continue
+        target = schema.reference_target(collection.class_name)
+        found.setdefault(target, []).append(record.handle)
+    return found
+
+
+def referenced(aset: AnnotationSet, *, besides: Any = None) -> set[str]:
+    """Every handle a statement, node definition or record of the set names."""
+    named: set[str] = set()
+    for statement in aset.statements.all():
+        if statement != besides:
+            named |= fragments.strings(statement.record)
+    for node in aset.nodes.all():
+        if node != besides:
+            named |= fragments.strings(node.definition or {})
+    for record in aset.records.all():
+        if record != besides:
+            named |= fragments.strings(record.record)
+    return named
+
+
+def _spans(aset: AnnotationSet, user, span_ids: Iterable[int] | None):
+    if span_ids is None:
+        return None
+    ids = [int(i) for i in span_ids]
+    spans = list(
+        TextSpan.objects.filter(
+            pk__in=ids, document_text=aset.document_text, created_by=user
+        )
+    )
+    if len(spans) != len(set(ids)):
+        raise Invalid({"spans": "a span is not one of yours in this document's text"})
+    return spans
+
+
+# ── statements ───────────────────────────────────────────────────────────────
+
+
+def statement_fields(schema, group_name: str):
+    try:
+        group = schema.group(group_name)
+    except KeyError:
+        raise Invalid({"group": f"no group {group_name!r} in this WARP release"})
+    return group, formspec.statement_form(schema, group)
+
+
+def bind_statement(aset, schema, group_name: str, data: Mapping[str, Any]):
+    group, fields = statement_fields(schema, group_name)
+    bound = binding.bind(
+        schema,
+        group.statement_class,
+        data,
+        handles=handles(aset, schema),
+        fields=fields,
+    )
+    if bound.errors:
+        raise Invalid(bound.errors)
+    return group, bound.record
 
 
 @transaction.atomic
-def upgrade_graph_ontology_snapshot(graph: CausalGraph, snapshot, actor) -> CausalGraph:
-    """Explicitly move a graph to a newer project ontology snapshot."""
+def create_statement(
+    aset: AnnotationSet, user, group_name: str, data, span_ids
+) -> Statement:
+    schema = schema_of(aset)
+    group, record = bind_statement(aset, schema, group_name, data)
+    spans = _spans(aset, user, span_ids) or []
+    if not spans:
+        raise Invalid({"spans": "select the text the statement is made from"})
+    statement = Statement.objects.create(
+        annotation_set=aset,
+        handle=_next_handle(aset, "@s"),
+        group=group.name,
+        predicate=str(record.get("predicate", "")),
+        record=record,
+        created_by=user,
+    )
+    statement.spans.set(spans)
+    check_statement(statement, schema)
+    emit(
+        user,
+        "annotation.statement.create",
+        "Statement",
+        statement.pk,
+        {"handle": statement.handle, "group": group.name, "record": record},
+    )
+    return statement
 
-    if snapshot is None or graph.ontology_snapshot_id == snapshot.pk:
-        return graph
-    old_snapshot_id = graph.ontology_snapshot_id
-    graph.ontology_snapshot = snapshot
-    graph.save(update_fields=["ontology_snapshot"])
-    emit_audit(
-        actor or graph.annotator,
-        "graph.ontology_snapshot.upgrade",
-        "CausalGraph",
-        graph.pk,
+
+@transaction.atomic
+def update_statement(statement: Statement, user, data, span_ids=None) -> Statement:
+    """Rebind a statement. Editing a complete statement makes it a draft again;
+    a reviewed or gold statement is the reviewer's and is returned first."""
+    if statement.status in (Statement.STATUS_REVIEWED, Statement.STATUS_GOLD):
+        raise Invalid("a reviewed statement must be returned before it is edited")
+    aset = statement.annotation_set
+    schema = schema_of(aset)
+    _, record = bind_statement(aset, schema, statement.group, data)
+    spans = _spans(aset, user, span_ids)
+    before = {"record": statement.record, "status": statement.status}
+    statement.record = record
+    statement.predicate = str(record.get("predicate", ""))
+    statement.status = Statement.STATUS_DRAFT
+    statement.completed_at = None
+    statement.save()
+    if spans is not None:
+        if not spans:
+            raise Invalid({"spans": "a statement needs the text it is made from"})
+        statement.spans.set(spans)
+    check_statement(statement, schema)
+    emit(
+        user,
+        "annotation.statement.update",
+        "Statement",
+        statement.pk,
+        {"before": before, "after": {"record": record, "status": statement.status}},
+    )
+    return statement
+
+
+@transaction.atomic
+def delete_statement(statement: Statement, user) -> None:
+    aset = statement.annotation_set
+    if statement.handle in referenced(aset, besides=statement):
+        raise Invalid("another statement or record refers to this statement")
+    emit(
+        user,
+        "annotation.statement.delete",
+        "Statement",
+        statement.pk,
         {
-            "old_snapshot_id": old_snapshot_id,
-            "new_snapshot_id": snapshot.pk,
+            "handle": statement.handle,
+            "group": statement.group,
+            "record": statement.record,
         },
     )
-    return graph
+    statement.delete()
 
 
-# ── Nodes ─────────────────────────────────────────────────────────────────────
+def check_statement(statement: Statement, schema=None) -> dict[str, Any]:
+    """LinkML, unknown-field and identifier checks of the statement with what
+    it reaches, as a fragment; saved on the statement and returned."""
+    aset = statement.annotation_set
+    schema = schema or schema_of(aset)
+    fragment = fragments.build(
+        aset, schema, [statement], reach_only=True, created=fragments.CHECKED_AS_OF
+    )
+    checked = warp_fragment.check_fragment(
+        schema,
+        fragment,
+        {"selected_terms": aset.selected_terms},
+        fragments.source(aset),
+        fragments.annotator(aset),
+    )
+    refused = [r["reason"] for r in fragment["refused"]]
+    statement.validation = {
+        "fragment_hash": fragments.fragment_hash(fragment),
+        "warp_commit": aset.warp_commit,
+        "valid": checked["valid"] is True and not refused,
+        "linkml_valid": checked["linkml_valid"],
+        "linkml_messages": checked["linkml_messages"],
+        "unknown_fields": checked["unknown_fields"],
+        "identifier_problems": checked["identifier_problems"],
+        "refused": refused,
+        "removed": fragment["removed"],
+        "open_items": checked["open_items"],
+        "checked_at": timezone.now().isoformat(timespec="seconds"),
+    }
+    statement.save(update_fields=["validation", "updated_at"])
+    return statement.validation
+
+
+def check_is_current(statement: Statement, schema=None) -> bool:
+    """Whether the saved check is of the statement as it now is."""
+    if not statement.validation:
+        return False
+    aset = statement.annotation_set
+    schema = schema or schema_of(aset)
+    fragment = fragments.build(
+        aset, schema, [statement], reach_only=True, created=fragments.CHECKED_AS_OF
+    )
+    return (
+        statement.validation.get("fragment_hash") == fragments.fragment_hash(fragment)
+        and statement.validation.get("warp_commit") == aset.warp_commit
+    )
+
+
+# Who may move a statement from one status to another.
+ANNOTATOR, REVIEWER = "annotator", "reviewer"
+TRANSITIONS = {
+    (Statement.STATUS_DRAFT, Statement.STATUS_COMPLETE): (ANNOTATOR,),
+    (Statement.STATUS_COMPLETE, Statement.STATUS_DRAFT): (ANNOTATOR, REVIEWER),
+    (Statement.STATUS_COMPLETE, Statement.STATUS_REVIEWED): (REVIEWER,),
+    (Statement.STATUS_REVIEWED, Statement.STATUS_GOLD): (REVIEWER,),
+    (Statement.STATUS_REVIEWED, Statement.STATUS_DRAFT): (REVIEWER,),
+    (Statement.STATUS_GOLD, Statement.STATUS_DRAFT): (REVIEWER,),
+}
 
 
 @transaction.atomic
-def create_node(
-    graph: CausalGraph,
-    data: dict,
-    origin: str = Node.ORIGIN_HUMAN,
-    actor=None,
-    node_id: str | None = None,
-) -> Node:
-    pin_graph_ontology_snapshot(graph, actor)
-    name = data.get("name", "").strip() or _derive_name(data)
-    category = data.get("entity_type", "")
-    data = _annotate_with_orcid(data, actor or graph.annotator)
-    kwargs = dict(
-        graph=graph,
-        name=name,
-        category=category,
-        data=data,
-        origin=origin,
-        schema_version=graph.schema_version,
+def advance(statement: Statement, user, to: str, *, as_role: str) -> Statement:
+    """Move a statement's status, as `as_role` (the view decides the role).
+    Marking complete needs a current, passing check; nothing else does it."""
+    needed = TRANSITIONS.get((statement.status, to))
+    if needed is None:
+        raise Invalid(f"a {statement.status} statement cannot become {to}")
+    if as_role not in needed:
+        raise Invalid(
+            f"only a {' or '.join(needed)} moves a statement from {statement.status} to {to}"
+        )
+    if to == Statement.STATUS_COMPLETE:
+        schema = schema_of(statement.annotation_set)
+        if not check_is_current(statement, schema):
+            check_statement(statement, schema)
+        if not statement.validation.get("valid"):
+            raise Invalid("the statement does not pass its check yet")
+    before = statement.status
+    now = timezone.now()
+    statement.status = to
+    if to == Statement.STATUS_COMPLETE:
+        statement.completed_at = now
+    elif to == Statement.STATUS_REVIEWED:
+        statement.reviewed_by, statement.reviewed_at = user, now
+    elif to == Statement.STATUS_GOLD:
+        statement.adjudicated_by, statement.adjudicated_at = user, now
+    else:
+        statement.completed_at = None
+    statement.save()
+    emit(
+        user,
+        "annotation.statement.status",
+        "Statement",
+        statement.pk,
+        {"handle": statement.handle, "from": before, "to": to, "as": as_role},
     )
-    if node_id:
-        kwargs["node_id"] = node_id
-    node = Node.objects.create(**kwargs)
-    emit_audit(actor or graph.annotator, "node.create", "Node", node.pk, data)
+    return statement
+
+
+# ── nodes ────────────────────────────────────────────────────────────────────
+
+
+def template_name(template: dict, labels: Mapping[str, str]) -> str:
+    """A node's name from its template's pattern, `{var}` by each filler's label."""
+    pattern = template.get("name") or template.get("title") or template["id"]
+    return re.sub(r"\{(\w+)\}", lambda m: labels.get(m.group(1), m.group(0)), pattern)
+
+
+def bind_definition(schema, aset, handle: str, data: Mapping[str, Any] | None):
+    """A NodeDefinition from posted `definition__...` keys, or None when no
+    template was chosen. Its template must be a node template of the release,
+    and each filler one of the template's variables."""
+    if not data or not data.get("definition__template"):
+        return None
+    templates = warp_identifiers.node_templates(schema)
+    template_id = data["definition__template"]
+    if template_id not in templates:
+        raise Invalid(
+            {"definition.template": f"{template_id!r} is not a node template"}
+        )
+    posted = {**data, "definition__node": handle}
+    bound = binding.bind(
+        schema,
+        policy.NODE_DEFINITION_CLASS,
+        posted,
+        handles={**handles(aset, schema), "node": [handle]},
+        prefix="definition",
+    )
+    if bound.errors:
+        raise Invalid({f"definition.{k}": v for k, v in bound.errors.items()})
+    names = {v["name"] for v in templates[template_id].get("vars") or []}
+    for filler in bound.record.get("fillers") or []:
+        if filler.get("var") not in names:
+            raise Invalid(
+                {"definition.fillers": f"{template_id} has no {filler.get('var')!r}"}
+            )
+    return bound.record
+
+
+def _bind_node(aset, schema, data, handle):
+    bound = binding.bind(schema, policy.NODE_CLASS, data, handles=handles(aset, schema))
+    if bound.errors:
+        raise Invalid(bound.errors)
+    definition = bind_definition(schema, aset, handle, data)
+    return bound.record, definition
+
+
+@transaction.atomic
+def create_node(aset: AnnotationSet, user, data, span_ids=None) -> Node:
+    schema = schema_of(aset)
+    handle = _next_handle(aset, "node:h")
+    record, definition = _bind_node(aset, schema, data, handle)
+    node = Node.objects.create(
+        annotation_set=aset,
+        handle=handle,
+        name=record.get("name", ""),
+        template=(definition or {}).get("template", ""),
+        record=record,
+        definition=definition,
+        created_by=user,
+    )
+    spans = _spans(aset, user, span_ids)
+    if spans:
+        node.spans.set(spans)
+    emit(
+        user,
+        "annotation.node.create",
+        "Node",
+        node.pk,
+        {"handle": handle, "record": record, "definition": definition},
+    )
     return node
 
 
 @transaction.atomic
-def update_node(node: Node, data: dict, actor=None) -> Node:
-    pin_graph_ontology_snapshot(node.graph, actor)
-    node.name = data.get("name", "").strip() or _derive_name(data)
-    node.category = data.get("entity_type", node.category)
-    data = _annotate_with_orcid(data, actor or node.graph.annotator)
-    node.data = data
-    node.save(update_fields=["name", "category", "data"])
-    emit_audit(actor or node.graph.annotator, "node.update", "Node", node.pk, data)
+def update_node(node: Node, user, data, span_ids=None) -> Node:
+    aset = node.annotation_set
+    schema = schema_of(aset)
+    record, definition = _bind_node(aset, schema, data, node.handle)
+    spans = _spans(aset, user, span_ids)
+    before = {"record": node.record, "definition": node.definition}
+    node.record, node.definition = record, definition
+    node.name = record.get("name", "")
+    node.template = (definition or {}).get("template", "")
+    node.save()
+    if spans is not None:
+        node.spans.set(spans)
+    _recheck_users(aset, node.handle, schema)
+    emit(
+        user,
+        "annotation.node.update",
+        "Node",
+        node.pk,
+        {"before": before, "after": {"record": record, "definition": definition}},
+    )
     return node
 
 
 @transaction.atomic
-def set_node_source_spans(node: Node, spans, actor) -> None:
-    """Set the excerpts grounding *node* to exactly *spans*.
-
-    A span may ground any number of nodes at once, so linking/unlinking here
-    only ever touches this node's own membership in each span's `nodes` set —
-    it never affects that span's links to other nodes or to edges.
-    """
-    requested = {span.pk for span in spans}
-    current = set(node.spans.values_list("pk", flat=True))
-
-    for span_pk in current - requested:
-        node.spans.remove(span_pk)
-        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"node_id": node.pk})
-
-    for span_pk in requested - current:
-        node.spans.add(span_pk)
-        emit_audit(actor, "span.link", "TextSpan", span_pk, {"node_id": node.pk})
-
-
-# ── Edges ─────────────────────────────────────────────────────────────────────
-
-
-def _annotate_with_orcid(data: dict, user) -> dict:
-    """Add ORCID to annotation data if available."""
-    if hasattr(user, "orcid") and user.orcid:
-        data["annotator"] = user.orcid
-    elif hasattr(user, "username"):
-        data["annotator"] = f"user:{user.username}"
-    return data
-
-
-@transaction.atomic
-def create_edge(
-    graph: CausalGraph,
-    subject: Node,
-    object_node: Node,
-    data: dict,
-    origin: str = Edge.ORIGIN_HUMAN,
-    actor=None,
-    edge_id: str | None = None,
-) -> Edge:
-    pin_graph_ontology_snapshot(graph, actor)
-    if subject.graph_id != graph.pk or object_node.graph_id != graph.pk:
-        raise ValueError("Edge endpoints must belong to the edge graph.")
-    data = _annotate_with_orcid(data, actor or graph.annotator)
-    kwargs = dict(
-        graph=graph,
-        subject=subject,
-        object=object_node,
-        predicate=data.get("predicate", ""),
-        claim_strength=data.get("claim_strength", ""),
-        data=data,
-        origin=origin,
-        schema_version=graph.schema_version,
+def delete_node(node: Node, user) -> None:
+    aset = node.annotation_set
+    if node.handle in referenced(aset, besides=node):
+        raise Invalid("a statement or record still refers to this node")
+    emit(
+        user,
+        "annotation.node.delete",
+        "Node",
+        node.pk,
+        {"handle": node.handle, "record": node.record, "definition": node.definition},
     )
-    if edge_id:
-        kwargs["edge_id"] = edge_id
-    edge = Edge.objects.create(**kwargs)
-    emit_audit(actor or graph.annotator, "edge.create", "Edge", edge.pk, data)
-    return edge
-
-
-@transaction.atomic
-def update_edge(
-    edge: Edge,
-    data: dict,
-    subject: Node | None = None,
-    object_node: Node | None = None,
-    actor=None,
-) -> Edge:
-    pin_graph_ontology_snapshot(edge.graph, actor)
-    if subject is not None and subject.graph_id != edge.graph_id:
-        raise ValueError("Edge subject must belong to the edge graph.")
-    if object_node is not None and object_node.graph_id != edge.graph_id:
-        raise ValueError("Edge object must belong to the edge graph.")
-    if subject is not None:
-        edge.subject = subject
-    if object_node is not None:
-        edge.object = object_node
-    edge.predicate = data.get("predicate", edge.predicate)
-    edge.claim_strength = data.get("claim_strength", edge.claim_strength)
-    data = _annotate_with_orcid(data, actor or edge.graph.annotator)
-    edge.data = data
-    edge.save()
-    emit_audit(actor or edge.graph.annotator, "edge.update", "Edge", edge.pk, data)
-    return edge
-
-
-@transaction.atomic
-def set_edge_source_spans(edge: Edge, spans, actor) -> None:
-    """Set the excerpts grounding *edge* to exactly *spans*.
-
-    A span may ground any number of edges at once, so linking/unlinking here
-    only ever touches this edge's own membership in each span's `edges` set —
-    it never affects that span's links to other edges or to nodes.
-    """
-    requested = {span.pk for span in spans}
-    current = set(edge.spans.values_list("pk", flat=True))
-
-    for span_pk in current - requested:
-        edge.spans.remove(span_pk)
-        emit_audit(actor, "span.unlink", "TextSpan", span_pk, {"edge_id": edge.pk})
-
-    for span_pk in requested - current:
-        edge.spans.add(span_pk)
-        emit_audit(actor, "span.link", "TextSpan", span_pk, {"edge_id": edge.pk})
-
-
-@transaction.atomic
-def delete_node(node: Node, actor) -> None:
-    """Delete a node and its connected edges, recording every graph mutation."""
-    connected = Edge.objects.filter(graph=node.graph).filter(
-        Q(subject=node) | Q(object=node)
-    )
-    for edge in connected:
-        emit_audit(actor, "edge.delete", "Edge", edge.pk)
-        edge.delete()
-    emit_audit(actor, "node.delete", "Node", node.pk)
     node.delete()
 
 
-@transaction.atomic
-def delete_edge(edge: Edge, actor) -> None:
-    """Delete a single edge, leaving its endpoint nodes untouched."""
-    emit_audit(actor, "edge.delete", "Edge", edge.pk)
-    edge.delete()
+def _recheck_users(aset: AnnotationSet, handle: str, schema) -> None:
+    """A changed node or record changes the statements that reach it: their
+    checks are redone, and a complete one becomes a draft again."""
+    for statement in aset.statements.all():
+        if handle in fragments.strings(statement.record):
+            if statement.status == Statement.STATUS_COMPLETE:
+                statement.status, statement.completed_at = Statement.STATUS_DRAFT, None
+                statement.save(update_fields=["status", "completed_at", "updated_at"])
+            check_statement(statement, schema)
 
 
-def advance_edge_status(edge: Edge, actor) -> Edge:
-    """Human-only status advancement: draft→complete."""
-    transitions = {
-        Edge.STATUS_DRAFT: Edge.STATUS_COMPLETE,
-    }
-    context = transaction.atomic() if actor is not None else nullcontext()
-    with context:
-        if edge.status in transitions:
-            old_status = edge.status
-            edge.status = transitions[edge.status]
-            edge.save(update_fields=["status"])
-            if actor is not None:
-                emit_audit(
-                    actor,
-                    "edge.advance",
-                    "Edge",
-                    edge.pk,
-                    {"from": old_status, "to": edge.status},
-                )
-    return edge
+# ── supporting records ───────────────────────────────────────────────────────
 
 
-def adjudicate_edge(edge: Edge, actor) -> Edge:
-    """Reviewer-only advancement: complete→reviewed or reviewed→gold."""
-    transitions = {
-        Edge.STATUS_COMPLETE: Edge.STATUS_REVIEWED,
-        Edge.STATUS_REVIEWED: Edge.STATUS_GOLD,
-    }
-    context = transaction.atomic() if actor is not None else nullcontext()
-    with context:
-        if edge.status in transitions:
-            old_status = edge.status
-            edge.status = transitions[edge.status]
-            edge.save(update_fields=["status"])
-            if actor is not None:
-                emit_audit(
-                    actor,
-                    "edge.adjudicate",
-                    "Edge",
-                    edge.pk,
-                    {"from": old_status, "to": edge.status},
-                )
-    return edge
+def collection_of(schema, name: str):
+    for collection in schema.supporting:
+        if collection.name == name:
+            return collection
+    raise Invalid({"collection": f"no collection {name!r} in this WARP release"})
 
 
-# ── Sessions ──────────────────────────────────────────────────────────────────
+def _label(record: Mapping[str, Any]) -> str:
+    for key in ("name", "label", "title", "version", "description"):
+        if isinstance(record.get(key), str) and record[key].strip():
+            return record[key].strip()[:500]
+    return ""
 
 
 @transaction.atomic
-def open_session(assignment, annotator) -> "WorkSession":
-    """Return the current open WorkSession, creating one if needed."""
-    if assignment.annotator_id != annotator.pk:
-        raise ValueError("WorkSession annotator must own the assignment.")
-    assignment = type(assignment).objects.select_for_update().get(pk=assignment.pk)
-    session = WorkSession.objects.filter(
-        assignment=assignment,
-        annotator=annotator,
-        ended_at__isnull=True,
-    ).first()
-    if session is None:
-        session = WorkSession.objects.create(assignment=assignment, annotator=annotator)
-        emit_audit(annotator, "session.open", "WorkSession", session.pk)
-    return session
-
-
-def heartbeat(session, active_delta: int, idle_delta: int) -> None:
-    """Accumulate time deltas sent by the client heartbeat."""
-    from django.db.models import F
-
-    WorkSession.objects.filter(pk=session.pk, ended_at__isnull=True).update(
-        active_seconds=F("active_seconds") + max(0, active_delta),
-        idle_seconds=F("idle_seconds") + max(0, idle_delta),
+def create_record(
+    aset: AnnotationSet, user, collection_name: str, data
+) -> SupportingRecord:
+    schema = schema_of(aset)
+    collection = collection_of(schema, collection_name)
+    bound = binding.bind(
+        schema, collection.class_name, data, handles=handles(aset, schema)
     )
-    session.refresh_from_db()
+    if bound.errors:
+        raise Invalid(bound.errors)
+    if collection.node_keyed:
+        handle = bound.record.get(collection.key)
+        if not handle:
+            raise Invalid({collection.key: "is required"})
+        if aset.records.filter(collection=collection.name, handle=handle).exists():
+            raise Invalid({collection.key: "that node already has one"})
+    else:
+        handle = _next_handle(aset, "@r")
+    made = SupportingRecord.objects.create(
+        annotation_set=aset,
+        collection=collection.name,
+        handle=handle,
+        label=_label(bound.record),
+        record=bound.record,
+        created_by=user,
+    )
+    emit(
+        user,
+        "annotation.record.create",
+        "SupportingRecord",
+        made.pk,
+        {"collection": collection.name, "handle": handle, "record": bound.record},
+    )
+    return made
 
 
 @transaction.atomic
-def close_session(session) -> None:
-    """Mark a session ended and record wall-clock open_seconds."""
-    from django.utils import timezone
-
-    session.refresh_from_db()
-    if session.ended_at is not None:
-        return
-    now = timezone.now()
-    open_sec = int((now - session.started_at).total_seconds())
-    WorkSession.objects.filter(pk=session.pk).update(
-        ended_at=now,
-        open_seconds=open_sec,
+def update_record(made: SupportingRecord, user, data) -> SupportingRecord:
+    aset = made.annotation_set
+    schema = schema_of(aset)
+    collection = collection_of(schema, made.collection)
+    bound = binding.bind(
+        schema, collection.class_name, data, handles=handles(aset, schema)
     )
-    session.refresh_from_db()
-    emit_audit(
-        session.annotator,
-        "session.close",
-        "WorkSession",
-        session.pk,
+    if bound.errors:
+        raise Invalid(bound.errors)
+    if collection.node_keyed and bound.record.get(collection.key) != made.handle:
+        raise Invalid({collection.key: "a record keyed by its node keeps its node"})
+    before = made.record
+    made.record, made.label = bound.record, _label(bound.record)
+    made.save()
+    _recheck_users(aset, made.handle, schema)
+    emit(
+        user,
+        "annotation.record.update",
+        "SupportingRecord",
+        made.pk,
+        {"before": before, "after": bound.record},
+    )
+    return made
+
+
+@transaction.atomic
+def delete_record(made: SupportingRecord, user) -> None:
+    aset = made.annotation_set
+    # A record keyed by its node (a site's definition, say) is named through
+    # the node, which stays; any other record must not be named any more.
+    keyed_by_node = aset.nodes.filter(handle=made.handle).exists()
+    if not keyed_by_node and made.handle in referenced(aset, besides=made):
+        raise Invalid("a statement or record still refers to this record")
+    emit(
+        user,
+        "annotation.record.delete",
+        "SupportingRecord",
+        made.pk,
+        {"collection": made.collection, "handle": made.handle, "record": made.record},
+    )
+    made.delete()
+
+
+# ── terms ────────────────────────────────────────────────────────────────────
+
+
+@transaction.atomic
+def select_term(aset: AnnotationSet, user, term: Mapping[str, Any]) -> None:
+    """Record a term the annotator chose from a lookup, so a slot may hold it."""
+    entry = {k: term.get(k) for k in ("id", "label", "source", "target") if term.get(k)}
+    if not entry.get("id"):
+        raise Invalid({"term": "a term needs its identifier"})
+    if entry not in aset.selected_terms:
+        aset.selected_terms = [*aset.selected_terms, entry]
+        aset.save(update_fields=["selected_terms", "updated_at"])
+        emit(user, "annotation.term.select", "AnnotationSet", aset.pk, entry)
+
+
+# ── the assignment ───────────────────────────────────────────────────────────
+
+
+def submission_issues(aset: AnnotationSet) -> list[str]:
+    """What a reviewer should know about a submitted set. Submission is not
+    blocked by them: the reviewer decides."""
+    statements = list(aset.statements.all())
+    issues = []
+    if not statements:
+        issues.append("no statements")
+    for statement in statements:
+        if not (statement.validation or {}).get("valid"):
+            issues.append(f"{statement.handle} does not pass its check")
+        elif statement.status == Statement.STATUS_DRAFT:
+            issues.append(f"{statement.handle} is still a draft")
+    return issues
+
+
+@transaction.atomic
+def submit(aset: AnnotationSet, user) -> list[str]:
+    """Hand the set to review; WARP's checks of the whole set are queued."""
+    from apps.projects.models import WorkSession
+    from apps.projects.sessions import close_session
+
+    from . import checking
+
+    assignment = Assignment.objects.select_for_update().get(pk=aset.assignment_id)
+    issues = submission_issues(aset)
+    for session in WorkSession.objects.filter(
+        assignment=assignment, ended_at__isnull=True
+    ):
+        close_session(session)
+    before = assignment.status
+    assignment.status = Assignment.STATUS_SUBMITTED
+    assignment.validation_issues = issues
+    assignment.has_validation_issues = bool(issues)
+    assignment.save(
+        update_fields=["status", "validation_issues", "has_validation_issues"]
+    )
+    checking.request(aset)
+    emit(
+        user,
+        "assignment.submit",
+        "Assignment",
+        assignment.pk,
+        {"from": before, "to": assignment.status, "issues": issues},
+    )
+    return issues
+
+
+# ── moving to another release ────────────────────────────────────────────────
+
+
+def form_data(
+    schema, kind: str, key: str, record: Mapping[str, Any], definition=None
+) -> dict[str, str]:
+    """A node (`kind` "nodes"), supporting record ("collection", `key` its
+    collection) or statement ("group", `key` its group) as the form data the
+    functions above take. Raises Invalid when the release lacks the key."""
+    if kind == "nodes":
+        data = binding.flatten(schema, policy.NODE_CLASS, record)
+        definition = definition or {}
+        if definition.get("template"):
+            data["definition__template"] = definition["template"]
+            for i, filler in enumerate(definition.get("fillers") or []):
+                data[f"definition__fillers__{i}__var"] = filler["var"]
+                data[f"definition__fillers__{i}__value"] = filler["value"]
+            # The node, template and fillers are posted as such; the rest
+            # (refinements) as NodeDefinition's own fields.
+            rest = {
+                k: v
+                for k, v in definition.items()
+                if k not in policy.NODE_DEFINITION_OWN
+            }
+            data.update(
+                {
+                    f"definition__{k}": v
+                    for k, v in binding.flatten(
+                        schema, policy.NODE_DEFINITION_CLASS, rest
+                    ).items()
+                }
+            )
+        return data
+    if kind == "collection":
+        return binding.flatten(schema, collection_of(schema, key).class_name, record)
+    group, fields = statement_fields(schema, key)
+    return binding.flatten(schema, group.statement_class, record, fields)
+
+
+def bind_errors(
+    aset, schema, kind: str, key: str, data, known, handle: str = "node:h0"
+) -> dict[str, str]:
+    """What binding `data` as its form would refuse; nothing is written."""
+    try:
+        if kind == "nodes":
+            bound = binding.bind(schema, policy.NODE_CLASS, data, handles=known)
+            errors = dict(bound.errors)
+            try:
+                bind_definition(schema, aset, handle, data)
+            except Invalid as invalid:
+                errors.update(invalid.errors)
+            return errors
+        if kind == "collection":
+            collection = collection_of(schema, key)
+            return dict(
+                binding.bind(schema, collection.class_name, data, handles=known).errors
+            )
+        group, fields = statement_fields(schema, key)
+        return dict(
+            binding.bind(
+                schema, group.statement_class, data, handles=known, fields=fields
+            ).errors
+        )
+    except Invalid as invalid:
+        return invalid.errors
+
+
+def rebinding_problems(aset: AnnotationSet, schema) -> list[str]:
+    """What of the set another release (`schema`) would refuse: each node,
+    record and statement bound again as its form would post it."""
+    known = handles(aset, schema)
+    rows = (
+        [("nodes", "", n.handle, n.record, n.definition) for n in aset.nodes.all()]
+        + [
+            ("collection", r.collection, r.handle, r.record, None)
+            for r in aset.records.all()
+        ]
+        + [("group", s.group, s.handle, s.record, None) for s in aset.statements.all()]
+    )
+    problems = []
+    for kind, key, handle, record, definition in rows:
+        try:
+            data = form_data(schema, kind, key, record, definition)
+            errors = bind_errors(aset, schema, kind, key, data, known, handle)
+        except Invalid as invalid:
+            errors = invalid.errors
+        problems += [
+            f"{handle}: {reason}" if field == "*" else f"{handle} {field}: {reason}"
+            for field, reason in errors.items()
+        ]
+    return problems
+
+
+@transaction.atomic
+def move_release(aset: AnnotationSet, commit: str, user) -> None:
+    """Move the set to another approved release: every statement is checked
+    again against it and WARP's checks of the whole set are queued. Statuses
+    stay; an export still refuses any statement that no longer passes."""
+    from . import checking
+
+    before = aset.warp_commit
+    aset.warp_commit = commit
+    aset.save(update_fields=["warp_commit", "updated_at"])
+    schema = schema_of(aset)
+    for statement in aset.statements.all():
+        check_statement(statement, schema)
+    checking.request(aset)
+    emit(
+        user,
+        "annotation.release.move",
+        "AnnotationSet",
+        aset.pk,
+        {"from": before, "to": commit},
+    )
+
+
+DECISIONS = {
+    "reviewed": Assignment.STATUS_REVIEWED,
+    "returned": Assignment.STATUS_RETURNED,
+}
+
+
+@transaction.atomic
+def decide(assignment: Assignment, user, decision: str, note: str = "") -> None:
+    """A reviewer marks a submitted assignment reviewed, or returns it."""
+    if decision not in DECISIONS:
+        raise Invalid(f"unknown decision {decision!r}")
+    assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
+    if assignment.status != Assignment.STATUS_SUBMITTED:
+        raise Invalid("only a submitted assignment is reviewed or returned")
+    assignment.status = DECISIONS[decision]
+    assignment.save(update_fields=["status"])
+    emit(
+        user,
+        "assignment.review" if decision == "reviewed" else "assignment.return",
+        "Assignment",
+        assignment.pk,
         {
-            "active_seconds": session.active_seconds,
-            "open_seconds": session.open_seconds,
+            "from": Assignment.STATUS_SUBMITTED,
+            "to": assignment.status,
+            "note": note[:2000],
         },
     )
-
-
-# ── Audit ─────────────────────────────────────────────────────────────────────
-
-
-def emit_audit(
-    actor, action: str, target_type: str, target_id="", diff: dict | None = None
-) -> None:
-    from apps.audit.models import AuditEvent
-
-    AuditEvent.objects.create(
-        actor=actor,
-        action=action,
-        target_type=target_type,
-        target_id=str(target_id),
-        diff=diff or {},
-    )
-
-
-def emit_import_audit(
-    actor, graph: CausalGraph, *, format: str, full_sync: bool, counts: dict
-) -> None:
-    """One wrapping audit event per applied bulk import.
-
-    Individual node/edge create/update/delete calls already emit their own
-    events via emit_audit() above — this just makes "was this graph
-    bulk-imported" discoverable without diffing hundreds of them.
-    """
-    emit_audit(
-        actor,
-        "graph.import",
-        "CausalGraph",
-        graph.pk,
-        {"format": format, "full_sync": full_sync, **counts},
-    )
-
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def _derive_name(data: dict) -> str:
-    parts = [
-        data.get("entity_type", ""),
-        data.get("entity_term", ""),
-        data.get("measured_attribute", ""),
-    ]
-    name = " — ".join(p for p in parts if p)
-    return name or "Unnamed node"
-
-
-def _unflatten_post(post_dict: dict) -> dict:
-    """Convert __ -separated POST keys to nested dicts.
-
-    {'mediation__has_mediator': 'true'} → {'mediation': {'has_mediator': 'true'}}
-    """
-    result: dict = {}
-    for key, value in post_dict.items():
-        if "__" in key:
-            parent, child = key.split("__", 1)
-            if parent not in result:
-                result[parent] = {}
-            if isinstance(result[parent], dict):
-                result[parent][child] = value
-        else:
-            result[key] = value
-    return result
-
-
-def _preprocess_source_document(data: dict) -> dict:
-    """Preprocess source document data, calculating derived fields."""
-    result = data.copy()
-    start = data.get("study_period_start", "")
-    end = data.get("study_period_end", "")
-    duration = data.get("study_duration_months")
-
-    if start and end and not duration:
-        from apps.annotation.utils import calculate_study_duration_months
-
-        result["study_duration_months"] = calculate_study_duration_months(start, end)
-
-    # Fallback GeoNames lookup: the coordinate_list widget (static/js/
-    # coordinate-list.js) already fills study_country / study_state_or_province
-    # client-side when a location is saved. This covers the case where the
-    # form was submitted before that fetch resolved, or with JS disabled.
-    coordinates = data.get("study_coordinates") or []
-    first_coord = coordinates[0] if coordinates else None
-    if (
-        settings.GEONAMES_USERNAME
-        and isinstance(first_coord, dict)
-        and not result.get("study_country")
-        and not result.get("study_state_or_province")
-    ):
-        lat = first_coord.get("latitude")
-        lon = first_coord.get("longitude")
-        if lat is not None and lon is not None:
-            from apps.annotation.utils import get_geographic_context
-
-            geo = get_geographic_context(
-                float(lat), float(lon), settings.GEONAMES_USERNAME
-            )
-            if geo.get("study_country"):
-                result["study_country"] = geo["study_country"]
-            if geo.get("study_state_or_province"):
-                result["study_state_or_province"] = geo["study_state_or_province"]
-
-    return result

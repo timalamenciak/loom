@@ -1,9 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.ontology.models import OntologySnapshot
 from apps.projects.models import Project, ProjectMembership
-from apps.schemas.models import SchemaVersion
 
 
 class Command(BaseCommand):
@@ -23,21 +21,10 @@ class Command(BaseCommand):
         except User.DoesNotExist:
             raise CommandError(f"No user with username '{options['admin']}'.")
 
-        snapshot = OntologySnapshot.get_active()
         project = Project.objects.create(
             name=options["name"],
             description=options["description"],
             created_by=admin_user,
-            active_schema=SchemaVersion.get_active(),
-            ontology_snapshot=snapshot,
-            ontology_names=(
-                sorted(
-                    meta.get("name", prefix.lower())
-                    for prefix, meta in snapshot.source_versions.items()
-                )
-                if snapshot
-                else []
-            ),
         )
         ProjectMembership.objects.create(
             project=project,

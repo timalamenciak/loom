@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}WARP release — {{ project.name }} — Loom{% endblock %}
+
+{% block content %}
+<div class="breadcrumb"><a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> / Settings / WARP release</div>
+<div class="page-header"><h1>WARP release</h1></div>
+
+{% if error %}<div class="message message-error" style="white-space:pre-line">{{ error }}</div>{% endif %}
+
+<section class="settings-card">
+  <h2>This project</h2>
+  {% if current %}
+  <p>Annotates against WARP <code>{{ current|slice:":12" }}</code>.
+  {% if groups %}Predicate groups: {{ groups|join:", " }}.{% endif %}</p>
+  {% else %}
+  <p class="muted">No WARP release is approved yet. A site admin runs
+  <code>manage.py warp approve &lt;commit&gt; --default</code>.</p>
+  {% endif %}
+  <p class="muted">New annotations and interstitial papers use this release. When the
+    project moves, open manual annotations move with it if everything in them still fits;
+    submitted work and interstitial papers keep the release they were made on, so their
+    reviews and results stay reproducible.</p>
+</section>
+
+<section class="settings-card">
+  <h2>Approved releases</h2>
+  <table class="table">
+    <thead><tr><th>Commit</th><th>Tag</th><th>WARP</th><th>Groups</th><th></th></tr></thead>
+    <tbody>
+    {% for release in releases %}
+      <tr>
+        <td><code>{{ release.commit|slice:":12" }}</code>{% if release.default %} <span class="badge">default</span>{% endif %}</td>
+        <td>{{ release.tag|default:"—" }}</td>
+        <td>{{ release.facts.schema_version }}</td>
+        <td>{{ release.facts.groups|join:", " }}</td>
+        <td>
+          {% if release.commit == current %}<span class="muted">in use</span>
+          {% elif not release.acquired %}<span class="muted">not acquired here</span>
+          {% else %}<a href="?to={{ release.commit }}">Review upgrade</a>{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="muted">The registry lists no releases.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if report and not report.same %}
+<section class="settings-card">
+  <h2>Moving to <code>{{ report.to|slice:":12" }}</code></h2>
+  {% if report.changes %}
+  <ul>{% for line in report.changes %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">The approved facts of the two releases are the same.</p>{% endif %}
+  <p>{{ report.papers }} interstitial paper{{ report.papers|pluralize }} in this project;
+  {{ report.papers_on_other_releases }} stay{{ report.papers_on_other_releases|pluralize:"s," }} on the release they were created against.</p>
+  {% if report.manual_moving or report.manual_staying %}
+  <p>{{ report.manual_moving|length }} manual annotation{{ report.manual_moving|length|pluralize }} move{{ report.manual_moving|length|pluralize:"s," }} and will be checked again;
+  {{ report.manual_staying|length }} stay{{ report.manual_staying|length|pluralize:"s," }} on the release they were made on.</p>
+  {% if report.manual_staying %}
+  <details class="upgrade-staying">
+  <summary>Manual annotations that stay</summary>
+  <ul>
+  {% for entry in report.manual_staying %}
+  <li>{{ entry.document }} ({{ entry.annotator }}):
+  {{ entry.problems|slice:":5"|join:"; " }}{% if entry.problems|length > 5 %}; and {{ entry.problems|length|add:"-5" }} more{% endif %}</li>
+  {% endfor %}
+  </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+  {% if report.papers_losing_group %}
+  <div class="message message-warning">Open papers use predicate groups the new release lacks:
+  {{ report.papers_losing_group|join:", " }}. They keep their release; new papers cannot choose these groups.</div>
+  {% endif %}
+  {% if report.default_group_lost %}
+  <div class="message message-warning">The project's default predicate group is not in the new release; it will be cleared.</div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="commit" value="{{ report.to }}">
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Move the project to this release</button>
+      <a href="{% url 'project-warp-settings' project.pk %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

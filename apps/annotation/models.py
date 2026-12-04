@@ -1,131 +1,127 @@
-import uuid
+"""The manual WARP workflow's storage: one AnnotationSet per manual assignment.
+
+WARP's content lives in JSONB `record`s, exactly as the form bound it
+(authorable slots, references as handles); only what Loom queries or indexes
+is a column (handles, group, predicate, status, who and when). Records are
+turned into a WARP fragment (fragments.py) and checked, assembled and
+exported through apps/warp/core, so a new predicate group needs no model
+change. Every write goes through services.py, which audits it.
+"""
 
 from django.conf import settings
 from django.db import models
 
 
-def _new_uuid():
-    return str(uuid.uuid4())
+class AnnotationSet(models.Model):
+    """One annotator's annotation of one document, under one WARP release."""
 
-
-class WorkSession(models.Model):
-    """Active-time tracking for a single annotation sitting."""
-
-    SOURCE_AUTO = "auto"
-    SOURCE_MANUAL = "manual"
-    SOURCE_CHOICES = [
-        (SOURCE_AUTO, "Auto"),
-        (SOURCE_MANUAL, "Manual"),
+    assignment = models.OneToOneField(
+        "projects.Assignment", on_delete=models.CASCADE, related_name="annotation_set"
+    )
+    # The text every span of this set indexes.
+    document_text = models.ForeignKey(
+        "documents.DocumentText", on_delete=models.PROTECT, related_name="+"
+    )
+    # The WARP release the records were bound against; moves with the project.
+    warp_commit = models.CharField(max_length=40)
+    # Terms the annotator chose from a lookup, as grounding records them:
+    # [{id, label, source, target}]; a term slot may hold only these, a
+    # registered local term or a TODO: placeholder.
+    selected_terms = models.JSONField(default=list, blank=True)
+    # The last handle number given out (node:h<n>, @s<n>, @r<n>).
+    last_handle = models.PositiveIntegerField(default=0)
+    # WARP's own checks over the whole set (assembled, derived, its scripts
+    # run, rendered), done by the worker: checking.py.
+    CHECK_PENDING, CHECK_RUNNING = "pending", "running"
+    CHECK_DONE, CHECK_FAILED = "done", "failed"
+    CHECK_CHOICES = [
+        (CHECK_PENDING, "Pending"),
+        (CHECK_RUNNING, "Running"),
+        (CHECK_DONE, "Done"),
+        (CHECK_FAILED, "Failed"),
     ]
-
-    assignment = models.ForeignKey(
-        "projects.Assignment",
-        on_delete=models.CASCADE,
-        related_name="sessions",
+    check_status = models.CharField(
+        max_length=10, choices=CHECK_CHOICES, blank=True, db_index=True
     )
-    annotator = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        related_name="work_sessions",
-    )
-    started_at = models.DateTimeField(auto_now_add=True)
-    ended_at = models.DateTimeField(null=True, blank=True)
-    active_seconds = models.PositiveIntegerField(default=0)
-    idle_seconds = models.PositiveIntegerField(default=0)
-    open_seconds = models.PositiveIntegerField(default=0)
-    source = models.CharField(
-        max_length=10, choices=SOURCE_CHOICES, default=SOURCE_AUTO
-    )
-
-    class Meta:
-        ordering = ["-started_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["assignment", "annotator"],
-                condition=models.Q(ended_at__isnull=True),
-                name="annotation_one_open_session",
-            )
-        ]
+    check_result = models.JSONField(null=True, blank=True)
+    check_requested_at = models.DateTimeField(null=True, blank=True)
+    check_finished_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        mins = self.active_seconds // 60
-        return f"Session by {self.annotator.username} ({mins}m active)"
+        return f"Annotation set for assignment {self.assignment_id}"
 
 
-class CausalGraph(models.Model):
-    STATUS_DRAFT = "draft"
-    STATUS_COMPLETE = "complete"
-    STATUS_GOLD = "gold"
-    STATUS_CHOICES = [
-        (STATUS_DRAFT, "Draft"),
-        (STATUS_COMPLETE, "Complete"),
-        (STATUS_GOLD, "Gold"),
-    ]
+class Node(models.Model):
+    """A CausalNode, with its definition when made from a node template."""
 
-    document = models.ForeignKey(
-        "projects.Document", on_delete=models.CASCADE, related_name="graphs"
+    annotation_set = models.ForeignKey(
+        AnnotationSet, on_delete=models.CASCADE, related_name="nodes"
     )
-    annotator = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="graphs"
+    handle = models.CharField(max_length=40)  # node:h<n>
+    name = models.CharField(max_length=500)
+    template = models.CharField(max_length=200, blank=True)
+    record = models.JSONField(default=dict)  # CausalNode's authorable slots
+    # NodeDefinition's authorable slots ({template, fillers: [{var, value}]}).
+    definition = models.JSONField(null=True, blank=True)
+    spans = models.ManyToManyField(
+        "documents.TextSpan", blank=True, related_name="warp_nodes"
     )
-    schema_version = models.ForeignKey(
-        "schemas.SchemaVersion", on_delete=models.PROTECT, related_name="graphs"
-    )
-    ontology_snapshot = models.ForeignKey(
-        "ontology.OntologySnapshot",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="graphs",
-    )
-    provenance = models.JSONField(default=dict)
-    source_document = models.JSONField(default=dict, blank=True)
-    status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["-created_at"]
+        # Not annotation_node: that was the CAMO node table, which
+        # projects.0002 drops by name on an upgrade.
+        db_table = "annotation_warp_node"
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["annotation_set", "handle"], name="annotation_node_handle"
+            )
+        ]
 
     def __str__(self):
-        return f"Graph for {self.document.title[:50]} by {self.annotator.username}"
+        return f"{self.handle} {self.name}"
 
 
-class Node(models.Model):
-    ORIGIN_HUMAN = "human"
-    ORIGIN_LLM_PROPOSED = "llm_proposed"
-    ORIGIN_CHOICES = [
-        (ORIGIN_HUMAN, "Human"),
-        (ORIGIN_LLM_PROPOSED, "LLM-proposed"),
-    ]
+class SupportingRecord(models.Model):
+    """A record in one of StatementSet's supporting collections (a criteria
+    set, a study result, an agent the source names, a site definition ...)."""
 
-    graph = models.ForeignKey(
-        CausalGraph, on_delete=models.CASCADE, related_name="nodes"
+    annotation_set = models.ForeignKey(
+        AnnotationSet, on_delete=models.CASCADE, related_name="records"
     )
-    node_id = models.CharField(max_length=255, default=_new_uuid)
-    name = models.CharField(max_length=500)
-    # Promoted for filtering/querying; mirrors data['entity_type']
-    category = models.CharField(max_length=50, blank=True)
-    data = models.JSONField(default=dict)
-    origin = models.CharField(
-        max_length=20, choices=ORIGIN_CHOICES, default=ORIGIN_HUMAN
-    )
-    schema_version = models.ForeignKey(
-        "schemas.SchemaVersion", on_delete=models.PROTECT, related_name="nodes"
+    collection = models.CharField(max_length=60)  # the StatementSet slot
+    handle = models.CharField(max_length=40)  # @r<n>, or a node handle
+    label = models.CharField(max_length=500, blank=True)
+    record = models.JSONField(default=dict)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        unique_together = [("graph", "node_id")]
-        ordering = ["name"]
+        ordering = ["collection", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["annotation_set", "collection", "handle"],
+                name="annotation_record_handle",
+            )
+        ]
 
     def __str__(self):
-        return self.name or self.node_id
+        return f"{self.collection} {self.handle} {self.label}"
 
 
-class Edge(models.Model):
+class Statement(models.Model):
+    """One statement of a predicate group, from the text its spans mark."""
+
     STATUS_DRAFT = "draft"
     STATUS_COMPLETE = "complete"
     STATUS_REVIEWED = "reviewed"
@@ -136,42 +132,54 @@ class Edge(models.Model):
         (STATUS_REVIEWED, "Reviewed"),
         (STATUS_GOLD, "Gold"),
     ]
-    ORIGIN_HUMAN = "human"
-    ORIGIN_LLM_PROPOSED = "llm_proposed"
-    ORIGIN_CHOICES = [
-        (ORIGIN_HUMAN, "Human"),
-        (ORIGIN_LLM_PROPOSED, "LLM-proposed"),
-    ]
 
-    graph = models.ForeignKey(
-        CausalGraph, on_delete=models.CASCADE, related_name="edges"
+    annotation_set = models.ForeignKey(
+        AnnotationSet, on_delete=models.CASCADE, related_name="statements"
     )
-    edge_id = models.CharField(max_length=255, default=_new_uuid)
-    subject = models.ForeignKey(
-        Node, on_delete=models.PROTECT, related_name="edges_as_subject"
-    )
-    object = models.ForeignKey(
-        Node, on_delete=models.PROTECT, related_name="edges_as_object"
-    )
-    # Promoted columns for querying/filtering
-    predicate = models.CharField(max_length=100, blank=True)
-    claim_strength = models.CharField(max_length=50, blank=True)
+    handle = models.CharField(max_length=40)  # @s<n>
+    group = models.CharField(max_length=60, db_index=True)
+    predicate = models.CharField(max_length=200, blank=True)
     status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT
+        max_length=10, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True
     )
-    origin = models.CharField(
-        max_length=20, choices=ORIGIN_CHOICES, default=ORIGIN_HUMAN
+    record = models.JSONField(default=dict)  # the statement class's form, bound
+    spans = models.ManyToManyField(
+        "documents.TextSpan", blank=True, related_name="warp_statements"
     )
-    data = models.JSONField(default=dict)
-    schema_version = models.ForeignKey(
-        "schemas.SchemaVersion", on_delete=models.PROTECT, related_name="edges"
+    # The last check: {fragment_hash, warp_commit, valid, problems, ...}.
+    validation = models.JSONField(null=True, blank=True)
+    # WARP's rendering of it, from the last whole-set check: {fragment_hash, text}.
+    rendering = models.JSONField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    adjudicated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    adjudicated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        unique_together = [("graph", "edge_id")]
-        ordering = ["-created_at"]
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["annotation_set", "handle"], name="annotation_statement_handle"
+            )
+        ]
 
     def __str__(self):
-        return f"{self.subject} —[{self.predicate}]→ {self.object} [{self.status}]"
+        return f"{self.handle} {self.group} [{self.status}]"

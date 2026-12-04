@@ -1,47 +1,66 @@
 # Receive an assignment
 
-Your queue contains the articles assigned to you across Loom projects.
+Your queue lists the papers assigned to you across Loom projects.
 
 ## Open your queue
 
 1. Log in to Loom.
 2. Select **My queue** in the main navigation.
-3. Find the article you want to work on.
+3. Find the paper you want to work on.
 
-Each row identifies the article, project, available text, assignment status,
-and assignment date.
+Each row shows the paper, the project, the text available, the workflow, the
+assignment's status and when it was assigned. A project's own page also lists
+your papers in that project.
 
-## Understand the text label
+## The text label
 
 | Label | Meaning | What to do |
-| --- | --- | --- |
-| **PDF** | A PDF and extracted text are available | Use the PDF to check layout and the Text view to collect excerpts |
-| **Abstract** | Only abstract text is available | Annotate only claims supported by the abstract |
-| **None** | No annotatable text is available | Ask a project administrator to attach a PDF or add text |
+|---|---|---|
+| **PDF** | The paper's full text is available | Annotate the full text |
+| **Abstract** | Only the abstract is available | Annotate only what the abstract supports |
+| **None** | No text to annotate | Ask a project admin to attach the PDF |
 
-Do not reconstruct missing article content from memory or another source.
+Do not reconstruct missing text from memory or another source. The
+interstitial sentences workflow always needs the PDF.
 
-## Understand assignment status
+## The workflow
+
+| Workflow | What you do | Guide |
+|---|---|---|
+| **Manual WARP annotation** | Select passages and fill in WARP forms yourself | [The annotation page](workspace.md) onwards |
+| **Interstitial sentences** | Check sentences and statements a model proposes | [The interstitial sentences workflow](interstitial.md) |
+
+## Assignment status
 
 | Status | Meaning |
-| --- | --- |
-| **Assigned** | You have not opened the annotation workspace yet |
-| **In progress** | You have opened the workspace and can edit the annotation |
-| **Submitted** | You sent the annotation for review; it is read-only |
-| **Reviewed** | A reviewer has processed the submitted work |
-| **Returned** | A reviewer returned the assignment for more work |
+|---|---|
+| **Assigned** | You have not opened the paper yet |
+| **In progress** | You have opened it and can edit it |
+| **Submitted** | You sent it for review; it is read-only |
+| **Reviewed** | A reviewer has finished with it |
+| **Returned** | A reviewer sent it back for more work; you can edit it again |
 
 ## Start annotating
 
-1. Select **Open** beside the article.
-2. Review its title, authors, abstract, and text availability.
-3. Select **Start annotating**.
+**Manual WARP annotation:**
 
-Opening an **Assigned** or **Returned** article advances it to **In progress**.
-Loom also starts an active work session.
+1. Select **Open** beside the paper.
+2. Check its title, authors and abstract.
+3. Select **Start annotating** (or **Open my annotation** later on).
+
+If the paper's text is still being prepared, Loom shows "Preparing the
+paper's text…" and opens the paper by itself when the text is ready.
+
+**Interstitial sentences:** **Open** takes you straight to the paper's page.
+(From the paper's details page, the button is **Start interstitial
+sentences**, or **Open my interstitial sentences** later on.)
+
+Opening an **Assigned** paper moves it to **In progress** and starts a work
+session, which counts your active time.
 
 !!! warning "Work only on your own assignment"
-    Project membership does not make every article editable. Loom requires an
-    assignment for the current article and annotator.
+    Belonging to a project does not make every paper editable. Loom requires
+    an assignment of the paper to you.
 
-Next: [learn the annotation workspace](workspace.md).
+Next: [the annotation page](workspace.md), or
+[the interstitial sentences workflow](interstitial.md).

@@ -76,9 +76,15 @@ services:
       retries: 3
     restart: unless-stopped
 
-  ontology-worker:
-    build: .
-    command: python manage.py process_ontology_loads --watch
+  # The job worker: converts uploaded PDFs with docling (the text both
+  # workflows annotate) and runs interstitial sentences jobs. Its image adds
+  # the `interstitial` extra; it needs the WARP snapshots in config/warp/.
+  worker:
+    build:
+      context: .
+      args:
+        LOOM_EXTRAS: "[interstitial]"
+    command: python manage.py process_jobs --watch
     volumes:
       - loom_media:/opt/loom/media
     environment:
@@ -90,12 +96,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      cache:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    healthcheck:
-      disable: true
     restart: unless-stopped
 
 volumes:

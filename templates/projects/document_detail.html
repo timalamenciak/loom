@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load project_extras %}
 {% block title %}{{ document.title|truncatechars:60 }} — Loom{% endblock %}
 
 {% block content %}
@@ -8,21 +9,75 @@
 </div>
 
 <div class="page-header">
-  <h1>{{ document.title }}</h1>
+  <h1 style="max-width:60ch">{{ document.title }}</h1>
   <div class="header-actions">
-    {% for a in assignments %}{% if a.annotator == request.user %}
-    <a href="{% url 'annotate' pk=project.pk doc_pk=document.pk %}"
-       class="btn btn-primary"
-       title="Open the annotation workspace for this paper">Start annotating</a>
-    {% endif %}{% endfor %}
+    {% if my_assignment.workflow == "interstitial" %}
+    <a href="{% url 'interstitial-review' my_assignment.pk %}" class="btn btn-primary">
+      {% if my_assignment.status == "assigned" %}Start interstitial sentences{% else %}Open my interstitial sentences{% endif %}
+    </a>
+    {% elif my_assignment and document.text_source != "none" %}
+    <a href="{% url 'annotate' pk=project.pk doc_pk=document.pk %}" class="btn btn-primary">
+      {% if my_assignment.status == "assigned" %}Start annotating{% else %}Open my annotation{% endif %}
+    </a>
+    {% endif %}
+    {% if can_review and has_manual_work %}
+    <a href="{% url 'review-document' project.pk document.pk %}" class="btn {% if my_assignment %}btn-secondary{% else %}btn-primary{% endif %}">Review annotations</a>
+    {% endif %}
+    {% if is_admin %}
+    <a href="{% url 'document-assign' project.pk document.pk %}" class="btn btn-secondary">Assign</a>
     {% if not document.has_pdf %}
-    <a href="{% url 'document-attach-pdf' project.pk document.pk %}"
-       class="btn btn-secondary"
+    <a href="{% url 'document-attach-pdf' project.pk document.pk %}" class="btn btn-secondary"
        title="Upload a PDF so the full paper text is available for annotation">Attach PDF</a>
+    {% endif %}
     {% endif %}
   </div>
 </div>
 
+<h2>Annotators</h2>
+{% if assignments %}
+<div class="table-wrap" style="max-width:760px">
+<table class="data-table">
+  <thead>
+    <tr><th>Annotator</th><th>Active time</th><th>Assigned</th><th>Last activity</th>{% if is_admin %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr>
+  </thead>
+  <tbody>
+    {% for a in assignments %}
+    <tr>
+      <td>
+        <span class="thread thread-{{ a.status }}">
+          {% if can_review and a.review_url %}<a href="{{ a.review_url }}" title="Review {{ a.annotator.username }}'s work">{{ a.annotator.username }}</a>{% else %}{{ a.annotator.username }}{% endif %}
+          {% if a.workflow == "interstitial" %}<span class="wf-tag" title="Interstitial sentences workflow">sentences</span>{% endif %}
+          <span class="thread-status">{{ a.get_status_display|lower }}</span>
+          {% if a.has_validation_issues %}<span class="thread-flag" title="Schema validation found issues on submission">⚠ flagged</span>{% endif %}
+        </span>
+      </td>
+      <td class="muted num">{{ a.active_seconds|duration|default:"—" }}</td>
+      <td class="muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
+      <td class="muted">{{ a.updated_at|timesince }} ago</td>
+      {% if is_admin %}
+      <td class="col-actions">
+        {% if a.can_unassign %}
+        <form method="post" action="{% url 'assignment-remove' project.pk document.pk a.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button type="submit" class="action-link danger"
+                  onclick="return confirm('Remove {{ a.annotator.username|escapejs }} from this document?')">Remove</button>
+        </form>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">
+  Nobody is assigned yet.
+  {% if is_admin %}<a href="{% url 'document-assign' project.pk document.pk %}">Assign annotators</a>{% endif %}
+</p>
+{% endif %}
+
+<h2>Reference</h2>
 <div class="meta-grid">
   <div class="meta-row"><span class="meta-label">Authors</span><span>{{ document.short_authors|default:"—" }}</span></div>
   <div class="meta-row"><span class="meta-label">Year</span><span>{{ document.year|default:"—" }}</span></div>
@@ -36,7 +91,7 @@
     <span>
       {% if document.text_source == "pdf" %}<span class="tag tag-pdf">PDF attached</span>
       {% elif document.text_source == "abstract" %}<span class="tag tag-abs">Abstract only</span>
-      {% else %}<span class="tag tag-none">No text — not yet annotatable</span>{% endif %}
+      {% else %}<span class="tag tag-none">No text, so this can't be annotated yet</span>{% endif %}
     </span>
   </div>
   {% if document.sha256 %}
@@ -47,27 +102,6 @@
 {% if document.abstract %}
 <h2>Abstract</h2>
 <p class="abstract-text">{{ document.abstract }}</p>
-{% endif %}
-
-<h2>Assignments</h2>
-{% if assignments %}
-<table class="data-table" style="max-width:600px">
-  <thead>
-    <tr><th>Annotator</th><th>Status</th><th>Assigned</th><th>Last activity</th></tr>
-  </thead>
-  <tbody>
-    {% for a in assignments %}
-    <tr>
-      <td>{{ a.annotator.username }}</td>
-      <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
-      <td class="muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
-      <td class="muted">{{ a.updated_at|timesince }} ago</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="empty">Not yet assigned. <a href="{% url 'document-assign' project.pk document.pk %}">Assign now.</a></p>
 {% endif %}
 
 {% endblock %}

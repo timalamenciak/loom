@@ -1,56 +1,68 @@
-# Annotator guide
+# User guide
 
-This guide is for people assigned to identify and record causal claims from
-scientific articles in Loom.
+This part of the documentation is for the people who use Loom in a browser:
+annotators, reviewers and project admins. Installing and running Loom is in
+the technical documentation.
 
-## Your goal
+Loom turns what a paper says into **WARP statements**: structured claims an
+ecologist could check against the paper. Each statement belongs to one
+*predicate group* (causal, interaction, recommendation, tolerance, cost,
+implementation, criteria, and any group a later WARP release adds), links
+*nodes* (the things the claim is about, such as "nitrogen addition" or "grass
+biomass"), and is anchored to the passages of the paper it comes from.
 
-For each distinct causal claim:
+## Which guide do I need?
 
-1. Preserve the text that supports the claim.
-2. Describe the cause and effect as two nodes.
-3. Connect the nodes with a causal edge.
-4. Complete the fields shown by the project's active CAMO schema.
+| You are | Read |
+|---|---|
+| An annotator with a **Manual WARP annotation** assignment | [Manual annotation](#manual-annotation) below |
+| An annotator with an **Interstitial sentences** assignment | [The interstitial sentences workflow](interstitial.md) |
+| A reviewer | [Review submitted work](reviewing.md) |
+| A project admin or owner | [Run a project](project-admin.md) |
 
-Loom preserves the article, excerpts, annotator, schema version, and ontology
-snapshot so that the resulting annotation can be reviewed and reproduced.
+Every annotator should also read [Receive an assignment](assignments.md) and
+[Find the claims](finding-claims.md).
 
-## The workflow
+## Two workflows
 
-| Stage | What you do | Result |
-| --- | --- | --- |
-| Assignment | Open a paper from **My queue** | The assignment becomes **In progress** |
-| Grounding | Select supporting text and add it to the excerpt bin | The claim remains tied to its source |
-| Article context | Complete **Source doc** once | Shared study context is available to the article's edges |
-| Nodes | Describe the cause and effect | At least two reusable nodes exist |
-| Edge | Connect the nodes and annotate the causal relationship | A draft edge is saved |
-| Completion | Check the edge and mark it done | The edge becomes **Complete** |
-| Submission | Submit the finished article | The assignment becomes **Submitted** and read-only |
+Your project admin chooses one of two workflows for each paper you are
+assigned. **My queue** shows which, in the **Workflow** column.
 
-## Before you begin
+- **Manual WARP annotation.** You read the paper, select passages, and fill in
+  the WARP forms yourself: nodes, statements and supporting records. No model
+  is involved.
+- **Interstitial sentences.** A model reads the sections you choose and
+  writes one short sentence per finding. You verify each sentence, a model
+  fits each to a WARP statement, and you accept each statement. The models
+  only propose; you decide.
 
-You need:
+Both end the same way: you submit, and a reviewer reviews your work.
 
-- a Loom account;
-- membership in the project; and
-- at least one article assigned to you.
+## Manual annotation
 
-If **My queue** is empty, ask a project administrator to assign an article.
+1. Open the paper from **My queue** ([Receive an assignment](assignments.md)).
+2. Read it and find the claims worth recording
+   ([Find the claims](finding-claims.md)).
+3. Select a passage, then make the nodes the claim is about
+   ([Make nodes](creating-nodes.md)).
+4. Start a statement of the right group and fill it in
+   ([Make statements](statements.md)), adding any supporting records it needs
+   ([Supporting records](records.md)).
+5. Save and check each statement until it passes, then mark it complete
+   ([Save and resume](saving-and-resuming.md)).
+6. Run WARP's checks of the whole annotation and submit it
+   ([Complete and submit](completing-and-submitting.md)).
 
-## Important habits
+[The annotation page](workspace.md) describes the page you work on, and
+[Workbooks](workbooks.md) how to work in a spreadsheet instead.
 
-- Ground annotations in the article's text whenever the text is available.
-- Record only what the article supports. Do not fill gaps by guessing.
-- Select ontology results when there is a suitable match. Do not invent
-  ontology identifiers.
-- Reuse an existing node when it represents the same entity, attribute, and
-  direction.
-- Treat **Save**, **Mark done**, and **Submit for review** as separate actions.
+## Ground rules
 
-!!! note "The form can vary by project"
-    Loom builds annotation forms from the active CAMO schema. Field names,
-    choices, required fields, and section groupings may differ between
-    projects or schema versions. Follow the labels and help text displayed in
-    your form.
+- Record only what the paper says. Every statement needs the passage it comes
+  from.
+- Use terms from the lookup where you can; when no term fits, a `TODO:label`
+  placeholder is always accepted and keeps you moving.
+- Loom counts only the time you actively work on the page. Pause the timer if
+  you step away.
 
-Next: [receive and open an assignment](assignments.md).
+Loom also has short in-app help: **Help** in the top bar.

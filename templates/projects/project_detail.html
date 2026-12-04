@@ -1,135 +1,378 @@
 {% extends "base.html" %}
-{% load annotation_extras %}
+{% load project_extras %}
 {% block title %}{{ project.name }} — Loom{% endblock %}
 
+{% block extra_head %}
+<style>
+  .project-head { margin-bottom: 1.25rem; }
+  .project-head p { margin: .3rem 0 0; max-width: 68ch; }
+
+  /* Stage strip: one segmented bar of every document, then the same stages as filters. */
+  .stages { margin: 0 0 1.25rem; }
+  .stage-bar {
+    display: flex;
+    height: 10px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--border-light);
+    gap: 2px;
+  }
+  .stage-bar span { display: block; min-width: 0; }
+  .stage-fill-needs_review { background: var(--st-submitted); }
+  .stage-fill-in_progress  { background: var(--st-in_progress); }
+  .stage-fill-unassigned   { background: var(--st-assigned); }
+  .stage-fill-done         { background: var(--st-reviewed); }
+  .stage-filters { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+  .stage-filter {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .45rem;
+    padding: .3rem .7rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: .85rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .stage-filter strong { font-size: 1rem; color: var(--text); }
+  .stage-filter::before {
+    content: "";
+    width: .55rem; height: .55rem;
+    border-radius: 50%;
+    align-self: center;
+  }
+  .stage-filter[data-stage=needs_review]::before { background: var(--st-submitted); }
+  .stage-filter[data-stage=in_progress]::before  { background: var(--st-in_progress); }
+  .stage-filter[data-stage=unassigned]::before   { background: var(--st-assigned); }
+  .stage-filter[data-stage=done]::before         { background: var(--st-reviewed); }
+  .stage-filter[aria-pressed=true] {
+    border-color: var(--brand-dark);
+    background: var(--brand-dark);
+    color: #fff;
+  }
+  .stage-filter[aria-pressed=true] strong { color: #fff; }
+  .stage-filter:disabled { opacity: .45; cursor: default; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: .6rem; }
+  .toolbar input[type=search], .toolbar select {
+    padding: .4rem .6rem;
+    border: 1px solid #c7d3cd;
+    border-radius: var(--radius-sm);
+    font-size: .875rem;
+    background: var(--surface);
+  }
+  .toolbar input[type=search] { width: min(100%, 22rem); }
+  .toolbar .muted { font-size: .82rem; margin-left: auto; }
+
+  .doc-table td { vertical-align: top; }
+  .doc-table .col-check { width: 2.2rem; padding-right: 0; }
+  .doc-table .doc-title { display: block; font-weight: 500; max-width: 52ch; }
+  .doc-table .doc-byline { display: block; font-size: .8rem; color: var(--text-muted); margin-top: .1rem; }
+  .doc-table tr.is-selected td { background: #e7f4ec; }
+  .doc-table .unassigned { color: var(--text-muted); font-size: .82rem; }
+  .doc-table .col-actions a { margin-right: .7rem; font-size: .85rem; }
+  .doc-table .nowrap, .doc-table th { white-space: nowrap; }
+
+  /* Bulk-assign bar: appears only while documents are selected. */
+  .bulk-bar {
+    position: sticky;
+    bottom: 0;
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .75rem 1rem;
+    background: var(--brand-dark);
+    color: #e6f4ec;
+    border-radius: var(--radius);
+    box-shadow: 0 -2px 12px rgba(25,61,46,.25);
+    z-index: 100;
+  }
+  .bulk-bar fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .bulk-bar legend { float: left; margin-right: .4rem; font-size: .875rem; }
+  .bulk-bar .person {
+    display: inline-flex; align-items: center; gap: .3rem;
+    padding: .2rem .55rem;
+    border: 1px solid #3f6b57;
+    border-radius: 999px;
+    font-size: .82rem;
+    cursor: pointer;
+  }
+  .bulk-bar .person:has(input:checked) { background: var(--brand-light); color: var(--brand-dark); border-color: var(--brand-light); }
+  .bulk-bar .btn-secondary { background: transparent; color: #e6f4ec; border-color: #3f6b57; }
+  .bulk-bar .btn-primary { background: var(--brand-light); color: var(--brand-dark); border-color: var(--brand-light); }
+  .bulk-count { font-weight: 600; }
+  .bulk-workflow { display: inline-flex; align-items: center; gap: .4rem; font-size: .875rem; }
+  .bulk-workflow select { padding: .25rem .4rem; border-radius: var(--radius-sm); border: 1px solid #3f6b57; font-size: .85rem; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="page-header">
+<div class="breadcrumb"><a href="{% url 'project-list' %}">Projects</a></div>
+
+<div class="page-header project-head">
   <div>
     <h1>{{ project.name }}</h1>
     {% if project.description %}<p class="muted">{{ project.description }}</p>{% endif %}
   </div>
+
   {% if is_admin %}
   <div class="header-actions">
-    <a href="{% url 'project-import-ris' project.pk %}" class="btn btn-secondary">Import RIS</a>
-    <a href="{% url 'project-import-ris-bundle' project.pk %}" class="btn btn-secondary">Import ZIP</a>
-    <a href="{% url 'project-upload-pdf' project.pk %}" class="btn btn-secondary">Upload PDF</a>
+    <div class="menu" x-data="{ open: false }" @keydown.escape="open = false" @click.outside="open = false">
+      <button type="button" class="btn btn-primary" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
+        Add documents<span class="menu-caret" aria-hidden="true">▼</span>
+      </button>
+      <div class="menu-panel" x-show="open" x-cloak>
+        <a href="{% url 'project-import-ris-bundle' project.pk %}">RIS with PDFs<span class="menu-hint">A ZIP of one RIS file and its PDFs</span></a>
+        <a href="{% url 'project-import-ris' project.pk %}">RIS records only<span class="menu-hint">Bibliographic records; attach PDFs later</span></a>
+        <a href="{% url 'project-upload-pdf' project.pk %}">Single PDF</a>
+      </div>
+    </div>
     <a href="{% url 'project-members' project.pk %}" class="btn btn-secondary">Members</a>
-    <a href="{% url 'project-time-report' project.pk %}" class="btn btn-secondary">Time CSV</a>
-    <a href="{% url 'project-irr-export' project.pk %}" class="btn btn-secondary">IRR CSV</a>
-    <a href="{% url 'proposal-review' project.pk %}" class="btn btn-secondary">Review Proposals</a>
-    {% if is_owner %}<a href="{% url 'project-settings' project.pk %}" class="btn btn-secondary">Settings</a>{% endif %}
-    {% if is_owner %}<a href="{% url 'llm-config' project.pk %}" class="btn btn-secondary">LLM Config</a>{% endif %}
+    <div class="menu" x-data="{ open: false }" @keydown.escape="open = false" @click.outside="open = false">
+      <button type="button" class="btn btn-secondary" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
+        Download<span class="menu-caret" aria-hidden="true">▼</span>
+      </button>
+      <div class="menu-panel" x-show="open" x-cloak>
+        <a href="{% url 'project-time-report' project.pk %}">Time on task (CSV)<span class="menu-hint">Active minutes per annotator and document</span></a>
+      </div>
+    </div>
+    {% if is_owner %}
+    <div class="menu" x-data="{ open: false }" @keydown.escape="open = false" @click.outside="open = false">
+      <button type="button" class="btn btn-secondary" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
+        Settings<span class="menu-caret" aria-hidden="true">▼</span>
+      </button>
+      <div class="menu-panel" x-show="open" x-cloak>
+        <a href="{% url 'project-settings' project.pk %}">Project</a>
+        <a href="{% url 'project-interstitial-settings' project.pk %}">Interstitial sentences</a>
+        <a href="{% url 'project-warp-settings' project.pk %}">WARP release</a>
+      </div>
+    </div>
+    {% endif %}
   </div>
   {% endif %}
 </div>
 
 {% if is_admin %}
-{# ── Admin: full document dashboard ── #}
-<h2>Documents <span class="count-badge">{{ documents|length }}</span></h2>
-
 {% if documents %}
-<div class="table-wrap">
-<table class="data-table">
-  <thead>
-    <tr>
-      <th>Title</th>
-      <th>Authors</th>
-      <th>Year</th>
-      <th>Text</th>
-      <th>Annotator</th>
-      <th>Status</th>
-      <th>Active time</th>
-      <th>Last activity</th>
-      <th></th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for doc in documents %}
-    {% with a=doc.assignment_list.0 %}
-    <tr>
-      <td class="col-title">
-        <a href="{% url 'document-detail' project.pk doc.pk %}">{{ doc.title|truncatechars:70 }}</a>
-      </td>
-      <td class="col-authors muted">{{ doc.short_authors|truncatechars:30 }}</td>
-      <td>{{ doc.year|default:"—" }}</td>
-      <td>
-        {% if doc.text_source == "pdf" %}
-          <span class="tag tag-pdf">PDF</span>
-        {% elif doc.text_source == "abstract" %}
-          <span class="tag tag-abs">Abstract</span>
-        {% else %}
-          <span class="tag tag-none">None</span>
-        {% endif %}
-      </td>
-      <td>{{ a.annotator.username|default:"—" }}</td>
-      <td>
-        {% if a %}
-          <span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span>
-          {% if a.has_validation_issues %}
-          <span class="badge badge-flag" title="Schema validation found issues on submission — see Review page">&#9888; Flagged</span>
+<div x-data="dashboard()" x-init="init()">
+
+  <section class="stages" aria-label="Documents by stage">
+    <div class="stage-bar" aria-hidden="true">
+      {% for s in stages %}{% if s.count %}<span class="stage-fill-{{ s.key }}" style="flex-grow: {{ s.count }}" title="{{ s.label }}: {{ s.count }}"></span>{% endif %}{% endfor %}
+    </div>
+    <div class="stage-filters">
+      {% for s in stages %}
+      <button type="button" class="stage-filter" data-stage="{{ s.key }}"
+              :aria-pressed="(stage === '{{ s.key }}').toString()"
+              @click="stage = stage === '{{ s.key }}' ? '' : '{{ s.key }}'"
+              {% if not s.count %}disabled{% endif %}>
+        <strong class="num">{{ s.count }}</strong> {{ s.label }}
+      </button>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <label class="sr-only" for="doc-search">Search documents</label>
+    <input id="doc-search" type="search" x-model.debounce.150ms="q"
+           placeholder="Search title, author or annotator" autocomplete="off">
+    <label class="sr-only" for="doc-annotator">Annotator</label>
+    <select id="doc-annotator" x-model="annotator">
+      <option value="">Everyone</option>
+      {% for m in members %}<option value="{{ m.user.username }}">{{ m.user.username }}</option>{% endfor %}
+    </select>
+    <button type="button" class="btn btn-secondary btn-sm" x-show="q || stage || annotator" x-cloak @click="clearFilters()">Clear filters</button>
+    <span class="muted num" aria-live="polite">
+      <span x-text="visibleCount"></span> of {{ documents|length }} documents
+    </span>
+  </div>
+
+  <div class="table-wrap">
+  <table class="data-table doc-table">
+    <thead>
+      <tr>
+        <th class="col-check">
+          <input type="checkbox" aria-label="Select all shown documents"
+                 :checked="allVisibleSelected" @change="toggleVisible($event.target.checked)">
+        </th>
+        <th>Document</th>
+        <th>Text</th>
+        <th>Annotators</th>
+        <th>Active time</th>
+        <th>Last activity</th>
+        <th><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for doc in documents %}
+      <tr data-id="{{ doc.pk }}" data-stage="{{ doc.stage }}"
+          data-annotators=" {{ doc.annotator_names }} "
+          data-search="{{ doc.title|lower }} {{ doc.short_authors|lower }} {{ doc.annotator_names|lower }}"
+          x-show="matches($el)" :class="{ 'is-selected': selected.includes('{{ doc.pk }}') }">
+        <td class="col-check">
+          <input type="checkbox" name="documents" value="{{ doc.pk }}" form="bulk-assign"
+                 x-model="selected" aria-label="Select {{ doc.title|truncatechars:60 }}">
+        </td>
+        <td>
+          <a class="doc-title" href="{% url 'document-detail' project.pk doc.pk %}">{{ doc.title|truncatechars:110 }}</a>
+          <span class="doc-byline">{{ doc.short_authors|truncatechars:50|default:"Unknown authors" }}{% if doc.year %}, {{ doc.year }}{% endif %}</span>
+        </td>
+        <td>
+          {% if doc.text_source == "pdf" %}
+            <span class="tag tag-pdf">PDF</span>
+          {% elif doc.text_source == "abstract" %}
+            <span class="tag tag-abs">Abstract</span>
+            <a href="{% url 'document-attach-pdf' project.pk doc.pk %}" class="action-link nowrap" style="display:block;margin-top:.2rem">Attach PDF</a>
+          {% else %}
+            <a href="{% url 'document-attach-pdf' project.pk doc.pk %}" class="action-link nowrap">Attach PDF</a>
           {% endif %}
-        {% else %}—{% endif %}
-      </td>
-      <td class="muted" style="font-size:.8rem">
-        {% with secs=active_time_by_doc|dict_get:doc.pk %}
-        {% if secs %}{{ secs }}s{% else %}—{% endif %}
-        {% endwith %}
-      </td>
-      <td class="muted">
-        {% if a %}{{ a.updated_at|timesince }} ago{% else %}—{% endif %}
-      </td>
-      <td class="col-actions">
-        <a href="{% url 'document-assign' project.pk doc.pk %}" class="action-link">Assign</a>
-        {% if not doc.has_pdf %}
-        <a href="{% url 'document-attach-pdf' project.pk doc.pk %}" class="action-link">Attach PDF</a>
-        {% endif %}
-        {% if a and a.status != "assigned" %}
-        <a href="{% url 'review-document' project.pk doc.pk %}" class="action-link">Review</a>
-        {% endif %}
-        {% if a.graph %}
-        <a href="{% url 'export-graph' graph_pk=a.graph.pk %}" class="action-link">Export</a>
-        {% endif %}
-      </td>
-    </tr>
-    {% endwith %}
-    {% endfor %}
-  </tbody>
-</table>
+        </td>
+        <td>
+          {% if doc.assignment_list %}
+          <div class="threads">
+            {% for a in doc.assignment_list %}
+            <span class="thread thread-{{ a.status }} nowrap">
+              {% if a.review_url %}<a href="{{ a.review_url }}" title="Review {{ a.annotator.username }}'s work">{{ a.annotator.username }}</a>{% else %}{{ a.annotator.username }}{% endif %}
+              {% if a.workflow == "interstitial" %}<span class="wf-tag" title="Interstitial sentences workflow">sentences</span>{% endif %}
+              <span class="thread-status">{{ a.get_status_display|lower }}</span>
+              {% if a.has_validation_issues %}<span class="thread-flag" title="Schema validation found issues on submission">⚠ flagged</span>{% endif %}
+            </span>
+            {% endfor %}
+          </div>
+          {% else %}
+          <span class="unassigned">Nobody yet</span>
+          {% endif %}
+        </td>
+        <td class="muted num nowrap">{{ doc.active_seconds|duration|default:"—" }}</td>
+        <td class="muted nowrap">{% if doc.last_activity %}{{ doc.last_activity|timesince }} ago{% else %}—{% endif %}</td>
+        <td class="col-actions">
+          {% if doc.has_manual_work %}
+          <a href="{% url 'review-document' project.pk doc.pk %}">Review</a>
+          {% endif %}
+          <a href="{% url 'document-assign' project.pk doc.pk %}">Assign</a>
+        </td>
+      </tr>
+      {% endfor %}
+      <tr x-show="visibleCount === 0" x-cloak>
+        <td colspan="7" class="empty">No documents match these filters. <button type="button" class="action-link" @click="clearFilters()">Clear filters</button></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <form id="bulk-assign" method="post" action="{% url 'project-bulk-assign' project.pk %}"
+        class="bulk-bar" x-show="selected.length" x-cloak>
+    {% csrf_token %}
+    <span class="bulk-count num" x-text="selected.length + (selected.length === 1 ? ' document selected' : ' documents selected')"></span>
+    <fieldset>
+      <legend>Assign to</legend>
+      {% for m in members %}
+      <label class="person"><input type="checkbox" name="annotators" value="{{ m.user.pk }}" x-model="people"> {{ m.user.username }}</label>
+      {% endfor %}
+    </fieldset>
+    {% if interstitial_enabled %}
+    <label class="bulk-workflow">Workflow
+      <select name="workflow">
+        <option value="">Each person's default</option>
+        {% for value, label in workflows %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <button type="submit" class="btn btn-primary" :disabled="!people.length">Assign</button>
+    <button type="button" class="btn btn-secondary" @click="selected = []; people = []">Cancel</button>
+  </form>
 </div>
+
+<script>
+  function dashboard() {
+    return {
+      q: "", stage: "", annotator: "", selected: [], people: [], visibleCount: 0,
+      init() {
+        // Restore filters from the URL so a filtered view can be bookmarked or shared.
+        const p = new URLSearchParams(location.search);
+        this.q = p.get("q") || ""; this.stage = p.get("stage") || ""; this.annotator = p.get("annotator") || "";
+        this.$watch("q", () => this.sync()); this.$watch("stage", () => this.sync()); this.$watch("annotator", () => this.sync());
+        this.sync();
+      },
+      matches(row) {
+        const d = row.dataset;
+        if (this.stage && d.stage !== this.stage) return false;
+        if (this.annotator && !d.annotators.includes(" " + this.annotator + " ")) return false;
+        if (this.q && !d.search.includes(this.q.trim().toLowerCase())) return false;
+        return true;
+      },
+      rows() { return Array.from(this.$root.querySelectorAll("tbody tr[data-id]")); },
+      visibleIds() { return this.rows().filter((r) => this.matches(r)).map((r) => r.dataset.id); },
+      get allVisibleSelected() {
+        const ids = this.visibleIds();
+        return ids.length > 0 && ids.every((id) => this.selected.includes(id));
+      },
+      toggleVisible(on) {
+        const ids = this.visibleIds();
+        this.selected = on ? [...new Set([...this.selected, ...ids])] : this.selected.filter((id) => !ids.includes(id));
+      },
+      clearFilters() { this.q = ""; this.stage = ""; this.annotator = ""; },
+      sync() {
+        this.$nextTick(() => { this.visibleCount = this.visibleIds().length; });
+        const p = new URLSearchParams();
+        if (this.q) p.set("q", this.q);
+        if (this.stage) p.set("stage", this.stage);
+        if (this.annotator) p.set("annotator", this.annotator);
+        const qs = p.toString();
+        history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+      },
+    };
+  }
+</script>
+
 {% else %}
-<p class="empty">
-  No documents yet.
-  <a href="{% url 'project-import-ris-bundle' project.pk %}">import a RIS + PDF ZIP</a>,
-  <a href="{% url 'project-import-ris' project.pk %}">import a RIS file</a>, or
-  <a href="{% url 'project-upload-pdf' project.pk %}">upload a PDF</a>.
-</p>
+<div class="settings-card" style="max-width:640px">
+  <h2>Add the papers to annotate</h2>
+  <p>Start with a RIS export from your reference manager. Include the PDFs in a ZIP to annotate full text straight away, or attach them later.</p>
+  <div class="form-actions">
+    <a href="{% url 'project-import-ris-bundle' project.pk %}" class="btn btn-primary">Import RIS with PDFs</a>
+    <a href="{% url 'project-import-ris' project.pk %}" class="btn btn-secondary">Import RIS only</a>
+    <a href="{% url 'project-upload-pdf' project.pk %}" class="btn btn-secondary">Upload a PDF</a>
+  </div>
+</div>
 {% endif %}
 
 {% else %}
 {# ── Annotator: own assignments only ── #}
-<h2>My assignments in this project</h2>
+<h2>Your documents in this project</h2>
 {% if my_assignments %}
 <table class="data-table">
   <thead>
-    <tr><th>Title</th><th>Text</th><th>Status</th><th>Assigned</th></tr>
+    <tr><th>Document</th><th>Text</th><th>Workflow</th><th>Status</th><th>Assigned</th><th><span class="sr-only">Actions</span></th></tr>
   </thead>
   <tbody>
     {% for a in my_assignments %}
     <tr>
-      <td><a href="{% url 'document-detail' project.pk a.document.pk %}">{{ a.document.title|truncatechars:70 }}</a></td>
+      <td><a href="{% url 'document-detail' project.pk a.document.pk %}">{{ a.document.title|truncatechars:90 }}</a></td>
       <td>
         {% if a.document.text_source == "pdf" %}<span class="tag tag-pdf">PDF</span>
         {% elif a.document.text_source == "abstract" %}<span class="tag tag-abs">Abstract</span>
-        {% else %}<span class="tag tag-none">None</span>{% endif %}
+        {% else %}<span class="tag tag-none">No text yet</span>{% endif %}
       </td>
-      <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
+      <td class="muted">{{ a.get_workflow_display }}</td>
+      <td><span class="thread thread-{{ a.status }}">{{ a.get_status_display }}</span></td>
       <td class="muted">{{ a.assigned_at|date:"Y-m-d" }}</td>
+      <td class="col-actions">
+        {% if a.workflow == "interstitial" %}
+        <a href="{% url 'interstitial-review' a.pk %}">{% if a.status == "assigned" %}Start{% else %}Open{% endif %}</a>
+        {% elif a.document.text_source != "none" %}
+        <a href="{% url 'annotate' pk=project.pk doc_pk=a.document.pk %}">{% if a.status == "assigned" %}Start{% else %}Open{% endif %}</a>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
 {% else %}
-<p class="empty">No documents assigned to you in this project yet.</p>
+<p class="empty">Nothing is assigned to you in this project yet. Your project admin will assign documents when they're ready.</p>
 {% endif %}
 {% endif %}
 

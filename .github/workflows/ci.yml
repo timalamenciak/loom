@@ -1,9 +1,15 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"   # nightly: the slow tests, which run WARP's scripts
+  workflow_dispatch:
 
 jobs:
   lint-and-test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
 
     services:
@@ -26,11 +32,42 @@ jobs:
 
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
         run: pip install -e ".[dev]"
+
+      # The WARP releases Loom is approved to run on, copied from WARP's Git
+      # objects and verified, so the tests that need a release run instead of
+      # skipping. Cached by the registry: a new approval acquires again.
+      - name: Cache WARP snapshots
+        id: warp-cache
+        uses: actions/cache@v4
+        with:
+          path: config/warp/snapshots
+          key: warp-snapshots-${{ hashFiles('config/warp/registry.yaml') }}
+
+      - name: Check out WARP
+        if: steps.warp-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: timalamenciak/warp
+          path: .warp-checkout
+          fetch-depth: 0
+
+      - name: Acquire the approved WARP releases
+        if: steps.warp-cache.outputs.cache-hit != 'true'
+        env:
+          WARP_CHECKOUT: ${{ github.workspace }}/.warp-checkout
+        run: |
+          for commit in $(python -c "import yaml; print(' '.join(e['commit'] for e in yaml.safe_load(open('config/warp/registry.yaml'))['approved']))"); do
+            python -m apps.warp.core.warp_snapshot acquire --revision "$commit"
+          done
+          rm -rf .warp-checkout   # keep WARP's own files out of lint and tests
+
+      - name: Verify the WARP snapshots
+        run: python -m apps.warp.core.warp_snapshot verify --all
 
       - name: Dependency vulnerability scan
         run: pip install pip-audit && pip-audit
@@ -77,3 +114,55 @@ jobs:
           files: ./coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+  slow:
+    # WARP's derivation, check and rendering scripts, run for real.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      # The WARP releases Loom is approved to run on, copied from WARP's Git
+      # objects and verified, so the tests that need a release run instead of
+      # skipping. Cached by the registry: a new approval acquires again.
+      - name: Cache WARP snapshots
+        id: warp-cache
+        uses: actions/cache@v4
+        with:
+          path: config/warp/snapshots
+          key: warp-snapshots-${{ hashFiles('config/warp/registry.yaml') }}
+
+      - name: Check out WARP
+        if: steps.warp-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: timalamenciak/warp
+          path: .warp-checkout
+          fetch-depth: 0
+
+      - name: Acquire the approved WARP releases
+        if: steps.warp-cache.outputs.cache-hit != 'true'
+        env:
+          WARP_CHECKOUT: ${{ github.workspace }}/.warp-checkout
+        run: |
+          for commit in $(python -c "import yaml; print(' '.join(e['commit'] for e in yaml.safe_load(open('config/warp/registry.yaml'))['approved']))"); do
+            python -m apps.warp.core.warp_snapshot acquire --revision "$commit"
+          done
+          rm -rf .warp-checkout   # keep WARP's own files out of lint and tests
+
+      - name: Verify the WARP snapshots
+        run: python -m apps.warp.core.warp_snapshot verify --all
+
+      - name: Slow tests
+        env:
+          SECRET_KEY: ci-test-key
+          DJANGO_SETTINGS_MODULE: loom.settings.test_sqlite
+        run: pytest -m slow

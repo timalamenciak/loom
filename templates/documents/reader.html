@@ -23,10 +23,22 @@
 </div>
 
 {% if not has_text %}
+{% if text_state and text_state.status == "failed" %}
+<div class="alert" style="background:var(--error-bg,#fee2e2);border:1px solid var(--error,#dc2626);border-radius:4px;padding:.75rem 1rem;margin-bottom:1rem">
+  Converting the PDF to text failed: {{ text_state.error|truncatechars:300 }}
+  Reload this page to try again.
+</div>
+{% elif text_state %}
+<div class="alert" style="border:1px solid var(--border);border-radius:4px;padding:.75rem 1rem;margin-bottom:1rem">
+  Preparing the text… The PDF is being converted; this page refreshes when it is ready.
+</div>
+<script>setTimeout(() => window.location.reload(), 10000);</script>
+{% else %}
 <div class="alert" style="background:var(--error-bg,#fee2e2);border:1px solid var(--error,#dc2626);border-radius:4px;padding:.75rem 1rem;margin-bottom:1rem">
   No text available for this document.
   {% if not has_pdf %}Attach a PDF or ensure the RIS record has an abstract.{% endif %}
 </div>
+{% endif %}
 
 {% else %}
 
@@ -100,8 +112,12 @@
   SpanSelector.init(
     'canonical-text',
     '{% url "span-create" doc_pk=document.pk %}',
-    '{{ csrf_token }}'
+    '{{ csrf_token }}',
+    {label: 'Create span'}
   );
+  // The span list is the server's; show it with the new span.
+  document.addEventListener('loom:span-created', () => window.location.reload());
+  document.addEventListener('loom:span-failed', () => alert('That passage could not be saved.'));
 </script>
 {% endif %}
 

@@ -8,11 +8,17 @@ alabaster==1.0.0
     # via sphinx
 annotated-types==0.7.0
     # via pydantic
+anthropic==2.17.0
+    # via loom (pyproject.toml)
 antlr4-python3-runtime==4.9.3
     # via
     #   linkml
     #   pyjsg
     #   pyshexc
+anyio==4.14.2
+    # via
+    #   anthropic
+    #   httpx2
 arrow==1.4.0
     # via isoduration
 asgiref==3.11.1
@@ -27,19 +33,14 @@ backports-zstd==1.6.0
     # via pystow
 certifi==2026.6.17
     # via requests
-cffi==2.0.0
-    # via cryptography
 cfgraph==0.2.1
     # via pyshex
 chardet==5.2.0
     # via
-    #   pronto
     #   pyshex
     #   pyshexc
 charset-normalizer==3.4.7
-    # via
-    #   pdfminer-six
-    #   requests
+    # via requests
 click==8.4.2
     # via
     #   json-flattener
@@ -47,14 +48,6 @@ click==8.4.2
     #   linkml-runtime
     #   prefixcommons
     #   sphinx-click
-colorama==0.4.6
-    # via
-    #   click
-    #   pytest
-    #   sphinx
-    #   tqdm
-cryptography==49.0.0
-    # via pdfminer-six
 curies==0.13.13
     # via
     #   linkml-runtime
@@ -62,15 +55,19 @@ curies==0.13.13
 deprecated==1.3.1
     # via linkml-runtime
 django==6.0.6
+    # via
+    #   django-redis
+    #   loom (pyproject.toml)
+django-redis==7.0.0
     # via loom (pyproject.toml)
+docstring-parser==0.18.0
+    # via anthropic
 docutils==0.22.4
     # via
     #   sphinx
     #   sphinx-click
 et-xmlfile==2.0.0
     # via openpyxl
-fastobo==0.14.1
-    # via pronto
 fqdn==1.5.1
     # via jsonschema
 graphviz==0.21
@@ -79,13 +76,21 @@ greenlet==3.5.3
     # via sqlalchemy
 gunicorn==26.0.0
     # via loom (pyproject.toml)
+h11==0.16.0
+    # via httpcore2
 hbreader==0.9.1
     # via
     #   jsonasobj2
     #   linkml
     #   linkml-runtime
+httpcore2==2.17.1
+    # via httpx2
+httpx2==2.17.1
+    # via anthropic
 idna==3.18
     # via
+    #   anyio
+    #   httpx2
     #   jsonschema
     #   requests
 imagesize==2.0.0
@@ -100,6 +105,8 @@ jinja2==3.1.6
     # via
     #   linkml
     #   sphinx
+jiter==0.19.0
+    # via anthropic
 json-flattener==0.1.9
     # via linkml-runtime
 jsonasobj==1.3.1
@@ -116,8 +123,11 @@ jsonschema[format]==4.26.0
     # via
     #   linkml
     #   linkml-runtime
+    #   loom (pyproject.toml)
 jsonschema-specifications==2025.9.1
     # via jsonschema
+lark==1.3.1
+    # via loom (pyproject.toml)
 linkml==1.11.1
     # via loom (pyproject.toml)
 linkml-runtime==1.11.1
@@ -126,23 +136,20 @@ linkml-runtime==1.11.1
     #   loom (pyproject.toml)
 markupsafe==3.0.3
     # via jinja2
-networkx==3.6.1
-    # via pronto
 openpyxl==3.1.5
-    # via linkml
+    # via
+    #   linkml
+    #   loom (pyproject.toml)
+opentelemetry-api==1.45.3
+    # via anthropic
 packaging==26.2
     # via
     #   gunicorn
+    #   loom (pyproject.toml)
     #   pytest
     #   sphinx
 parse==1.22.1
     # via linkml
-pdfminer-six==20260107
-    # via pdfplumber
-pdfplumber==0.11.10
-    # via loom (pyproject.toml)
-pillow==12.2.0
-    # via pdfplumber
 pluggy==1.6.0
     # via pytest
 prefixcommons==0.1.12
@@ -153,19 +160,17 @@ prefixmaps==0.2.6
     # via
     #   linkml
     #   linkml-runtime
-pronto==2.7.3
-    # via loom (pyproject.toml)
 psycopg[binary]==3.3.4
     # via loom (pyproject.toml)
 psycopg-binary==3.3.4
     # via psycopg
-pycparser==3.0
-    # via cffi
 pydantic==2.13.4
     # via
+    #   anthropic
     #   curies
     #   linkml
     #   linkml-runtime
+    #   loom (pyproject.toml)
 pydantic-core==2.46.4
     # via pydantic
 pygments==2.20.0
@@ -179,8 +184,6 @@ pyjsg==0.12.4
     #   shexjsg
 pyparsing==3.3.2
     # via rdflib
-pypdfium2==5.10.1
-    # via pdfplumber
 pyshex==0.8.1
     # via linkml
 pyshexc==0.9.1
@@ -197,7 +200,6 @@ python-dateutil==2.9.0.post0
     # via
     #   arrow
     #   linkml
-    #   pronto
 pyyaml==6.0.3
     # via
     #   json-flattener
@@ -211,6 +213,7 @@ rdflib==7.6.0
     #   cfgraph
     #   linkml
     #   linkml-runtime
+    #   loom (pyproject.toml)
     #   rdflib-jsonld
     #   rdflib-shim
     #   sparqlslurper
@@ -222,6 +225,8 @@ rdflib-shim==1.0.3
     #   pyshex
     #   pyshexc
     #   sparqlslurper
+redis==8.2.0
+    # via django-redis
 referencing==0.37.0
     # via
     #   jsonschema
@@ -254,6 +259,8 @@ six==1.17.0
     # via
     #   python-dateutil
     #   rfc3339-validator
+sniffio==1.3.1
+    # via anthropic
 snowballstemmer==3.1.1
     # via sphinx
 sparqlslurper==0.5.1
@@ -284,9 +291,18 @@ sqlparse==0.5.5
     # via django
 tqdm==4.68.3
     # via pystow
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
 typing-extensions==4.15.0
     # via
+    #   anthropic
+    #   anyio
     #   curies
+    #   django-redis
+    #   httpx2
+    #   opentelemetry-api
     #   psycopg
     #   pydantic
     #   pydantic-core
@@ -297,10 +313,7 @@ typing-extensions==4.15.0
 typing-inspection==0.4.2
     # via pydantic
 tzdata==2026.2
-    # via
-    #   arrow
-    #   django
-    #   psycopg
+    # via arrow
 uri-template==1.3.0
     # via jsonschema
 urllib3==2.7.0

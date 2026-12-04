@@ -25,10 +25,8 @@ DATABASES["default"].update(  # noqa: F405
     }
 )
 
-# Redis cache backend — replaces the default per-process LocMemCache so the
-# schema/ontology update-check debounce (apps/schemas/views.py:
-# _maybe_trigger_update_check, cache.add(...)) is actually shared across
-# gunicorn workers instead of each worker getting its own 12-hour window.
+# Redis cache backend — replaces the default per-process LocMemCache so cached
+# values are shared across gunicorn workers.
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",

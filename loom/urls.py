@@ -13,12 +13,9 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("django.contrib.auth.urls")),
     path("projects/", include("apps.projects.urls")),
-    path("schemas/", include("apps.schemas.urls")),
     path("annotation/", include("apps.annotation.urls")),
     path("reader/", include("apps.documents.urls")),
-    path("ontology/", include("apps.ontology.urls")),
-    path("export/", include("apps.export.urls")),
-    path("", include("apps.llm.urls")),
+    path("interstitial/", include("apps.interstitial.urls")),
     path(
         "docs/",
         login_required(TemplateView.as_view(template_name="docs/index.html")),
@@ -30,6 +27,13 @@ urlpatterns = [
             TemplateView.as_view(template_name="docs/annotating-your-first-paper.html")
         ),
         name="docs-annotating-first-paper",
+    ),
+    path(
+        "docs/interstitial-sentences/",
+        login_required(
+            TemplateView.as_view(template_name="docs/interstitial-sentences.html")
+        ),
+        name="docs-interstitial-sentences",
     ),
     path(
         "",

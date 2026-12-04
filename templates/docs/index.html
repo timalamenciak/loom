@@ -17,15 +17,35 @@
               padding:1rem 1.25rem;text-decoration:none;color:inherit;
               transition:box-shadow .15s">
       <div style="font-weight:700;color:#1e293b;margin-bottom:.25rem">
-        Annotating your first paper with the Causal Mosaic
+        Annotating your first paper
       </div>
       <div style="font-size:.875rem;color:#6b7280">
-        Step-by-step walkthrough for annotators &mdash; ELMO nodes, the four edge layers,
-        claim strength, philosophical accounts, and how to submit.
+        Step-by-step walkthrough for the <strong>manual</strong> workflow &mdash; passages,
+          nodes from WARP's node templates, statements, WARP's checks, and how to submit.
+      </div>
+    </a>
+
+    <a href="{% url 'docs-interstitial-sentences' %}"
+       style="display:block;background:#fff;border:1px solid #e5e7eb;border-radius:6px;
+              padding:1rem 1.25rem;text-decoration:none;color:inherit;
+              transition:box-shadow .15s">
+      <div style="font-weight:700;color:#1e293b;margin-bottom:.25rem">
+        Checking interstitial sentences
+      </div>
+      <div style="font-size:.875rem;color:#6b7280">
+        Step-by-step walkthrough for the <strong>interstitial sentences</strong> workflow
+          &mdash; verifying model-written sentences, accepting the WARP statements fitted to
+          them, and submitting.
       </div>
     </a>
 
   </div>
+
+  <p class="muted" style="font-size:.875rem;margin-top:1rem">
+    <strong>My queue</strong> shows each paper's workflow. Reviewers and project admins: the
+    full guides, <em>Review submitted work</em> and <em>Run a project</em>, are in the project
+    documentation (<code>docs/user-guide/</code>).
+  </p>
 
   <h2>Quick reference</h2>
   <div style="background:#fff;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden">
@@ -53,11 +73,11 @@
         </tr>
         <tr style="border-bottom:1px solid #f3f4f6">
           <td style="padding:.5rem .85rem"><span class="badge badge-submitted">Submitted</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Sent for review &mdash; awaiting adjudication</td>
+          <td style="padding:.5rem .85rem;color:#374151">Sent for review</td>
         </tr>
         <tr style="border-bottom:1px solid #f3f4f6">
           <td style="padding:.5rem .85rem"><span class="badge badge-reviewed">Reviewed</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Reviewer has examined your annotations</td>
+          <td style="padding:.5rem .85rem;color:#374151">A reviewer has finished with it</td>
         </tr>
         <tr>
           <td style="padding:.5rem .85rem"><span class="badge badge-returned">Returned</span></td>
@@ -73,7 +93,7 @@
         <tr>
           <th style="text-align:left;padding:.5rem .85rem;background:#f9fafb;border-bottom:1px solid #e5e7eb;
                      font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280">
-            Edge status
+            Statement status (manual workflow)
           </th>
           <th style="text-align:left;padding:.5rem .85rem;background:#f9fafb;border-bottom:1px solid #e5e7eb;
                      font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6b7280">
@@ -84,19 +104,19 @@
       <tbody>
         <tr style="border-bottom:1px solid #f3f4f6">
           <td style="padding:.5rem .85rem"><span class="badge badge-assigned">Draft</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Saved but not yet marked complete</td>
+          <td style="padding:.5rem .85rem;color:#374151">Saved; not yet marked complete</td>
         </tr>
         <tr style="border-bottom:1px solid #f3f4f6">
           <td style="padding:.5rem .85rem"><span class="badge badge-reviewed">Complete</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Marked done by annotator &mdash; ready for review</td>
+          <td style="padding:.5rem .85rem;color:#374151">Passes its check and marked finished by the annotator</td>
         </tr>
         <tr style="border-bottom:1px solid #f3f4f6">
           <td style="padding:.5rem .85rem"><span class="badge badge-in_progress">Reviewed</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Examined by a reviewer</td>
+          <td style="padding:.5rem .85rem;color:#374151">Checked by a reviewer</td>
         </tr>
         <tr>
           <td style="padding:.5rem .85rem"><span class="badge badge-submitted">Gold</span></td>
-          <td style="padding:.5rem .85rem;color:#374151">Adjudicated as the canonical annotation</td>
+          <td style="padding:.5rem .85rem;color:#374151">Accepted by a reviewer as final</td>
         </tr>
       </tbody>
     </table>

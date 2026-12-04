@@ -1,82 +1,123 @@
 # Troubleshooting
 
-## My queue is empty
+## Both workflows
 
-Ask a project administrator to confirm that:
+### The timer is not counting
 
-- you are a member of the project; and
-- the article is assigned to your Loom account.
+It counts only while the tab is visible and you are active, and not while
+paused. Select **Resume** to start it again.
 
-## The article says Abstract or None
+## Manual WARP annotation
 
-For **Abstract**, annotate only causal claims supported by the available
-abstract. For **None**, ask an administrator to attach a PDF or provide
-annotatable text.
+### The paper says "Preparing the paper's text…"
 
-## I cannot select text
+Loom converts each PDF once, in the background, before anyone can annotate
+it. The page reloads by itself. If it stays there for more than a few
+minutes, tell a project admin: the conversion may have failed.
 
-Switch to the **Text** view. The **PDF** and **Markdown** views help with
-reading and layout, but grounding excerpts are selected from canonical Text.
+### "Use this passage" does not appear
 
-If the Text view is missing or its content is incomplete, note the article and
-contact a project administrator. Do not create offsets by copying text from a
-different file.
+Select text in the left column (the paper's text), not in the PDF. Select at
+least a few characters within the text.
 
-## An excerpt is missing from the form
+### A form will not save
 
-1. Confirm that the excerpt appears in the excerpt bin.
-2. Select its checkbox.
-3. Choose **Use for node** or **Use for edge** again.
-4. Confirm it is selected under **Grounding excerpts** before saving.
+The problems are listed at the top of the form and beside the fields. Common
+causes:
 
-An excerpt already attached to another annotation may not be available for the
-current item. Collect a separate source passage when each annotation needs its
-own grounding.
+- a required field is empty;
+- a value is not one the release allows (choose from the list);
+- a term has no prefix: choose a lookup result, or write `TODO:label`;
+- a statement has no passage: tick one under **Passages**;
+- a reference names something deleted: choose it again.
 
-## Ontology search has no suitable result
+Nothing is stored until a save succeeds.
 
-Try a shorter term, a synonym used by the article, or a broader concept. Read
-result descriptions before choosing.
+### Mark complete is greyed out
 
-Do not select an incorrect term just to fill the field, and never type an
-invented ontology identifier. Use free text or term suggestion only when the
-form offers it. Otherwise, leave an optional field empty or ask the annotation
-lead for project guidance.
+The statement does not pass its check. Fix what the check lists under the
+status line and select **Save and check** again.
 
-## An annotation does not save
+### Term lookup finds nothing
 
-1. Keep the form open.
-2. Read any message shown in or beside the form fields.
-3. Correct invalid or missing required values.
-4. Select the explicit save button again.
-5. Confirm that the graph panel updates.
+Try a shorter or broader word, or the scientific name. Online sources need
+the server to reach the internet; if they cannot be reached, only WARP's own
+register is searched. Use a `TODO:label` placeholder and carry on.
 
-If a request-failed message appears, check your connection and try again. If
-the problem continues, copy the non-sensitive error text and report the
-article, project, action, and approximate time to an administrator. Do not send
-passwords, session cookies, or other secrets.
+### WARP's sentence leaves something out
 
-## The timer says idle, hidden, or paused
+**Not in WARP's sentence** names the fields the rendering does not use. A
+statement without a **scope** is not rendered as a claim at all: set the
+scope.
 
-- **idle**: interact with the page to resume active timing;
-- **hidden**: return to the Loom browser tab; or
-- **paused**: select **Resume**.
+### WARP's checks say "out of date"
 
-The timer intentionally excludes inactive tab-open time.
+You changed something since they ran. Select **Run WARP's checks again**.
 
-## I reversed the cause and effect
+### The download is refused
 
-Select **Edit** beside the edge, correct the **Subject** and **Object**, then
-select **Save edge**. If the edge already displays **Complete**, review it
-carefully because editing does not automatically return it to Draft.
+**Download StatementSet** is offered only when exactly what would be written
+passes WARP's checks. The page lists every reason; fix them, or download only
+what is finished.
 
-## I created a duplicate node
+## Interstitial sentences
 
-First edit any affected edges so that they reference the node you intend to
-keep. Then delete the duplicate only after confirming that no needed edge will
-be removed with it.
+### "This document has no PDF"
 
-## I cannot edit after submission
+The workflow reads the PDF. Ask a project admin to attach one.
 
-This is expected. Submitted and reviewed assignments are read-only. A reviewer
-must return a submitted assignment before you can revise it.
+### Convert PDF is greyed out
+
+Choose a **Predicate group** first. After sentences have been generated, the
+paper's conversion is fixed and cannot be redone.
+
+### A step never finishes
+
+Each step runs in the background and the page checks on it every few
+seconds; a long paper can take several minutes. If the message has not
+changed for a long time, reload the page. If it still says a job is running,
+tell a project admin: the background worker may have stopped.
+
+### "This document changed in another tab"
+
+The paper was changed somewhere else, usually in a second tab. Reload the
+page before editing.
+
+### A step failed
+
+The page shows the error. Run the step again; a model call that timed out
+usually succeeds the second time. For an annotation, **Annotate verified
+statements** retries the ones that failed.
+
+### The quotation "was not found in the converted PDF"
+
+The model's quotation does not match the paper's text exactly. Find the
+passage in the PDF and check the sentence against it before verifying, or
+ignore the sentence if the paper does not say it.
+
+### Accept annotation is greyed out
+
+Only a valid, current annotation can be accepted. Read the problems in the
+panel: correct the scope or the record, or annotate again if the annotation
+is stale or failed.
+
+### A model is listed as "(no longer configured)"
+
+A site admin removed that model. Choose another one from the list.
+
+### The predicate group is wrong
+
+The group is fixed once sentences are generated. Select **Start again** under
+the predicate group to start the paper again from its PDF and choose another;
+see [Starting again](interstitial.md#starting-again).
+
+### Submit for review is refused
+
+Loom lists the reasons:
+
+- **"Generate and review sentences first."** There are no sentences yet.
+- **"Sentence f3 is not verified or ignored."** Verify or ignore it.
+- **"Sentence f3 has no accepted, current annotation."** Annotate it if
+  needed, then accept its annotation. If it was rejected, annotate it again or
+  ignore the sentence.
+- **"A job is still running."** Wait for it to finish.

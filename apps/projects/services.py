@@ -3,7 +3,6 @@
 import hashlib
 import io
 import re
-import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,12 +10,12 @@ from pathlib import Path
 import rispy
 from django.conf import settings
 from django.core.files.base import File
-from django.db import connections, transaction
+from django.db import transaction
 
-from apps.annotation.models import Edge, Node
 from apps.audit.models import AuditEvent
+from apps.documents import text as document_text
 
-from .models import Assignment, Document, Project
+from .models import Assignment, Document, Project, ProjectMembership, Workflow
 from .upload_validation import (
     validate_bundle_upload,
     validate_pdf_upload,
@@ -108,11 +107,10 @@ def import_ris_file(
             doi=doi,
             journal=_ris_journal(rec),
             abstract=abstract,
-            # Abstract-only records use the abstract as initial canonical text
-            # so abstract-level annotation is possible before a PDF is attached.
-            canonical_text=abstract if abstract else None,
             ris_raw=rec,
         )
+        # Abstract-only records are annotatable at once, on their abstract.
+        document_text.request(doc)
         created.append(doc)
 
     return created, skipped
@@ -130,8 +128,6 @@ class BundleImportResult:
     attached: list[Document] = field(default_factory=list)
     already_had_pdf: list[Document] = field(default_factory=list)
     unmatched_pdfs: list[str] = field(default_factory=list)
-    extraction_deferred: list[Document] = field(default_factory=list)
-    markdown_ingested: list[Document] = field(default_factory=list)
 
 
 def _normalized_match_key(value: str | None) -> str:
@@ -205,9 +201,8 @@ def _match_pdf_to_document(
 def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
     """Import one RIS file and matching article PDFs from a ZIP archive.
 
-    Text extraction is deliberately deferred. Extracting every PDF in a large
-    bundle can exceed the web worker timeout; annotation views extract one PDF
-    on demand, and the ``extract_text`` command supports proactive batch work.
+    Each attached PDF is queued for conversion (the job worker converts it),
+    so a large bundle never waits on docling inside a web request.
     """
     result = BundleImportResult()
     validate_bundle_upload(file_obj)
@@ -277,16 +272,6 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
         result.created, result.skipped = import_ris_file(project, io.StringIO(ris_text))
         exact, doi_refs = _pdf_match_indexes(project, records)
 
-        # Index .md sidecars by normalised stem so they can be matched to PDFs.
-        md_sidecars: dict[str, str] = {}
-        for info in entries:
-            if info.filename.lower().endswith(".md"):
-                stem = _normalized_match_key(Path(info.filename).stem)
-                if stem:
-                    md_sidecars[stem] = archive.read(info).decode(
-                        "utf-8", errors="replace"
-                    )
-
         for info in entries:
             if not info.filename.lower().endswith(".pdf"):
                 continue
@@ -302,13 +287,6 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
 
             attach_pdf_to_document(doc, io.BytesIO(archive.read(info)), safe_name)
             result.attached.append(doc)
-            result.extraction_deferred.append(doc)
-
-            stem = _normalized_match_key(Path(safe_name).stem)
-            if stem in md_sidecars:
-                doc.canonical_markdown = md_sidecars[stem]
-                doc.save(update_fields=["canonical_markdown"])
-                result.markdown_ingested.append(doc)
 
     return result
 
@@ -319,7 +297,7 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
 
 
 def attach_pdf_to_document(
-    doc: Document, file_obj, filename: str = "document.pdf"
+    doc: Document, file_obj, filename: str = "document.pdf", actor=None
 ) -> Document:
     """Store *file_obj* as the Document's PDF; compute SHA-256. Returns the updated doc."""
     validate_pdf_upload(file_obj)
@@ -330,14 +308,8 @@ def attach_pdf_to_document(
     doc.pdf_file.save(safe_name, File(file_obj), save=False)
     doc.sha256 = sha256
     doc.save(update_fields=["pdf_file", "sha256"])
+    document_text.request_on_commit(doc, actor=actor)
     return doc
-
-
-def extract_pdf_text_for_document(doc: Document) -> bool:
-    """Extract canonical text for a stored PDF attachment."""
-    from apps.documents import services as document_services
-
-    return document_services.extract_text_from_pdf(doc)
 
 
 def _hash_limited_upload(file_obj, maximum: int, label: str) -> str:
@@ -366,8 +338,29 @@ def assign_document(
     document: Document,
     annotator,
     assigned_by,
+    workflow: str | None = None,
 ) -> Assignment:
-    """Create or replace an assignment for (document, annotator)."""
+    """Create or replace an assignment for (document, annotator).
+
+    The workflow is the annotator's membership default unless the admin
+    chose one for this document. The interstitial workflow needs the project
+    switch on and a PDF to read; ValueError says which is missing.
+    """
+    if not workflow:
+        membership = ProjectMembership.objects.filter(
+            project=project, user=annotator
+        ).first()
+        workflow = membership.workflow if membership else str(Workflow.MANUAL)
+    if workflow == Workflow.INTERSTITIAL:
+        if not project.interstitial_enabled:
+            raise ValueError(
+                "The interstitial workflow is turned off for this project. "
+                "The project owner can turn it on in Settings."
+            )
+        if not document.has_pdf:
+            raise ValueError(
+                "The interstitial workflow reads the paper's PDF; attach one first."
+            )
     assignment, _ = Assignment.objects.update_or_create(
         document=document,
         annotator=annotator,
@@ -375,30 +368,87 @@ def assign_document(
             "project": project,
             "assigned_by": assigned_by,
             "status": Assignment.STATUS_ASSIGNED,
+            "workflow": workflow,
         },
     )
-    llm_config = getattr(project, "llm_config", None)
-    if llm_config and llm_config.is_enabled and llm_config.trigger == "on_assignment":
-        _trigger_llm_proposals_in_background(document, project)
     return assignment
 
 
-def _trigger_llm_proposals_in_background(document: Document, project: Project) -> None:
-    """Fire-and-forget the LLM proposal trigger on a daemon thread.
+def assign_documents(
+    project: Project,
+    documents,
+    annotators,
+    assigned_by,
+    workflow: str | None = None,
+) -> tuple[int, int, list[str]]:
+    """Assign every document to every annotator, leaving existing work alone.
 
-    Django's per-thread DB connection is normally closed by the
-    request_finished signal, which a thread spawned off a view never gets —
-    without this, each background trigger leaks a connection.
+    Unlike ``assign_document`` (which resets an existing pair to ``assigned``),
+    pairs that already exist are skipped so a bulk action can never wipe an
+    annotator's submitted status. ``workflow`` overrides each member's default.
+    A pair the workflow refuses (e.g. interstitial without a PDF) is left out
+    and described in the returned problems. Returns
+    ``(created, skipped, problems)``.
     """
-    from apps.llm.triggers import propose_for_document
+    existing = set(
+        Assignment.objects.filter(
+            document__in=documents, annotator__in=annotators
+        ).values_list("document_id", "annotator_id")
+    )
+    created = skipped = 0
+    problems: list[str] = []
+    for document in documents:
+        for annotator in annotators:
+            if (document.pk, annotator.pk) in existing:
+                skipped += 1
+                continue
+            try:
+                assign_document(
+                    project, document, annotator, assigned_by, workflow=workflow
+                )
+            except ValueError as exc:
+                problems.append(f"{document.title[:60]} ({annotator.username}): {exc}")
+            else:
+                created += 1
+    return created, skipped, problems
 
-    def _run():
-        try:
-            propose_for_document(document, project)
-        finally:
-            connections.close_all()
 
-    threading.Thread(target=_run, daemon=True).start()
+def return_notes(assignments) -> dict[int, dict]:
+    """Why each returned assignment came back: the note, reviewer and time of
+    its latest `assignment.return` event, by assignment pk.
+
+    Both workflows record a reviewer's decision in the audit log, so the note
+    is read from there rather than copied onto the assignment. Assignments
+    that are not returned get nothing: an old note no longer applies.
+    """
+    returned = {
+        str(a.pk): a.pk for a in assignments if a.status == Assignment.STATUS_RETURNED
+    }
+    notes: dict[int, dict] = {}
+    if not returned:
+        return notes
+    events = AuditEvent.objects.filter(
+        action="assignment.return",
+        target_type="Assignment",
+        target_id__in=list(returned),
+    ).select_related("actor")
+    for event in events.order_by("ts"):  # the latest return wins
+        actor = event.actor
+        notes[returned[event.target_id]] = {
+            "note": (event.diff or {}).get("note", ""),
+            "by": (actor.get_full_name() or actor.username) if actor else "",
+            "at": event.ts,
+        }
+    return notes
+
+
+def can_unassign(assignment: Assignment) -> bool:
+    """An assignment can be withdrawn only before any work exists on it:
+    no interstitial paper (deleting would cascade to it)."""
+    return (
+        assignment.status == Assignment.STATUS_ASSIGNED
+        and getattr(assignment, "interstitial_paper", None) is None
+    )
 
 
 def delete_project(project: Project, actor) -> dict:
@@ -415,17 +465,6 @@ def delete_project(project: Project, actor) -> dict:
             "documents": project.documents.count(),
             "members": project.memberships.count(),
             "assignments": project.assignments.count(),
-            "graphs": sum(
-                document.graphs.count() for document in project.documents.all()
-            ),
-            "schema_sha256": (
-                project.active_schema.sha256 if project.active_schema else None
-            ),
-            "ontology_manifest": (
-                project.ontology_snapshot.manifest_sha256
-                if project.ontology_snapshot
-                else None
-            ),
         }
         AuditEvent.objects.create(
             actor=actor,
@@ -434,9 +473,6 @@ def delete_project(project: Project, actor) -> dict:
             target_id=str(project.pk),
             diff=summary,
         )
-        # Edges protect endpoint nodes, so remove them before graph/node cascades.
-        Edge.objects.filter(graph__document__project=project).delete()
-        Node.objects.filter(graph__document__project=project).delete()
         project.delete()
 
         # Delete files immediately after project deletion

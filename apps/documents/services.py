@@ -1,221 +1,15 @@
-"""Phase 3 document services: PDF text extraction, span management."""
+"""Document services: span management and rendering. A document's text is
+apps/documents/text.py's."""
 
 import html as _html
-import logging as _logging
-import os as _os
+import unicodedata
 from collections.abc import Iterable
-from pathlib import Path as _Path
 
-from django.conf import settings as _django_settings
 from django.db import transaction
 
-from .models import TextSpan
+from apps.audit.services import emit
 
-_logger = _logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Text extraction
-# ---------------------------------------------------------------------------
-
-
-def extract_text_from_pdf(document) -> bool:
-    """Extract canonical text from document.pdf_file using pdfplumber.
-
-    Populates document.canonical_text and document.page_map in-place (and saves).
-    Returns True on success, False if the document has no PDF or extraction fails.
-    """
-    try:
-        import pdfplumber
-    except ImportError:
-        return False
-
-    if not document.pdf_file:
-        return False
-
-    pages_text: list[str] = []
-    page_map: list[dict] = []
-    char_offset = 0
-
-    try:
-        with pdfplumber.open(document.pdf_file.path) as pdf:
-            for page_num, page in enumerate(pdf.pages, start=1):
-                text = page.extract_text() or ""
-                page_map.append(
-                    {
-                        "page": page_num,
-                        "start_char": char_offset,
-                        "end_char": char_offset + len(text),
-                    }
-                )
-                pages_text.append(text)
-                char_offset += len(text) + 1  # +1 for inter-page newline
-    except Exception:
-        return False
-
-    document.canonical_text = "\n".join(pages_text)
-    document.page_map = page_map
-    document.save(update_fields=["canonical_text", "page_map"])
-    return True
-
-
-def pdf_text_needs_extraction(document) -> bool:
-    """Return True when a PDF is attached but full-text extraction is not done."""
-    if not document.pdf_file:
-        return False
-    if not document.canonical_text:
-        return True
-    if (
-        document.abstract
-        and document.canonical_text.strip() == document.abstract.strip()
-    ):
-        return not bool(document.page_map)
-    return False
-
-
-def set_abstract_as_canonical(document) -> bool:
-    """Use the RIS abstract as canonical text for PDF-less records."""
-    if not document.abstract:
-        return False
-    document.canonical_text = document.abstract
-    document.page_map = []
-    document.save(update_fields=["canonical_text", "page_map"])
-    return True
-
-
-def _extract_markdown_with_marker(pdf_path: str) -> str | None:
-    """Convert a PDF to Markdown using marker-pdf (>=1.0).
-
-    Respects MARKER_LLM_* settings for an optional OpenAI-compatible LLM boost
-    (e.g. a local Qwen endpoint). Returns the Markdown string, or None when
-    marker-pdf is not installed or conversion fails.
-
-    LLM service env vars (OPENAI_BASE_URL, OPENAI_API_KEY) are set temporarily
-    around the call and restored on exit so they don't leak to other threads.
-    Marker 1.x passes these to its internal litellm-backed OpenAI service.
-    """
-    # DISABLED: Marker runs off-process on a separate GPU machine.
-    # Use helper-scripts/marker_convert.py to produce .md sidecars, then run
-    # python manage.py extract_markdown to ingest them.
-    #
-    # TO RE-ENABLE in-process Marker:
-    #   1. Delete the "return None" line immediately below.
-    #   2. Un-comment the MARKER_* settings block in loom/settings/base.py.
-    #   3. Un-comment the pip install step in Dockerfile.
-    return None
-
-    # --- original in-process body (preserved for re-enable) ---
-    try:
-        from marker.config.parser import ConfigParser
-        from marker.converters.pdf import PdfConverter
-        from marker.models import create_model_dict
-    except ImportError:
-        _logger.warning(
-            "MARKER_ENABLED=True but marker-pdf is not installed. "
-            "Run: pip install 'loom[marker]'"
-        )
-        return None
-    except Exception:
-        _logger.exception("marker-pdf import failed unexpectedly (version mismatch?)")
-        return None
-
-    config: dict = {"force_ocr": False}
-    env_overrides: dict[str, str] = {}
-
-    if getattr(_django_settings, "MARKER_LLM_ENABLED", False) and getattr(
-        _django_settings, "MARKER_LLM_BASE_URL", ""
-    ):
-        config["use_llm"] = True
-        config["default_llm_service"] = "marker.services.openai.OpenAIService"
-        env_overrides["OPENAI_BASE_URL"] = _django_settings.MARKER_LLM_BASE_URL
-        env_overrides["OPENAI_API_KEY"] = _django_settings.MARKER_LLM_API_KEY or "nokey"
-        if model := getattr(_django_settings, "MARKER_LLM_MODEL", ""):
-            config["openai_model"] = model
-
-    old_env = {k: _os.environ.get(k) for k in env_overrides}
-    try:
-        _os.environ.update(env_overrides)
-        config_parser = ConfigParser(config)
-        converter = PdfConverter(
-            config=config_parser.generate_config_dict(),
-            artifact_dict=create_model_dict(),
-        )
-        rendered = converter(pdf_path)
-        return rendered.markdown
-    except Exception:
-        _logger.exception("marker-pdf conversion failed for %s", pdf_path)
-        return None
-    finally:
-        for k, v in old_env.items():
-            if v is None:
-                _os.environ.pop(k, None)
-            else:
-                _os.environ[k] = v
-
-
-def extract_markdown_from_pdf(document) -> bool:
-    """Convert PDF to Markdown, saving to document.canonical_markdown.
-
-    Checks for a .md sidecar alongside the PDF first (produced by
-    helper-scripts/marker_convert.py on a separate machine). Falls back to
-    pdfplumber for basic page-by-page text. Does NOT replace canonical_text.
-    Returns True on success.
-    """
-    if not document.pdf_file:
-        return False
-
-    # Sidecar produced by helper-scripts/marker_convert.py: same stem, .md ext.
-    sidecar = _Path(document.pdf_file.path).with_suffix(".md")
-    if sidecar.exists():
-        document.canonical_markdown = sidecar.read_text(encoding="utf-8")
-        document.save(update_fields=["canonical_markdown"])
-        return True
-
-    # TO RE-ENABLE in-process Marker: un-comment the block below and follow
-    # the instructions at the top of _extract_markdown_with_marker().
-    #
-    # if getattr(_django_settings, "MARKER_ENABLED", False):
-    #     markdown = _extract_markdown_with_marker(document.pdf_file.path)
-    #     if markdown is not None:
-    #         document.canonical_markdown = markdown
-    #         document.save(update_fields=["canonical_markdown"])
-    #         return True
-    #     _logger.warning(
-    #         "Marker extraction returned nothing for document %s; falling back to pdfplumber.",
-    #         document.pk,
-    #     )
-
-    # pdfplumber fallback
-    try:
-        import pdfplumber
-    except ImportError:
-        return False
-
-    try:
-        with pdfplumber.open(document.pdf_file.path) as pdf:
-            sections = []
-            for i, page in enumerate(pdf.pages, start=1):
-                try:
-                    text = page.extract_text(layout=True) or ""
-                except TypeError:
-                    text = page.extract_text() or ""
-                text = text.strip()
-                if text:
-                    sections.append(f"## Page {i}\n\n{text}")
-            document.canonical_markdown = "\n\n---\n\n".join(sections)
-            document.save(update_fields=["canonical_markdown"])
-            return True
-    except Exception:
-        return False
-
-
-def ensure_canonical_text(document) -> bool:
-    """Guarantee canonical_text is populated; return True if text is now available."""
-    if pdf_text_needs_extraction(document) and extract_text_from_pdf(document):
-        return True
-    if document.canonical_text:
-        return True
-    return set_abstract_as_canonical(document)
-
+from .models import DocumentText, TextSpan
 
 # ---------------------------------------------------------------------------
 # Span management
@@ -230,22 +24,27 @@ def create_span(
     created_by=None,
     text_source: str = "canonical_text",
     text: str | None = None,
+    document_text: DocumentText | None = None,
 ) -> TextSpan:
-    """Create a TextSpan; snaps the text snippet from the specified text source.
-
-    Pass ``text`` explicitly when the offsets are into a derived representation
-    (e.g. plain text extracted from markdown) rather than the raw text source.
-    """
-    if text is None:
-        if text_source == "canonical_markdown":
-            canonical = document.canonical_markdown or ""
-        else:
-            canonical = document.canonical_text or ""
+    """Create a TextSpan. A canonical-text span indexes `document_text` (the
+    document's converted text) and takes its snippet from it; a free-text
+    excerpt carries its own `text` and no position."""
+    if text_source == "canonical_text":
+        if document_text is None or document_text.document_id != document.pk:
+            raise ValueError("A span needs the document's converted text.")
+        canonical = document_text.canonical_text
         if not (0 <= start_char < end_char <= len(canonical)):
-            raise ValueError(f"Span offsets must identify text within {text_source}.")
+            raise ValueError("Span offsets must identify text within the document.")
         text = canonical[start_char:end_char]
+    elif text_source == "free_text":
+        document_text = None
+        if not text:
+            raise ValueError("A free-text excerpt needs its text.")
+    else:
+        raise ValueError(f"Unknown text source {text_source!r}.")
     span = TextSpan.objects.create(
         document=document,
+        document_text=document_text,
         start_char=start_char,
         end_char=end_char,
         text=text,
@@ -253,9 +52,7 @@ def create_span(
         created_by=created_by,
     )
     if created_by is not None:
-        from apps.annotation.services import emit_audit
-
-        emit_audit(
+        emit(
             created_by,
             "span.create",
             "TextSpan",
@@ -264,6 +61,7 @@ def create_span(
                 "start_char": start_char,
                 "end_char": end_char,
                 "text_source": text_source,
+                "document_text": document_text.pk if document_text else None,
             },
         )
     return span
@@ -279,7 +77,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
     highlight doesn't move; that only stays consistent if the edit preserves
     the highlighted length, so a length-changing edit is rejected rather than
     silently letting offsets and text drift apart (offsets are exported
-    verbatim as the span's position — see CAMO's ``TextSpan`` slots).
+    verbatim as the span's position — see WARP's ``TextSpan`` slots).
     """
     if span.text_source == "free_text":
         span.end_char = span.start_char + len(text)
@@ -290,9 +88,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
         )
     span.text = text
     span.save(update_fields=["text", "start_char", "end_char"])
-    from apps.annotation.services import emit_audit
-
-    emit_audit(
+    emit(
         actor,
         "span.update",
         "TextSpan",
@@ -305,9 +101,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
 @transaction.atomic
 def delete_span(span: TextSpan, actor) -> None:
     """Delete a span through the audited document service boundary."""
-    from apps.annotation.services import emit_audit
-
-    emit_audit(actor, "span.delete", "TextSpan", span.pk)
+    emit(actor, "span.delete", "TextSpan", span.pk)
     span.delete()
 
 
@@ -352,3 +146,50 @@ def render_highlighted_text(canonical_text: str, spans: Iterable[TextSpan]) -> s
         )
 
     return "".join(parts)
+
+
+# Typography that differs between a PDF's text layer and its conversion.
+_SAME = {
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2013": "-",
+    "\u2014": "-",
+    "\u2212": "-",
+    "\u00a0": " ",
+}
+
+
+def _normalised(text: str) -> tuple[str, list[int]]:
+    """NFKC, plain quotes and dashes, whitespace runs as one space; with the
+    index in `text` of each character of the result."""
+    out: list[str] = []
+    where: list[int] = []
+    for i, char in enumerate(text):
+        for c in unicodedata.normalize("NFKC", char):
+            c = _SAME.get(c, c)
+            if c.isspace():
+                if out and out[-1] == " ":
+                    continue
+                c = " "
+            out.append(c)
+            where.append(i)
+    return "".join(out), where
+
+
+def find_passage(needle: str, haystack: str) -> tuple[int, int] | tuple[None, None]:
+    """(start, end) of a passage in a text, as offsets into the text itself,
+    or (None, None). Tolerates ligatures, curly quotes, dashes and spacing."""
+    needle = needle.strip()
+    if not needle:
+        return None, None
+    found = haystack.find(needle)
+    if found != -1:
+        return found, found + len(needle)
+    text, where = _normalised(haystack)
+    wanted = _normalised(needle)[0].strip()
+    found = text.find(wanted)
+    if found == -1 or not wanted:
+        return None, None
+    return where[found], where[found + len(wanted) - 1] + 1

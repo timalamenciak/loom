@@ -10,7 +10,7 @@
     <li>{{ project.documents.count }} document{{ project.documents.count|pluralize }}</li>
     <li>{{ project.assignments.count }} assignment{{ project.assignments.count|pluralize }}</li>
     <li>{{ project.memberships.count }} project membership{{ project.memberships.count|pluralize }}</li>
-    <li>all annotation graphs, nodes, edges, spans, work sessions, and uploaded PDFs</li>
+    <li>all annotations, spans, interstitial papers, work sessions, and uploaded PDFs</li>
   </ul>
   <form method="post">
     {% csrf_token %}

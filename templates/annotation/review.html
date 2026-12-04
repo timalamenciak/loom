@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Review — {{ document.title|truncatechars:60 }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}">{% endblock %}
+{% block extra_body %}<script src="{% static 'js/graph-preview.js' %}"></script>{% endblock %}
+{% block content %}
+<a href="{% url 'project-detail' pk=project.pk %}" class="muted">&larr; {{ project.name }}</a>
+<h1 style="font-size:1.25rem;margin:.4rem 0 1rem">Review: {{ document.title|truncatechars:110 }}</h1>
+<div id="graph-panel"></div>
+{% for a in annotations %}
+<section class="ap-section rv-annotation">
+  <h2>{{ a.assignment.annotator.get_full_name|default:a.assignment.annotator.username }}
+    <span class="badge badge-{{ a.assignment.status }}">{{ a.assignment.get_status_display }}</span></h2>
+  {% if not a.aset %}<p class="muted">Not started.</p>{% else %}
+  {% if a.assignment.validation_issues %}<details class="wf-note" open><summary>At submission</summary><ul>{% for i in a.assignment.validation_issues %}<li>{{ i }}</li>{% endfor %}</ul></details>{% endif %}
+  {% include "annotation/_set_check.html" with aset=a.aset check=a.check running=a.running current=a.current can_request=a.can_request %}
+  <ul class="rv-list">{% for statement in a.statements %}
+    {% include "annotation/_review_statement.html" with aset=a.aset statement=statement reviewable=a.reviewable message="" %}
+  {% empty %}<li class="muted">No statements.</li>{% endfor %}</ul>
+  <div class="wf-actions">
+    <button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-graph' a.aset.pk %}" hx-target="#graph-panel" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">Show graph</button>
+    <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' a.aset.pk %}">Download StatementSet</a>
+    <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' a.aset.pk %}?gold=1">Gold only</a>
+  </div>
+  {% if a.assignment.status == "submitted" %}
+  <form method="post" action="{% url 'annotation-review-decision' a.aset.pk %}" class="rv-decision">
+    {% csrf_token %}
+    <label class="wf-field"><span class="wf-label">Note to the annotator (optional)</span><textarea name="note" rows="2"></textarea></label>
+    <div class="wf-actions">
+      <button name="decision" value="reviewed" class="btn btn-primary">Mark the annotation reviewed</button>
+      <button name="decision" value="returned" class="btn btn-secondary">Return it to the annotator</button>
+    </div>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% empty %}
+<p class="muted">Nobody annotates this document by hand.</p>
+{% endfor %}
+{% endblock %}

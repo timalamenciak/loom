@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Review — {{ document.title|truncatechars:60 }}{% endblock %}
+
+{% block content %}
+<div style="max-width:960px;margin:0 auto">
+
+  <div style="margin-bottom:1.25rem">
+    <a href="{% url 'project-detail' pk=project.pk %}" class="muted">&larr; {{ project.name }}</a>
+    <h1 style="margin:.5rem 0 .2rem;font-size:1.3rem">Review: {{ document.title|truncatechars:90 }}</h1>
+    <p class="muted" style="margin:0;font-size:.85rem">
+      Interstitial sentences by <strong>{{ assignment.annotator.username }}</strong>
+      &middot; <span class="badge badge-{{ assignment.status }}">{{ assignment.get_status_display }}</span>
+      &middot; Active: {{ active_minutes }}&thinsp;min
+      {% if paper %}&middot; WARP {{ paper.warp_commit|slice:":12" }}
+      &middot; predicate group: {{ paper.predicate_group|default:"—" }}{% endif %}
+    </p>
+  </div>
+
+  {% if not paper %}
+  <p class="empty">The annotator has not opened this paper yet.</p>
+  {% else %}
+
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem">
+    <a class="btn btn-primary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=schema">WARP statement set</a>
+    <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}">Review bundle</a>
+    <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=corpus">Parallel corpus</a>
+  </div>
+
+  {% if assignment.status == "submitted" %}
+  <form method="post" action="{% url 'interstitial-review-decision' assignment.pk %}"
+        style="border:1px solid #e5e7eb;border-radius:6px;padding:1rem;margin-bottom:1.25rem">
+    {% csrf_token %}
+    <label for="note" style="display:block;font-weight:600;margin-bottom:.4rem">Note to the annotator (optional)</label>
+    <textarea id="note" name="note" rows="2" style="width:100%"></textarea>
+    <div style="display:flex;gap:.5rem;margin-top:.6rem">
+      <button type="submit" name="decision" value="reviewed" class="btn btn-primary">Mark reviewed</button>
+      <button type="submit" name="decision" value="returned" class="btn btn-secondary">Return for editing</button>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if problems %}
+  <div class="alert alert-warning" style="margin-bottom:1rem">
+    Not every sentence is finished: {{ problems.0 }}{% if problems|length > 1 %} (and {{ problems|length|add:"-1" }} more){% endif %}
+  </div>
+  {% endif %}
+
+  <table class="data-table">
+    <thead><tr><th>#</th><th>Sentence</th><th>Review</th><th>Annotation</th></tr></thead>
+    <tbody>
+      {% for f in findings %}
+      <tr>
+        <td class="muted">{{ f.finding_id }}</td>
+        <td>
+          {{ f.sentence }}
+          {% if f.source_span.text %}<div class="muted" style="font-size:.8rem;margin-top:.3rem">“{{ f.source_span.text|truncatechars:300 }}”</div>{% endif %}
+        </td>
+        <td><span class="badge">{{ f.review }}</span></td>
+        <td>
+          {% if f.review == "ignored" %}<span class="muted">—</span>
+          {% else %}
+          <span class="badge">{{ f.freshness.status|default:"none" }}</span>
+          {% if f.freshness.reasons %}<div class="muted" style="font-size:.78rem">{{ f.freshness.reasons|join:"; "|truncatechars:200 }}</div>{% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4" class="empty">No sentences yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

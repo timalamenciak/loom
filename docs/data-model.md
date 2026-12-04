@@ -1,142 +1,114 @@
-# Data Model
+# Data model
 
-## Database Schema
+*Technical documentation, for developers.*
 
-### User (accounts)
+Loom keeps a thin relational layer for what it queries (who, which document,
+which group and status, when) and stores WARP content as JSONB exactly as the
+form bound it. WARP slots are never columns, so a new WARP release needs no
+migration.
 
-Extended Django User model with ORCID support.
+## Accounts and projects
 
-**Fields:**
-- `orcid`: ORCID iD (format: 0000-0000-0000-0000)
-- All standard Django User fields (username, email, first_name, last_name)
+**User** (`accounts`): Django's user, plus `orcid`. In exports the annotator
+is an `EcoAgent` with their full name (or username); the ORCID is not yet
+written there.
 
-### Project (projects)
+**Project** (`projects`): `name`, `description`, `created_by` (the owner,
+who alone changes the project's settings),
+`warp_commit` (the pinned WARP release), `interstitial_enabled`,
+`interstitial_settings` (JSONB: default predicate group, models, judge and
+controlled-language switches).
 
-Top-level organizational unit for annotation work.
+**ProjectMembership**: `project`, `user`, `role` (`annotator`, `reviewer`,
+`admin`), `workflow` (the member's default: `manual` or `interstitial`).
 
-**Fields:**
-- `name`: Project name
-- `source_document_layers`: UI layer config (JSON)
-- `source_document_rollup`: Aggregation rules (JSON)
-- `ontology_snapshot`: Active ontology snapshot
+**Document**: `project`, `source` (PDF upload, RIS import, manual), `pdf_file`,
+`sha256`, bibliographic fields (`title`, `authors`, `year`, `doi`, `journal`,
+`abstract`) and `ris_raw`. These become the statements' `EcoDocument`. For
+a PDF upload, the fields Crossref establishes replace the uploaded ones once
+the PDF is converted (`apps/documents/bibliography.py`).
 
-**Relationships:**
-- Has many `ProjectMembership` (users and roles)
-- Has many `Document` (references)
-- Has one active `OntologySnapshot`
+**Assignment**: `project`, `document`, `annotator`, `assigned_by`,
+`workflow`, `status` (`assigned`, `in_progress`, `submitted`, `reviewed`,
+`returned`), `has_validation_issues` and `validation_issues` (what the
+annotator's submission flagged, for the reviewer).
 
-### ProjectMembership (projects)
+**WorkSession**: `assignment`, `annotator`, `started_at`, `ended_at`,
+`active_seconds`, `idle_seconds`, `open_seconds`, `source`. Only
+`active_seconds` (tab visible and the annotator active) counts as labour.
 
-Links users to projects with roles.
+## Text and spans
 
-**Fields:**
-- `role`: annotator|reviewer|admin
+**DocumentText** (`documents`): one docling conversion of a document:
+`conversion` (the heading mode), `status` (pending, running, done, failed),
+`canonical_text`, `markdown`, `sha256`, `extractor_version`, `error`, and
+timestamps. Both workflows annotate this text.
 
-### Assignment (projects)
+**TextSpan**: `document`, `document_text`, `start_char`, `end_char`, `text`,
+`text_source`, `created_by`. Offsets index `document_text.canonical_text`, so
+two annotators' passages of one paper are directly comparable. Spans belong
+to the annotator who made them.
 
-Assigns a document to an annotator for work tracking.
+## A manual annotation (`annotation`)
 
-**Status lifecycle:**
-```
-assigned → in_progress → submitted → completed
-                         ↘ returned → in_progress
-```
+**AnnotationSet**: one per manual assignment. `assignment` (one to one),
+`document_text`, `warp_commit` (the release it is bound against),
+`selected_terms` (JSONB: terms the annotator chose, for WARP's grounding
+check), `last_handle`, and the last whole-set check: `check_status`
+(pending, running, done, failed), `check_result` (JSONB: messages by
+statement and general, what was included and skipped, a hash of what was
+checked), `check_requested_at`, `check_finished_at`.
 
-### Document (projects)
+**Node**: `annotation_set`, `handle` (`node:h1` ..., unique in the set),
+`name`, `template`, `record` (JSONB: the `CausalNode`), `definition` (JSONB:
+the `NodeDefinition`: template, fillers, refinements), `spans`, `created_by`.
 
-A reference document (PDF and/or RIS).
+**SupportingRecord**: `annotation_set`, `collection` (the `StatementSet` slot
+it belongs to, as the release names it), `handle`, `label`, `record` (JSONB).
 
-**Fields:**
-- `canonical_text`: Extracted text with character offsets
-- `canonical_markdown`: PDF → Markdown
-- `source_metadata`: BibTeX/RIS data
+**Statement**: `annotation_set`, `handle` (`@s1` ...), `group` and
+`predicate` (indexed, for listing), `status` (`draft`, `complete`,
+`reviewed`, `gold`), `record` (JSONB: the group's statement, with references
+kept as handles), `spans`, `validation` (JSONB: the quick check: its
+fragment hash, WARP commit, LinkML messages, unknown fields, identifier
+problems), `rendering` (JSONB: WARP's sentence for it and what the sentence
+leaves out, with the fragment hash it was made from), who created, reviewed
+and adjudicated it, and when.
 
-### TextSpan (documents)
+Handles become WARP identifiers only on assembly, under identity rule
+`warp-tool-identity/2`: `warp:statement/<paper>/assignment-<pk>/m-s<n>`, so two
+annotators of one paper never collide.
 
-A span of text in a document (annotations are grounded here).
+## Interstitial (`interstitial`)
 
-**Fields:**
-- `start_char`, `end_char`: Character offsets
-- `text`: Verbatim text
-- `node`, `edge`: Foreign keys to grounded annotations
+**InterstitialPaper**: `identifier`, `assignment` (one to one), `state` (JSONB: the
+paper's sentences, verifications, fits and acceptances), `predicate_group`,
+`busy`, `warp_commit`. Working files live in
+`MEDIA_ROOT/interstitial/papers/<identifier>/`.
 
-### SchemaVersion (schemas)
+**InterstitialJob**: one step of a paper for the worker: `paper`, `step`,
+`profile`, `status`, `requested_by`, `error`, timestamps.
 
-A version of the CAMO LinkML schema.
+**LLMEndpoint**: a model the workflow may call: `key`, `label`, `enabled`,
+`backend`, `model`, `base_url`, `api_key` or `api_key_env`, its generation
+settings, and whether it is the default for each step (`default_extract`,
+`default_annotate`, `default_judge`).
 
-**Purpose:**
-- Schema can evolve without breaking existing graphs
-- Each graph pins to specific schema version
-- Migration assistant can update graphs to new schema
+## Audit (`audit`)
 
-### OntologySnapshot (ontology)
+**AuditEvent**: `actor`, `ts`, `action` (for example
+`annotation.statement.create`, `annotation.statement.status`,
+`assignment.submit`, `assignment.review`, `assignment.return`,
+`annotation.export`, `annotation.import`, `project.warp.upgrade`,
+`interstitial.paper.open`, `interstitial.paper.restart`, `interstitial.job.done`,
+`interstitial.export`), `target_type`, `target_id`, and `diff` (JSONB: what
+changed; for exports and imports, the file's SHA-256, the WARP commit and the
+exporter or format version). Append-only.
 
-A point-in-time copy of ontology terms.
+A reviewer's note is not copied anywhere else: the annotator's queue and work
+pages read it from the latest `assignment.return` event of a returned
+assignment (`projects.services.return_notes`).
 
-**Relationships:**
-- Has many `OntologyTerm` (the terms)
-- Used by `CausalGraph.ontology_snapshot`
-
-### OntologyTerm (ontology)
-
-A single ontology term.
-
-**Fields:**
-- `ontology`: ENVO, PATO, ELMO, etc. (taxa resolve live against Wikidata, not cached locally)
-- `term_id`: e.g., "PATO:0000070"
-- `label`, `synonyms`, `definition`
-
-### CausalGraph (annotation)
-
-Top-level container for a document's annotation graph.
-
-**Fields:**
-- `source_document`: Bibliographic metadata (JSONB)
-- `provenance`: Graph creation metadata (JSONB)
-
-### Node (annotation)
-
-A node in the causal graph (a causal entity).
-
-**CAMO fields in `data` (JSONB):**
-- `entity_term`: Ontology term (required)
-- `measured_attribute`: Attribute (required)
-- `category`: Biolink-compatible category
-
-**Promoted fields (for querying):**
-- `category` (from data['entity_type'])
-
-### Edge (annotation)
-
-An edge in the causal graph (a causal relationship).
-
-**CAMO fields in `data` (JSONB):**
-1. **Layer 1:** predicate, claim_strength
-2. **Layer 2:** philosophical_accounts, account_families
-3. **Layer 3:** necessity, sufficiency, direction, strength, etc.
-4. **Layer 4:** evidential_basis, annotation_confidence
-
-**Promoted fields (for querying):**
-- `predicate`
-- `claim_strength`
-- `status`
-
-### WorkSession (annotation)
-
-Tracks active annotation time.
-
-**Fields:**
-- `active_seconds`: Time user was typing/making changes
-- `idle_seconds`: No activity detected
-- `open_seconds`: Tab open (not all is productive work)
-
-### AuditEvent (audit)
-
-Records all mutations.
-
-**Fields:**
-- `actor`: User who performed action
-- `action`: node.create, edge.update, etc.
-- `target_type`: Node, Edge, Assignment, etc.
-- `target_id`: Primary key
-- `diff`: Changes made (JSON)
+An interstitial paper started again is detached from its assignment
+(`InterstitialPaper.assignment` set to null) rather than deleted; its
+`interstitial.paper.restart` event names the paper it replaced.

@@ -1,291 +1,139 @@
 # Architecture
 
-## High-Level Architecture
+*Technical documentation, for developers.*
+
+Loom is a Django application on PostgreSQL that annotates papers with WARP.
+This page describes how its parts fit; `CLAUDE.md` gives the rules they keep,
+and [Development](development.md) how to work on them.
+
+## The frame and the groups
+
+WARP is a SEPIO profile: every claim is an `EcoStatement` (subject,
+predicate, object, scope, the passages it comes from) of one *predicate group*
+(causal, interaction, recommendation, tolerance, cost, implementation,
+criteria ...), gathered in a `StatementSet` with the nodes (`CausalNode`,
+defined from WARP's node templates as a `NodeDefinition`), source document
+(`EcoDocument`), agents (`EcoAgent`) and supporting records the statements
+use.
+
+Loom builds around that *frame* and names its classes and slots in one place,
+`apps/warp/core/policy.py`, asserted against the schema by tests. It never
+names a group. Everything about a group (its statement class, predicates,
+slots, the collections it uses, its scripts) is read from the project's
+pinned WARP release, so a group added to WARP gets a form, a workbook sheet,
+an extraction topic, checks and export in both workflows with no Loom code.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         Frontend (Django)                        │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐           │
-│  │   HTMX UI    │->│   Views.py   │->│ Services.py  │           │
-│  └──────────────┘  └──────────────┘  └──────────────┘           │
-│         │                  │                  │                   │
-│         └──────────────────┼──────────────────┘                   │
-│                            │                                      │
-│                  ┌─────────▼─────────┐                           │
-│                  │   Schema Engine   │                           │
-│                  │  (SchemaView)     │                           │
-│                  └─────────┬─────────┘                           │
-└────────────────────────────┼──────────────────────────────────────┘
-                             │
-        ┌────────────────────┼────────────────────┐
-        │                    │                    │
-        ▼                    ▼                    ▼
-┌─────────────┐    ┌─────────────┐    ┌──────────────┐
-│  Database   │    │  Ontology   │    │   Export/    │
-│ (Postgres)  │    │  Index      │    │  Serialization│
-└─────────────┘    └─────────────┘    └──────────────┘
+            ┌───────────────────────── apps/warp/core (no Django) ─────────────────────────┐
+WARP repo ─►│ snapshot ─► WarpSchema ─► formspec / binding ─► fragment ─► assemble ─► worker │
+ (acquire)  │ registry     groups,      forms and posted      one unit's   StatementSet  runs │
+            │ manifest     collections, data checked          statements   with IDs     WARP's│
+            │              plans, hints against the release                             scripts│
+            └──────────────────────────────────────────────────────────────────────────────┘
+                     ▲                         ▲                          ▲
+         apps/warp (pins, upgrade)   apps/annotation (manual)   apps/interstitial (models)
+                                              ▲                          ▲
+                              apps/documents (docling text, spans) · apps/projects · apps/audit
 ```
 
-## Core Data Models
+## Apps
 
-### Node
+| App | What it holds |
+|---|---|
+| `apps/warp/core` | Framework-free WARP core. `warp_snapshot` (registry, acquire, approve, verify, load), `warp_adapter` (`WarpSchema`: groups, collections, reference targets, derivation and check plans), `hints`, `policy`, `formspec` and `binding` (forms from slots; posted data bound against the release), `synth` and `contract`, `warp_fragment` (one unit's statements, checked), `warp_assemble` (a `StatementSet` under identity rule `warp-tool-identity/2`), `warp_validate` and `worker/` (WARP's scripts in a persistent process per release), `warp_identifiers` and `warp_terms` (WARP's register, an HTTP-cached OLS/Wikidata/ELMO gateway, `TODO:` placeholders), `excel` (workbooks). Imports the standard library, `yaml`, `linkml_runtime` and `openpyxl` only. |
+| `apps/warp` | Per-project pins (`pins.py`): the release a project uses, the upgrade report, moving a project; system checks that every pin is approved and acquired; `manage.py warp`. |
+| `apps/documents` | `DocumentText`: one docling conversion per document, made in the worker; its canonical text is what every span indexes. `TextSpan`, the reader, passage search. `bibliography.py`: after a PDF upload is converted, the fields Crossref establishes replace its title, authors, year, journal and DOI. |
+| `apps/projects` | Projects, membership and roles (the creator is the *owner*, who alone changes settings), documents (PDF upload, RIS, bundles), assignments and their workflow, the admin dashboard and bulk assignment, work sessions (active time) and the time-on-task report, access policies (`policies.py`), and the job queues the worker runs (`jobs.py`). |
+| `apps/annotation` | The manual workflow: models, services, fragments, the annotate and review pages, term lookup, whole-set checks (`checking.py`), export, workbooks and the graph preview. |
+| `apps/interstitial` | The interstitial sentences workflow. `engine/` is framework-free (it imports `apps.warp.core` and nothing else of Loom): extraction, verification, fitting and grounding with models, behind `ReviewService`. The app adds storage, views and the page's JSON API, the job steps, model endpoints and audit. See the [interstitial overview](interstitial/README.md). |
+| `apps/audit` | `AuditEvent` and `emit()`; every write goes through it. |
+| `apps/accounts` | Users (with ORCID). |
 
-Represents a causal entity (state or change in state).
+The manual and interstitial apps never import each other;
+`tests/warp/test_boundaries.py` enforces the boundaries above.
 
-```python
-class Node(models.Model):
-    graph = ForeignKey(CausalGraph)
-    node_id = UUIDField()  # Unique within graph
-    name = CharField()  # Display name
-    category = CharField()  # Promoted for querying
-    data = JSONField()  # CAMO fields: entity_term, measured_attribute, etc.
-    origin = CharField()  # human | llm_proposed
-    schema_version = ForeignKey(SchemaVersion)
-```
+## WARP releases
 
-**CAMO fields stored in `data`:**
-- `entity_term` (required): Ontology term, or free text if uncached (Wikidata for taxa, ELMO/ENVO for processes, ENVO for environments)
-- `measured_attribute` (required): Attribute, or free text if uncached (PATO, GO, etc.)
-- `entity_type`: routes entity_term to the right ontology (taxon -> Wikidata, management_intervention -> ELMO, environmental_process -> ENVO, environmental_variable -> ELMO+ENVO)
+`config/warp/registry.yaml` (format `warp-registry/1`) lists the approved
+releases with the facts recorded at approval (WARP and CAMO versions, upstream
+commits, groups, rule versions) and names the default. A snapshot,
+`config/warp/snapshots/<commit>/`, is a copy of one commit's Git objects with a
+`manifest.json` of SHA-256s; every load verifies it against the manifest and
+the facts, so a tampered or mixed snapshot fails instead of producing
+annotations against the wrong schema. The runtime never reads a WARP
+checkout.
 
-### Edge
+A project pins one release (`Project.warp_commit`). Each manual annotation
+(`AnnotationSet.warp_commit`) and interstitial paper records the release it
+was made on. Moving a project moves its open manual annotations that bind
+against the new release; submitted work and interstitial papers stay.
 
-Represents a causal relationship between two nodes.
+`config/warp/loom_hints.yaml` (format `loom-warp-hints/1`) holds optional UI
+hints (widget overrides, slots shown first) and the script order for
+releases that do not declare `warp_derivation` / `warp_checks` themselves.
 
-```python
-class Edge(models.Model):
-    graph = ForeignKey(CausalGraph)
-    subject = ForeignKey(Node)  # Cause
-    object = ForeignKey(Node)  # Effect
-    edge_id = UUIDField()
-    predicate = CharField()  # Promoted
-    claim_strength = CharField()  # Promoted
-    status = CharField()  # draft|complete|reviewed|gold
-    origin = CharField()  # human|llm_proposed
-    data = JSONField()  # All CAMO causal features
-    schema_version = ForeignKey(SchemaVersion)
-```
+## A manual annotation, end to end
 
-**CAMO layers (all in `data`):**
-1. **Layer 1:** Claim strength, predicate
-2. **Layer 2:** Philosophical accounts
-3. **Layer 3:** Causal features (necessity, sufficiency, strength, etc.)
-4. **Layer 4:** Evidential basis
+1. **Text.** On upload, a `DocumentText` conversion is queued; the worker
+   runs docling and stores the canonical text. The annotate page waits for it.
+2. **Forms.** `formspec` turns the statement class of the chosen group (or the
+   node, document, agent or collection class) into fields, widgets by slot
+   kind: enums, numbers, dates, terms (with lookup), references to nodes,
+   statements and records, nested inlined classes, repeatable rows. Hints only
+   reorder and restyle.
+3. **Binding.** `binding.bind` turns posted `slot__idx__child` keys into a
+   record, refusing what the release does not allow and any reference to a
+   handle the annotation lacks. The services store the record as JSONB, with
+   its passages as spans.
+4. **Quick check.** On every save, the statement with what it reaches becomes
+   a fragment, checked in process: LinkML, unknown fields, identifiers.
+   `draft → complete` is allowed only while that check is current and passes.
+5. **Whole-set check.** In the worker (`checking.py`), the passing statements
+   are assembled into one `StatementSet`, derived, checked and rendered by
+   WARP's own scripts from the snapshot. Each statement keeps its plain-language
+   rendering; the set keeps the messages.
+6. **Review and export.** Reviewers move statements to reviewed and gold. An
+   export assembles the finished statements, runs WARP's checks, and is offered
+   only if exactly what is written passes; the audit event records its SHA-256,
+   the WARP commit and schema version, the identity rule and the exporter.
 
-### CausalGraph
+## An interstitial paper, end to end
 
-Top-level container for annotations of a document.
+1. **Paper.** On first open, `apps/interstitial/services.open_paper` makes an
+   `InterstitialPaper` from the document's PDF, pinned to the project's
+   release, with the project's default group and models.
+2. **Steps.** The page (`static/interstitial/review.js`) calls the JSON API;
+   each step (`convert`, `extract`, `annotate`, `assemble`, `align`, `judge`)
+   is queued as an `InterstitialJob` and run by the worker through the
+   engine's `ReviewService`. `convert` and `extract` share the document's
+   `DocumentText` conversion.
+3. **Decisions.** Verifying sentences, accepting annotations and corrections
+   are engine calls made through `services.perform`, which audits each one.
+4. **Checks and export.** Model-fitted statements are fragments of the same
+   format as manual ones, checked, rendered and assembled by the same core
+   (steps 4 to 6 above). Only accepted, current, valid annotations are
+   exported, and submission is refused until every verified sentence has one.
 
-```python
-class CausalGraph(models.Model):
-    document = ForeignKey(Document)
-    annotator = ForeignKey(User)
-    schema_version = ForeignKey(SchemaVersion)  # Pinned version
-    ontology_snapshot = ForeignKey(OntologySnapshot)
-    provenance = JSONField()
-    source_document = JSONField()  # Bibliographic metadata
-    status = CharField()  # draft|complete|gold
-```
+The [interstitial overview](interstitial/README.md) has the detail.
 
-### WorkSession
+## The worker
 
-Tracks active annotation time per user.
+`python manage.py process_jobs --watch` (the `interstitial-worker` service in
+development, `worker` in production) runs the registered queues one job at a
+time: docling conversions, interstitial steps, and whole-set checks of manual
+annotations. WARP's scripts run in a persistent subprocess per release,
+at most `WARP_MAX_WORKERS` (default 2) at once, least recently used closed
+first.
 
-```python
-class WorkSession(models.Model):
-    assignment = ForeignKey(Assignment)
-    annotator = ForeignKey(User)
-    started_at = DateTimeField()
-    ended_at = DateTimeField()
-    active_seconds = IntegerField()  # Actual work time
-    idle_seconds = IntegerField()
-    open_seconds = IntegerField()  # Tab open time
-```
+## Front end
 
-## Form Generation Pipeline
-
-```
-1. User clicks "Add Node"
-   ↓
-2. views.py: NodeFormView.get()
-   ↓
-3. schema_engine.py: form_spec(class_name="CausalNode")
-   ↓
-4. SchemaView.class_induced_slots() → slot list
-   ↓
-5. For each slot, extract:
-   - Name, label, description
-   - Range → widget type (string→text, enum→select)
-   - Required, multivalued
-   - Enum choices
-   - Ontology prefixes for autocomplete
-   ↓
-6. Return layered form spec
-   ↓
-7. Template renders fields with widget-specific HTML
-   ↓
-8. User fills form
-   ↓
-9. Form POST → views.py: NodeCreateView.post()
-   ↓
-10. input_binding.py:bind_form_data()
-   ↓
-11. SchemaView.bind_form_data() validates per schema
-   ↓
-12. Services.py: create_node() saves to JSONB
-```
-
-## Input Binding
-
-The `bind_form_data()` function converts HTML form data to typed Python objects.
-
-```python
-from apps.schemas.input_binding import bind_form_data
-
-# For a CausalNode
-bound = bind_form_data(
-    schema_view,
-    "CausalNode",
-    form_data,
-    excluded_slots={"node_id", "source_spans"}
-)
-
-if bound.is_valid:
-    # bound.data is typed and validated
-    node.data = bound.data
-else:
-    # bound.errors dict with field names → error messages
-    pass
-```
-
-**What validation it performs:**
-- Required fields
-- Range/type coercion (string, integer, float, boolean)
-- Enum membership (via permissible_values)
-- Numeric bounds (minimum_value, maximum_value)
-- Pattern matching (regex patterns)
-
-## JSONB Storage Strategy
-
-**Relational columns** (for querying/filtering):
-- `Node.category` (from `data['entity_type']`)
-- `Edge.predicate`
-- `Edge.claim_strength`
-- `Edge.status`
-- `Edge.created_at`, `updated_at`
-
-**JSONB column** (`data`):
-- All other CAMO fields
-- Can evolve with schema without migrations
-- Validated on write/export via SchemaView
-
-## Audit Trail
-
-Every mutation emits an `AuditEvent`:
-
-```python
-@transaction.atomic
-def create_node(graph, data, actor=None) -> Node:
-    node = Node.objects.create(...)
-    emit_audit(actor or graph.annotator, "node.create", "Node", node.pk, data)
-    return node
-```
-
-**AuditEvent fields:**
-- `actor`: User who performed action
-- `action`: "node.create", "edge.update", etc.
-- `target_type`: "Node", "Edge", etc.
-- `target_id`: Primary key
-- `diff`: Changes made (for updates)
-
-## Schema Versioning
-
-Each graph pins the schema version at creation:
-
-```python
-graph.schema_version  # SchemaVersion model
-graph.schema_version.linkml_yaml  # Complete CAMO YAML
-graph.schema_version.version  # "0.7.0", "0.4.0", etc.
-graph.schema_version.sha256  # Content hash
-```
-
-**Why?**
-- Schema can evolve (new slots, enums, constraints)
-- Existing graphs should validate against schema at time of creation
-- Migration assistant can update old graphs to new schema
-
-## Migration Path
-
-To migrate a graph to a newer schema:
-
-```python
-# In migration assistant
-from linkml_runtime.utils.schemaview import SchemaView
-
-# Load old and new schemas
-old_schema = SchemaView(graph.schema_version.linkml_yaml)
-new_schema = SchemaView(new_linkml_yaml)
-
-# Transform data
-for node in graph.nodes.all():
-    data = node.data
-    # Map old field names to new
-    if "variable_attribute" in data:
-        data["measured_attribute"] = data.pop("variable_attribute")
-    node.data = data
-    node.schema_version = new_version
-    node.save()
-```
-
-## Bulk Import/Export
-
-The annotation form and the bulk importer (`apps/export/graph_import.py`)
-are two front ends over the same schema-driven core: both call
-`bind_form_data()` against the graph's pinned `SchemaView`, both write
-through the `apps/annotation/services.py` create/update functions (never
-`bulk_create`), and both get an `AuditEvent` per write for free.
-
-```
-Excel/YAML file
-   │  (import_excel.py / import_yaml.py: format-specific parsing only)
-   ▼
-node_rows / edge_rows  (flat dicts — one per row, no format knowledge left)
-   │
-   ▼
-build_import_plan()  — diffs each row against serialize_graph(graph):
-   │                    create | update | noop | would_delete | error
-   ▼
-ImportPlan  (plain data — cheap to cache; nothing written yet)
-   │  web: stashed via import_store.py, shown as a preview, approved by a click
-   │  CLI: built and applied in the same process
-   ▼
-apply_import_plan()  — one transaction; re-resolves ids against the DB,
-                        calls create_node/update_node/create_edge/update_edge/
-                        delete_node/delete_edge; emits graph.import audit event
-```
-
-Two behaviors exist specifically because a bulk row isn't the same shape as
-a browser POST:
-
-- **Omitted columns don't reset to schema defaults.** The live HTML form
-  always posts every field, so `bind_form_data()` fills an absent value with
-  the slot's `ifabsent` default. An import row is routinely column-sparse
-  (the exporter's own YAML drops unset values), so the importer strips any
-  bound field the row never mentioned before diffing/writing — otherwise
-  re-uploading an unedited export would report a false update on every row.
-- **The `annotator` JSONB key is excluded from both binding and diffing.**
-  It isn't a CAMO schema slot (`_annotate_with_orcid` injects it ad hoc), so
-  handing it to `bind_form_data()` would fail as an "unrecognized field" on
-  every re-imported row from a real export.
-
-## The One Defining Constraint
-
-> **Loom is driven by the LinkML schema, not by hardcoded fields.**
-
-This means:
-- Never add Django model fields for CAMO slots
-- Never hardcode form field names
-- Never validate CAMO constraints in Python
-- Always use SchemaView to introspect and validate
-
-If you find yourself writing code that names a CAMO slot, you should stop and reconsider: that belongs in the schema.
+Django templates with HTMX and Alpine.js, no build step. Plain modules in
+`static/js/`: `span-select.js` (passages in the canonical text),
+`warp-form.js` (repeatable rows, span choice), `term-lookup.js`,
+`graph-preview.js` (vis-network, vendored), `session-timer.js` (active time:
+heartbeat and idle pause), `upload-progress.js` (upload feedback); the
+interstitial page is `static/interstitial/review.js`. The project dashboard's
+filters and bulk-assign bar are a small Alpine.js component in
+`templates/projects/project_detail.html`. The in-app help pages are templates
+in `templates/docs/`.
+PDF.js displays the PDF; offsets never come from it.

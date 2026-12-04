@@ -2,6 +2,21 @@ from django.conf import settings
 from django.db import models
 
 
+class Workflow(models.TextChoices):
+    """How an annotator works a document. Set per membership by an admin and
+    copied to each assignment, where the admin can override it per document."""
+
+    MANUAL = "manual", "Manual WARP annotation"
+    INTERSTITIAL = "interstitial", "Interstitial sentences"
+
+
+def default_warp_commit():
+    """The registry's default release, pinned when a project is made."""
+    from apps.warp.pins import default_commit
+
+    return default_commit()
+
+
 class Project(models.Model):
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -10,23 +25,21 @@ class Project(models.Model):
         on_delete=models.PROTECT,
         related_name="owned_projects",
     )
-    active_schema = models.ForeignKey(
-        "schemas.SchemaVersion",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="projects",
+    # The interstitial workflow's own switch (CLAUDE.md, principle 5): it is
+    # model-assisted by design, so it is off until the owner turns it on.
+    interstitial_enabled = models.BooleanField(
+        default=False,
+        help_text="Allow assignments in the model-assisted interstitial "
+        "sentences workflow.",
     )
-    ontology_snapshot = models.ForeignKey(
-        "ontology.OntologySnapshot",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="projects",
+    # Defaults for new interstitial papers: predicate_group, and the model
+    # profile for each step (extract, annotate, judge) by name.
+    interstitial_settings = models.JSONField(default=dict, blank=True)
+    # The approved WARP release (config/warp/registry.yaml) the project
+    # annotates against; moved only through apps.warp.pins.upgrade_pin.
+    warp_commit = models.CharField(
+        max_length=40, blank=True, default=default_warp_commit
     )
-    ontology_names = models.JSONField(default=list, blank=True)
-    auto_infer_ontologies = models.BooleanField(default=True)
-    hidden_slots = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -63,6 +76,11 @@ class ProjectMembership(models.Model):
         related_name="project_memberships",
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_ANNOTATOR)
+    # The workflow this member's new assignments use. Separate from the role:
+    # it says how they annotate, not what they may do.
+    workflow = models.CharField(
+        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
+    )
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -91,12 +109,7 @@ class Document(models.Model):
     # PDF — nullable until a file is attached
     pdf_file = models.FileField(upload_to="pdfs/", null=True, blank=True)
     sha256 = models.CharField(max_length=64, null=True, blank=True)
-    # Populated by Phase 3 text extraction; for abstract-only records set to abstract
-    canonical_text = models.TextField(null=True, blank=True)
-    # offset→page/bbox mapping; populated in Phase 3
-    page_map = models.JSONField(null=True, blank=True)
-    # Markdown extracted by pdfplumber with layout=True (optional; coexists with canonical_text)
-    canonical_markdown = models.TextField(null=True, blank=True)
+    # The text annotations index is a DocumentText (apps/documents/text.py).
 
     # Bibliographic fields
     title = models.TextField()
@@ -126,10 +139,6 @@ class Document(models.Model):
     @property
     def has_pdf(self):
         return bool(self.pdf_file)
-
-    @property
-    def is_annotatable(self):
-        return bool(self.canonical_text)
 
     @property
     def text_source(self):
@@ -163,14 +172,6 @@ class Assignment(models.Model):
         (STATUS_REVIEWED, "Reviewed"),
         (STATUS_RETURNED, "Returned"),
     ]
-    graph = models.ForeignKey(
-        "annotation.CausalGraph",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="assignments",
-    )
-
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="assignments"
     )
@@ -193,6 +194,11 @@ class Assignment(models.Model):
     )
     has_validation_issues = models.BooleanField(default=False)
     validation_issues = models.JSONField(default=list, blank=True)
+    # Copied from the annotator's membership when assigned; an admin may
+    # override it for this document. Each workflow's views refuse the other's.
+    workflow = models.CharField(
+        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -201,3 +207,47 @@ class Assignment(models.Model):
 
     def __str__(self):
         return f"{self.annotator.username} → {self.document.title[:50]} [{self.status}]"
+
+
+class WorkSession(models.Model):
+    """Active-time tracking for a single annotation sitting."""
+
+    SOURCE_AUTO = "auto"
+    SOURCE_MANUAL = "manual"
+    SOURCE_CHOICES = [
+        (SOURCE_AUTO, "Auto"),
+        (SOURCE_MANUAL, "Manual"),
+    ]
+
+    assignment = models.ForeignKey(
+        "projects.Assignment",
+        on_delete=models.CASCADE,
+        related_name="sessions",
+    )
+    annotator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="work_sessions",
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    active_seconds = models.PositiveIntegerField(default=0)
+    idle_seconds = models.PositiveIntegerField(default=0)
+    open_seconds = models.PositiveIntegerField(default=0)
+    source = models.CharField(
+        max_length=10, choices=SOURCE_CHOICES, default=SOURCE_AUTO
+    )
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assignment", "annotator"],
+                condition=models.Q(ended_at__isnull=True),
+                name="projects_one_open_session",
+            )
+        ]
+
+    def __str__(self):
+        mins = self.active_seconds // 60
+        return f"Session by {self.annotator.username} ({mins}m active)"

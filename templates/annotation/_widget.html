@@ -1,0 +1,20 @@
+{% with s=w.spec %}{% if s.multivalued %}<div class="wf-field wf-repeat{% if w.error %} has-error{% endif %}" data-repeat data-token="{{ w.blank.token }}" data-next="{{ w.next_index }}">
+  <div class="wf-label">{{ s.label }}{% if s.required %} <span class="wf-req" title="required">*</span>{% endif %}</div>
+  {% if s.description %}<div class="wf-help">{{ s.description|truncatechars:240 }}</div>{% endif %}
+  <div class="wf-items">{% for item in w.items %}
+    <div class="wf-item">{% include "annotation/_item.html" with w=item %}<button type="button" class="wf-remove" data-remove-row title="Remove">×</button>{% if item.error %}<div class="wf-error">{{ item.error }}</div>{% endif %}</div>{% endfor %}
+  </div>
+  <template><div class="wf-item">{% include "annotation/_item.html" with w=w.blank %}<button type="button" class="wf-remove" data-remove-row title="Remove">×</button></div></template>
+  <button type="button" class="btn btn-secondary btn-sm" data-add-row>+ Add {{ s.label|lower }}</button>
+  {% if w.error %}<div class="wf-error">{{ w.error }}</div>{% endif %}
+</div>{% elif s.widget == "fieldset" %}<div class="wf-field{% if w.error %} has-error{% endif %}">
+  {% if s.description %}<div class="wf-help">{{ s.description|truncatechars:240 }}</div>{% endif %}
+  {% include "annotation/_item.html" %}
+  {% if s.alternatives %}<div class="wf-help">{% for kind, slots in s.alternatives %}Needs {% if kind == "exactly_one_of" %}exactly {% endif %}one of {{ slots|join:", " }}. {% endfor %}</div>{% endif %}
+  {% if w.error %}<div class="wf-error">{{ w.error }}</div>{% endif %}
+</div>{% else %}<label class="wf-field{% if w.error %} has-error{% endif %}">
+  <span class="wf-label">{{ s.label }}{% if s.required %} <span class="wf-req" title="required">*</span>{% endif %}</span>
+  {% include "annotation/_item.html" %}
+  {% if s.description %}<span class="wf-help">{{ s.description|truncatechars:240 }}{% if s.allowed_prefixes %} ({{ s.allowed_prefixes|join:", " }}){% endif %}</span>{% elif s.allowed_prefixes %}<span class="wf-help">{{ s.allowed_prefixes|join:", " }}</span>{% endif %}
+  {% if w.error %}<span class="wf-error">{{ w.error }}</span>{% endif %}
+</label>{% endif %}{% endwith %}

@@ -5,17 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "loom"
 dynamic = ["version"]
-description = "Causal Mosaic annotation workbench"
+description = "WARP annotation workbench for ecological evidence"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 authors = [
     {name = "Tim Alamenciak", email = "tim.alamenciak@gmail.com"},
 ]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
@@ -23,37 +22,63 @@ dependencies = [
     "psycopg[binary]>=3.1",
     "linkml-runtime>=1.7",
     "linkml>=1.7",
-    "pronto>=2.5",
     "pyyaml>=6.0",
     "rispy>=0.9",
     "gunicorn>=22.0",
     "whitenoise>=6.7",
-    # Redis cache backend for production (loom.settings.prod) — makes the
-    # schema/ontology update-check debounce (apps/schemas/views.py) actually
-    # shared across gunicorn workers instead of one 12-hour window each.
+    # Redis cache backend for production (loom.settings.prod), shared across
+    # gunicorn workers.
     "django-redis>=5.4",
-    # PDF extraction and Markdown generation: pdfplumber (MIT)
-    # layout=True mode preserves multi-column reading order without ML models
-    "pdfplumber>=0.11",
-    # Server-side markdown rendering for canonical_markdown in annotation view
-    "markdown>=3.6",
-    # HTML sanitizer for markdown-rendered output before it's marked safe —
-    # canonical_markdown can originate from an uploaded ZIP bundle sidecar
-    # (apps/projects/services.py) or PDF extraction, so it's not trusted input.
-    "nh3>=0.2",
-    # Claude API client for the (disabled-by-default) LLM proposal seam
-    "anthropic>=0.40",
-    # Excel (.xlsx) read/write for graph bulk import/export (apps/export/).
-    # Previously only a transitive dependency via linkml — pinned directly
-    # since we now rely on its Workbook API, not just whatever linkml needs.
+    # The interstitial engine (apps/interstitial/engine). Light enough for the
+    # web image; the heavy parts are the `interstitial` extra below.
+    "pydantic>=2.0",
+    # Imported at the top of warp_adapter through linkml_runtime; stated rather
+    # than inherited.
+    "rdflib>=7,<8",
+    # Validates every model stage's output.
+    "jsonschema>=4.0",
+    # 1.x has output_config, so --effort takes effect.
+    "anthropic>=1.0",
+    # warp_snapshot checks the pinned WARP release's requirements against this
+    # interpreter; without it that check quietly disappears.
+    "packaging>=23",
+    # Parses the controlled language (corpus_cnl).
+    "lark>=1.1",
+    # WARP workbooks (apps/warp/core/excel.py). Also a transitive dependency
+    # of linkml; stated because Loom uses its Workbook API directly.
     "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
-marker = [
-    # Heavy ML dependency — only install when Marker-based PDF extraction is needed.
-    # Requires: pip install "loom[marker]"
-    "marker-pdf>=1.0",
+interstitial = [
+    # What the interstitial worker needs and the web image does not. Every one
+    # is imported inside the function that uses it, so the web process and the
+    # tests run without them (tests that need one skip).
+    # PDF to sectioned markdown; pulls in PyTorch. 2.151 has the heading-
+    # hierarchy stage the "docling" and "docling+font" conversions use.
+    "docling>=2.151",
+    # The `font` conversion reads each line's type size and face.
+    "PyMuPDF>=1.24",
+    # The linguistic layer: the same two lines as the `nlp` extra below
+    # (repeated rather than "loom[nlp]", which `pip wheel` in the Dockerfile's
+    # stubbed build would have to resolve against itself).
+    "spacy>=3.7,<3.8",
+    "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl",
+    # Only for an OpenAI-compatible endpoint (vLLM, LiteLLM, Ollama).
+    "openai>=1.0",
+]
+nlp = [
+    # The parallel corpus's linguistic layer, and the tests of it. Pinned
+    # together: the parser tests and research/rule_library_baseline.json were
+    # recorded with en_core_web_sm 3.7.1, and the 3.8 model parses terse
+    # sentences differently ("The grazing treatment increased plant
+    # diversity." loses its verb), which fails 38 of them.
+    "spacy>=3.7,<3.8",
+    "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl",
+]
+docs = [
+    # The documentation site (mkdocs.yml, docs/).
+    "mkdocs>=1.6,<2",
 ]
 dev = [
     "ruff>=0.4",
@@ -61,6 +86,9 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
     "pytest-django>=4.8",
+    # Pinned: a new mypy release can report new errors, and the type check
+    # is a gate.
+    "mypy==2.4.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -72,20 +100,29 @@ version = {attr = "loom.__version__"}
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+# `f = lambda ...` is a deliberate idiom in the interstitial engine's tests.
+"tests/interstitial/*" = ["E731"]
+
 [tool.black]
 line-length = 88
-target-version = ["py311"]
+target-version = ["py312"]
+# The interstitial engine came in from its own repo unformatted; formatting it
+# is a separate change, so the move stays reviewable.
+extend-exclude = "^/(apps/interstitial/engine|tests/interstitial)/"
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 ignore_missing_imports = true
 warn_unused_ignores = true
+# Generated by `makemigrations`; not edited by hand.
+exclude = ['/migrations/']
 
 [tool.coverage.run]
 source = ["apps", "loom"]
@@ -97,4 +134,9 @@ show_missing = true
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "loom.settings.dev"
 testpaths = ["tests"]
-addopts = "--create-db"
+# `slow` tests run WARP's own check scripts in a worker process (minutes, not
+# seconds); `pytest -m slow` runs them, `pytest -m "slow or not slow"` all.
+addopts = "--create-db -m 'not slow'"
+markers = [
+    "slow: runs WARP's scripts for real; excluded by default",
+]

@@ -1,5 +1,5 @@
 site_name: Loom Documentation
-site_description: User and technical documentation for the Loom causal annotation workbench
+site_description: User and technical documentation for Loom, the WARP annotation workbench
 
 docs_dir: docs
 
@@ -8,29 +8,44 @@ theme:
 
 nav:
   - Home: index.md
-  - Annotator guide:
+  - User guide:
       - Start here: user-guide/index.md
       - Receive an assignment: user-guide/assignments.md
-      - Use the workspace: user-guide/workspace.md
-      - Find causal claims: user-guide/finding-causal-claims.md
-      - Record article context: user-guide/source-document.md
-      - Create nodes: user-guide/creating-nodes.md
-      - Create edges: user-guide/creating-edges.md
-      - Save and resume: user-guide/saving-and-resuming.md
-      - Complete and submit: user-guide/completing-and-submitting.md
+      - Find the claims: user-guide/finding-claims.md
+      - Manual annotation:
+          - The annotation page: user-guide/workspace.md
+          - Make nodes: user-guide/creating-nodes.md
+          - Make statements: user-guide/statements.md
+          - Supporting records: user-guide/records.md
+          - Save and resume: user-guide/saving-and-resuming.md
+          - Complete and submit: user-guide/completing-and-submitting.md
+          - Workbooks: user-guide/workbooks.md
+      - Interstitial sentences: user-guide/interstitial.md
       - After submission: user-guide/after-submission.md
+      - Review submitted work: user-guide/reviewing.md
+      - Run a project: user-guide/project-admin.md
       - Troubleshooting: user-guide/troubleshooting.md
       - Glossary: user-guide/glossary.md
-  - Technical reference:
+  - Technical documentation:
+      - Operations: operations.md
+      - Site administration: admin-guide.md
+      - Upgrading to WARP-only Loom: upgrade-to-warp.md
+      - Development: development.md
       - Architecture: architecture.md
       - Data model: data-model.md
-      - Core functions: core-functions.md
-      - Operations: operations.md
-      - LLM proposals: llm-proposals.md
+      - Interstitial workflow:
+          - Overview: interstitial/README.md
+          - Parallel corpus: interstitial/CORPUS.md
+          - Semantic alignments: interstitial/ALIGNMENT.md
+          - Linguistic analysis: interstitial/PARSING.md
+          - Pattern discovery: interstitial/DISCOVERY.md
+          - Controlled natural language: interstitial/CNL.md
+          - Extraction rules: interstitial/RULES.md
+          - Vocabulary helper: interstitial/VOCAB_HELPER.md
+          - Evaluation: interstitial/EVALUATION.md
 
 exclude_docs: |
-  README.md
-  annotating-your-first-paper.html
+  history/
 
 markdown_extensions:
   - admonition

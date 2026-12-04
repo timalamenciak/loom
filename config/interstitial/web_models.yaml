@@ -1,0 +1,55 @@
+# Restart the app after editing. Dropdowns use the keys under models.
+defaults:
+  extract: spark-gemma
+  annotate: spark-gemma
+  # The model that judges the other two's work (warp_judge.py). A different
+  # model from the one doing the work is the point: naming the same profile
+  # still runs, and every judgement it makes is marked self_judged. Set it to
+  # `none` to turn judging off; nothing else in the pipeline changes.
+  judge: claude-sonnet
+models:
+  spark-gemma:
+    label: Gemma 4 31B (Spark)
+    model: gemma4:31b
+    backend: ollama
+    base_url: http://spark-1267:11434/v1
+    thinking: false
+    structured: true
+    timeout: 2700
+    extract_max_tokens: 64000
+    annotate_max_tokens: 32000
+  spark-qwen36:
+    label: Qwen 3.6 35B (Spark)
+    model: qwen3.6:35b
+    backend: ollama
+    base_url: http://spark-1267:11434/v1
+    thinking: false
+    structured: true
+    timeout: 2700
+  spark-qwen3:
+    label: Qwen 3 32B (Spark)
+    model: qwen3:32b
+    backend: ollama
+    base_url: http://spark-1267:11434/v1
+    thinking: false
+    structured: true
+    timeout: 2700
+  claude-opus:
+    label: Claude opus (latest)
+    model: claude-opus-5-5
+    backend: anthropic
+    base_url: https://api.anthropic.com
+  claude-sonnet:
+    label: Claude Sonnet (latest)
+    model: claude-sonnet-5-5
+    backend: anthropic
+    base_url: https://api.anthropic.com
+
+# Add further entries, for example:
+#  another-model:
+#    label: Another model on Spark
+#    model: <installed Ollama model name>
+#    backend: ollama
+#    base_url: http://spark-1267:11434/v1
+# Or use backend: openai with base_url and api_key_env, or
+# backend: anthropic with api_key_env: ANTHROPIC_API_KEY.

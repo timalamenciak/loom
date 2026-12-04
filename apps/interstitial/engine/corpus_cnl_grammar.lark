@@ -1,0 +1,65 @@
+// Controlled natural language for interstitial sentences.
+//
+// Grammar version: cnl-grammar/1   (corpus_cnl.GRAMMAR_VERSION)
+//
+// One statement, one relationship. The shape is the brief's:
+//
+//     [SOURCE] MODALITY? NOT? PREDICATE [TARGET] CONTEXT* .
+//
+// Role fillers are bracketed, which is what makes the language parseable
+// without guessing where a slot ends: everything between `[` and `]` is the
+// filler's own words, and every keyword outside the brackets is reserved. A
+// filler may carry an ontology identifier after a pipe, which is how a
+// validated grounding is reused rather than re-derived:
+//
+//     [mean dune height | PATO:0000119]
+//
+// Keywords are uppercase and closed. An unknown predicate, modality or context
+// key is a parse failure, never a guess: `corpus_cnl.py` reports it with the
+// registry's list of what was expected.
+//
+// Examples, each from a category the tests cover:
+//
+//   [planting of Ammophila breviligulata] OBSERVED INCREASES [mean dune height]
+//       WHERE [a degraded foredune] WHEN [after two growing seasons]
+//       AMOUNT [0.4 m; 95% CI 0.2 to 0.6] ATTRIBUTION [AUTHORS_DATA] .
+//
+//   [fencing] MAY PREVENTS [browsing of culms] ATTRIBUTION [AUTHORS_CLAIM] .
+//
+//   [fencing] MEASURED NO_DETECTED_EFFECT_ON [cover of Cakile edentula]
+//       VERSUS [unfenced plots] .
+//
+//   [soil moisture] OBSERVED POSITIVELY_ASSOCIATED_WITH [seedling survival]
+//       POPULATION [Quercus rubra seedlings] AMOUNT [r = 0.62, P = 0.01] .
+//
+//   [grazing] OBSERVED NOT CAUSES [shrub encroachment]
+//       IF [stocking rate stays below 0.5 animal units per hectare] .
+
+start: statement
+
+statement: source modality? negation? predicate target context* END
+
+source: filler
+target: filler
+filler: "[" FILLER_TEXT ("|" CURIE)? "]"
+
+negation: NOT
+modality: MODALITY
+predicate: PREDICATE
+context: CONTEXT_KEY filler
+
+// Terminals. The keyword terminals are generated from the registry in
+// corpus_cnl.py and interpolated here, so the grammar and the registry cannot
+// disagree about what a predicate is.
+MODALITY: /{{modalities}}/
+PREDICATE: /{{predicates}}/
+CONTEXT_KEY: /{{context_keys}}/
+NOT: "NOT"
+END: "."
+
+// A filler's own words: anything but the delimiters, trimmed by the parser.
+FILLER_TEXT: /[^\[\]|]+/
+CURIE: /[A-Za-z][A-Za-z0-9_.]*:[A-Za-z0-9_.\-\/#]+/
+
+%import common.WS
+%ignore WS

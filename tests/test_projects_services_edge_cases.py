@@ -8,9 +8,9 @@ events transactionally. Tests use database fixtures.
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 
-from apps.annotation.models import CausalGraph, Edge, Node
 from apps.audit.models import AuditEvent
 from apps.projects.models import Assignment, Document, Project, ProjectMembership
 from apps.projects.services import delete_project
@@ -38,83 +38,12 @@ def project_with_file(db, tmp_path, settings):
         project=project,
         title="Test Document",
         source=Document.SOURCE_RIS_IMPORT,
-        canonical_text="Test abstract",
     )
 
     # Use save() to store the file
     doc.pdf_file.save("test.pdf", ContentFile(b"%PDF-1.4 fake content"), save=True)
 
     return project
-
-
-@pytest.fixture
-def project_with_graph(db):
-    """Create a project with a graph containing nodes and edges."""
-    from django.contrib.auth import get_user_model
-
-    User = get_user_model()
-    user = User.objects.create(username="project_owner")
-
-    project = Project.objects.create(name="Test Project", created_by=user)
-
-    # Create a simple schema version
-    from apps.schemas.models import SchemaVersion
-
-    schema = SchemaVersion.objects.create(
-        name="Test Schema",
-        version="0.4.0",
-        linkml_yaml="""
-id: https://example.org/test
-name: test
-imports: [linkml:types]
-classes:
-  CausalNode:
-    attributes:
-      name:
-        range: string
-  CausalEdge:
-    attributes:
-      predicate:
-        range: string
-""",
-        sha256="a" * 64,
-    )
-
-    # Create graph with node and edge
-    graph = CausalGraph.objects.create(
-        document=Document.objects.create(
-            project=project,
-            title="Doc",
-            source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
-        ),
-        schema_version=schema,
-        source_document={},
-    )
-
-    node = Node.objects.create(
-        graph=graph,
-        name="Test Node",
-        category="entity",
-        data={"name": "Test Node"},
-        schema_version=schema,
-    )
-
-    Edge.objects.create(
-        graph=graph,
-        subject=node,
-        object=node,
-        predicate="causal",
-        data={"predicate": "causal"},
-        schema_version=schema,
-    )
-
-    return project
-
-
-# ---------------------------------------------------------------------------
-# delete_project tests
-# --------------------------------------------------------------------------
 
 
 class TestDeleteProject:
@@ -153,142 +82,6 @@ class TestDeleteProject:
         )
         assert audit.actor == actor
         assert "documents" in audit.diff
-        assert "schema_sha256" in audit.diff
-
-    def test_cascades_to_graphs(self, db):
-        """Graphs are deleted with project."""
-        from django.contrib.auth import get_user_model
-
-        from apps.schemas.models import SchemaVersion
-
-        User = get_user_model()
-        user = User.objects.create(username="project_owner")
-
-        project = Project.objects.create(name="Test Project", created_by=user)
-
-        schema = SchemaVersion.objects.create(
-            version="0.4.0",
-            linkml_yaml="id: test\nimports: [linkml:types]",
-            sha256="a" * 64,
-        )
-        annotator = User.objects.create(username="annotator")
-        graph = CausalGraph.objects.create(
-            document=Document.objects.create(
-                project=project,
-                title="Doc",
-                source=Document.SOURCE_RIS_IMPORT,
-                canonical_text="Abstract",
-            ),
-            annotator=annotator,
-            schema_version=schema,
-            source_document={},
-        )
-
-        actor = User.objects.create(username="admin")
-        delete_project(project, actor)
-
-        assert not CausalGraph.objects.filter(pk=graph.pk).exists()
-
-    def test_cascades_to_nodes(self, db):
-        """Nodes are deleted with project."""
-        from django.contrib.auth import get_user_model
-
-        from apps.schemas.models import SchemaVersion
-
-        User = get_user_model()
-        user = User.objects.create(username="project_owner")
-
-        project = Project.objects.create(name="Test Project", created_by=user)
-
-        schema = SchemaVersion.objects.create(
-            version="0.4.0",
-            linkml_yaml="id: test\nimports: [linkml:types]",
-            sha256="a" * 64,
-        )
-        annotator = User.objects.create(username="annotator")
-        graph = CausalGraph.objects.create(
-            document=Document.objects.create(
-                project=project,
-                title="Doc",
-                source=Document.SOURCE_RIS_IMPORT,
-                canonical_text="Abstract",
-            ),
-            annotator=annotator,
-            schema_version=schema,
-            source_document={},
-        )
-        node = Node.objects.create(
-            graph=graph,
-            node_id="node-1",
-            name="Node",
-            category="entity",
-            data={"name": "Node"},
-            schema_version=schema,
-        )
-
-        actor = User.objects.create(username="admin")
-        delete_project(project, actor)
-
-        assert not Node.objects.filter(pk=node.pk).exists()
-
-    def test_cascades_to_edges(self, db):
-        """Edges are deleted with project."""
-        from django.contrib.auth import get_user_model
-
-        from apps.schemas.models import SchemaVersion
-
-        User = get_user_model()
-        user = User.objects.create(username="project_owner")
-
-        project = Project.objects.create(name="Test Project", created_by=user)
-
-        schema = SchemaVersion.objects.create(
-            version="0.4.0",
-            linkml_yaml="id: test\nimports: [linkml:types]",
-            sha256="a" * 64,
-        )
-        annotator = User.objects.create(username="annotator")
-        graph = CausalGraph.objects.create(
-            document=Document.objects.create(
-                project=project,
-                title="Doc",
-                source=Document.SOURCE_RIS_IMPORT,
-                canonical_text="Abstract",
-            ),
-            annotator=annotator,
-            schema_version=schema,
-            source_document={},
-        )
-        node1 = Node.objects.create(
-            graph=graph,
-            node_id="node-1",
-            name="Node1",
-            category="entity",
-            data={"name": "Node1"},
-            schema_version=schema,
-        )
-        node2 = Node.objects.create(
-            graph=graph,
-            node_id="node-2",
-            name="Node2",
-            category="entity",
-            data={"name": "Node2"},
-            schema_version=schema,
-        )
-        edge = Edge.objects.create(
-            graph=graph,
-            edge_id="edge-1",
-            subject=node1,
-            object=node2,
-            predicate="causal",
-            data={"predicate": "causal"},
-            schema_version=schema,
-        )
-
-        actor = User.objects.create(username="admin")
-        delete_project(project, actor)
-
-        assert not Edge.objects.filter(pk=edge.pk).exists()
 
     def test_cascades_to_memberships(self, db):
         """Project memberships are deleted with project."""
@@ -323,7 +116,6 @@ class TestDeleteProject:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
         Assignment.objects.create(
             document=doc,
@@ -337,66 +129,6 @@ class TestDeleteProject:
         delete_project(project, actor)
 
         assert not Assignment.objects.filter(project=project).exists()
-
-    def test_eda_graphs_before_nodes(self, db):
-        """Edges are deleted before nodes (foreign key order)."""
-        from django.contrib.auth import get_user_model
-
-        from apps.schemas.models import SchemaVersion
-
-        User = get_user_model()
-        user = User.objects.create(username="project_owner")
-
-        project = Project.objects.create(name="Test Project", created_by=user)
-
-        schema = SchemaVersion.objects.create(
-            version="0.4.0",
-            linkml_yaml="id: test\nimports: [linkml:types]",
-            sha256="a" * 64,
-        )
-        annotator = User.objects.create(username="annotator")
-        graph = CausalGraph.objects.create(
-            document=Document.objects.create(
-                project=project,
-                title="Doc",
-                source=Document.SOURCE_RIS_IMPORT,
-                canonical_text="Abstract",
-            ),
-            annotator=annotator,
-            schema_version=schema,
-            source_document={},
-        )
-        node1 = Node.objects.create(
-            graph=graph,
-            node_id="node-1",
-            name="Node1",
-            category="entity",
-            data={"name": "Node1"},
-            schema_version=schema,
-        )
-        node2 = Node.objects.create(
-            graph=graph,
-            node_id="node-2",
-            name="Node2",
-            category="entity",
-            data={"name": "Node2"},
-            schema_version=schema,
-        )
-        edge = Edge.objects.create(
-            graph=graph,
-            edge_id="edge-1",
-            subject=node1,
-            object=node2,
-            predicate="causal",
-            data={"predicate": "causal"},
-            schema_version=schema,
-        )
-
-        actor = User.objects.create(username="admin")
-        delete_project(project, actor)
-
-        assert not Edge.objects.filter(pk=edge.pk).exists()
-        assert not Node.objects.filter(pk__in=[node1.pk, node2.pk]).exists()
 
     def test_summary_returned(self, db):
         """Delete returns summary dict."""
@@ -461,7 +193,6 @@ class TestDeleteProjectTransactional:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         # Use save() to store the file (Django adds suffix to avoid collision)
@@ -491,7 +222,6 @@ class TestDeleteProjectTransactional:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         # Use save() to store the file
@@ -513,3 +243,43 @@ class TestDeleteProjectTransactional:
 
         # File should still exist
         assert pdf_path.exists()
+
+
+@pytest.mark.django_db
+def test_return_notes_take_the_latest_return_of_returned_work():
+    from apps.projects.services import return_notes
+
+    User = get_user_model()
+    owner = User.objects.create_user("notes-owner", password="pw")
+    reviewer = User.objects.create_user("notes-reviewer", password="pw")
+    project = Project.objects.create(name="Notes", created_by=owner)
+    returned, submitted = (
+        Assignment.objects.create(
+            project=project,
+            document=Document.objects.create(
+                project=project, source=Document.SOURCE_MANUAL, title=title
+            ),
+            annotator=owner,
+            assigned_by=owner,
+            status=status,
+        )
+        for title, status in (
+            ("Returned", Assignment.STATUS_RETURNED),
+            ("Submitted", Assignment.STATUS_SUBMITTED),
+        )
+    )
+    for assignment, note in ((returned, "first"), (returned, ""), (submitted, "old")):
+        AuditEvent.objects.create(
+            actor=reviewer,
+            action="assignment.return",
+            target_type="Assignment",
+            target_id=str(assignment.pk),
+            diff={"note": note},
+        )
+    notes = return_notes([returned, submitted])
+    assert list(notes) == [returned.pk]
+    assert (
+        notes[returned.pk]["note"] == ""
+        and notes[returned.pk]["by"] == "notes-reviewer"
+    )
+    assert return_notes([submitted]) == {}

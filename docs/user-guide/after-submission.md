@@ -1,44 +1,56 @@
 # After submission
 
-A submitted assignment stays in **My queue**, but its annotation is read-only.
-You can inspect the article, nodes, edges, and saved context without changing
-them.
+A submitted paper stays in **My queue**, read-only. You can open it and read
+everything without changing it.
 
-## Review statuses
+## Statuses
 
-Assignment and edge statuses describe different things:
+Assignment and statement statuses describe different things.
 
-- **Submitted** means the assignment has been sent to the reviewer.
-- **Complete** means an annotator marked an individual edge finished.
-- **Reviewed** means a reviewer has reviewed work at the relevant stage.
-- **Gold** is the final accepted status for an adjudicated edge.
+The **assignment** (the whole paper):
 
-Annotators mark edges **Complete** and submit assignments. Reviewers or project
-administrators control the later review and gold transitions.
+- **Submitted**: you sent it to review.
+- **Reviewed**: a reviewer has finished with it.
+- **Returned**: a reviewer sent it back for more work.
 
-## If an assignment is returned
+A **statement** in the manual workflow:
 
-A reviewer can return a **Submitted** assignment for more work. It then appears
-in **My queue** with the status **Returned**.
+- **Draft**: saved, not yet marked complete.
+- **Complete**: you marked it finished.
+- **Reviewed**: a reviewer has checked it.
+- **Gold**: a reviewer has accepted it as final.
 
-To revise it:
+You mark statements complete and submit. Reviewers move statements to
+reviewed and gold, or send them back to draft. In the interstitial sentences
+workflow, your accepted statements are reviewed together, with the
+assignment.
+
+## If your work is returned
+
+The paper shows as **Returned** in **My queue** and you can edit it again. It
+stays **Returned** until you submit it again. The reviewer's name and note
+(if they left one) show under the paper in **My queue** and at the top of the
+paper's page, so you know what to change.
+
+**Manual WARP annotation:**
+
+1. Select **Open**, then **Open my annotation**.
+2. Edit the statements, nodes or records concerned, check them and mark them
+   complete again. Reviewed and gold statements can be changed only after a
+   reviewer sends them back to draft.
+3. Run WARP's checks and select **Submit for review** again.
+
+**Interstitial sentences:**
 
 1. Select **Open**.
-2. Select **Start annotating**.
-3. Review the requested changes provided through your project's review
-   process.
-4. Edit and save the relevant source context, nodes, or edges.
-5. Recheck all affected edges, including edges that still display
-   **Complete**.
-6. Select **Submit for review** again.
+2. Edit, verify or ignore the sentences concerned, annotate them again where
+   needed, and accept each annotation.
+3. Select **Submit for review** again.
 
-Opening a returned assignment changes it to **In progress** and restores edit
-access.
+## Keep the record honest
 
-## Keep the audit trail intact
+Edit the existing statement or sentence when it is the same claim; do not
+delete it and make a new one to hide a mistake. Loom records every change for
+review and reproducibility.
 
-Revise the existing annotation when it represents the same claim. Do not make
-replacement nodes or edges merely to hide a mistake. Loom records graph changes
-for review and reproducibility.
-
-Next: [troubleshoot common problems](troubleshooting.md).
+Next: [troubleshooting](troubleshooting.md).

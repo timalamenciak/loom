@@ -49,21 +49,12 @@ def test_custom_user_model():
     assert User.__module__ == "apps.accounts.models"
 
 
-@pytest.mark.django_db
-def test_llm_proposals_disabled():
-    from django.conf import settings
-
-    assert settings.LLM_PROPOSALS_ENABLED is False
-
-
 def test_package_exposes_semantic_version():
     import re
 
-    from apps.export.serializer import EXPORTER_VERSION
     from loom import __version__
 
     assert re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", __version__)
-    assert EXPORTER_VERSION == f"loom-{__version__}"
 
 
 def test_liveness_probe_is_public(client):
@@ -88,3 +79,17 @@ def test_readiness_probe_reports_database_failure(client):
 
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
+
+
+@pytest.mark.django_db
+def test_help_pages_describe_warp_annotation(client, superuser):
+    client.force_login(superuser)
+    index = client.get(reverse("docs-index"))
+    guide = client.get(reverse("docs-annotating-first-paper"))
+    assert index.status_code == 200 and guide.status_code == 200
+    assert b"Statement status" in index.content
+    assert b"WARP statements" in guide.content
+    interstitial = client.get(reverse("docs-interstitial-sentences"))
+    assert interstitial.status_code == 200
+    assert b"Accept annotation" in interstitial.content
+    assert reverse("docs-interstitial-sentences").encode() in index.content

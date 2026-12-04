@@ -1,35 +1,41 @@
 # Contributing to Loom
 
-Thank you for improving Loom. The central design constraint is that CAMO
-annotation structure comes from the active LinkML schema. Do not add a Django
-model field or handwritten form field for a CAMO slot; extend the schema engine
-or `config/loom_ui.yaml` instead.
+Thank you for improving Loom. The central design constraint is that Loom may
+name WARP's frame (`StatementSet`, `EcoStatement`, `CausalNode`,
+`NodeDefinition` ...) but never a predicate group: everything about a group
+comes from the project's pinned WARP release. Do not add a Django model field,
+a handwritten form field or a branch in Python, a template or JavaScript for a
+WARP group or slot. Change WARP, add an optional hint to
+`config/warp/loom_hints.yaml`, or make a generic change in `apps/warp/core`.
 
 ## Development setup
 
 Follow the README quick start, create a focused branch, and keep unrelated work
-out of the change. Before submitting a pull request, run:
+out of the change. Before submitting a pull request, run the quality gate CI
+runs:
 
 ```bash
-ruff check .
-black --check .
-pytest
-python manage.py makemigrations --check --dry-run
+./validate.sh
 ```
 
 PostgreSQL is the authoritative test database. The SQLite settings are a fast
-fallback and do not cover PostgreSQL-specific behavior.
+fallback and do not cover PostgreSQL-specific behavior. `pytest -m slow` runs
+the tests that call WARP's scripts for real.
 
 ## Change requirements
 
-- Route graph, span, assignment-status, and other audited mutations through a
-  service boundary.
+- Route annotation, span, assignment-status and other audited writes through a
+  service layer that emits an `AuditEvent`.
 - Add authorization tests for every new project-scoped endpoint.
 - Add migrations for model changes and test upgrade behavior.
-- Add schema contract tests when changing generated forms or serialization.
-- Preserve source spans, schema pins, ontology pins, and audit provenance.
-- Update user and operator documentation in the same pull request.
-- Do not enable LLM proposals or allow automation to complete human claims.
+- Keep `manage.py warp contract` passing for every group of every approved
+  release when changing forms, binding, workbooks or export.
+- Preserve source spans, WARP pins and audit provenance.
+- Update the documentation in the same pull request: the user guide (and the
+  in-app help in `templates/docs/`) for what people see or do, the technical
+  pages and README for setup, commands and architecture. See
+  `docs/development.md`.
+- Do not let automation move a statement to complete, reviewed or gold.
 
 Use precise commit messages that explain the behavior changed. Pull requests
 should describe risk, migrations, validation performed, and rollback behavior.
@@ -37,16 +43,17 @@ See `AGENTS.md` for the complete repository architecture and invariants.
 
 ## Bias and fairness considerations
 
-Loom collects inter-annotator reliability (IRR) CSVs to monitor agreement.
-When adding annotation features or enabling the LLM proposal seam, consider:
+When adding annotation features, or changing the models and prompts of the
+interstitial workflow, consider:
 
-- **Annotator bias.** Complex or ambiguous CAMO slots may introduce systematic
-  differences between annotators. Track IRR per slot, not just per edge.
-- **LLM proposal bias.** LLM pre-fills may reflect publication bias (positive
-  results over null findings) or taxonomic bias (common species over rare ones).
-  Compare IRR metrics with and without LLM pre-fills before enabling in
-  production. See `docs/llm-proposals.md` for detailed guidance.
-- **Adjudication transparency.** When a reviewer overrides an annotator's edge
-  to `gold`, the original annotation and the reviewer's justification should be
-  retained in the `diff` field of the `AuditEvent` so disagreements are
-  auditable, not silently erased.
+- **Annotator bias.** Deep or ambiguous WARP slots may introduce systematic
+  differences between annotators. Two annotators of one paper index the same
+  docling text, so their statements and passages can be compared directly.
+- **Model bias.** Model-written sentences and fits may reflect publication bias
+  (positive results over null findings) or taxonomic bias (common species over
+  rare ones). Every sentence is verified and every statement accepted by a
+  person; compare annotations made with and without the model before relying
+  on it.
+- **Adjudication transparency.** When a reviewer moves a statement on or sends
+  it back, the `AuditEvent` records who did it and from what, so disagreements
+  are auditable, not silently erased.

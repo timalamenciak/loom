@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Export not offered{% endblock %}
+{% block content %}
+<div style="max-width:760px;margin:0 auto">
+  <a href="javascript:history.back()" class="muted">&larr; Back</a>
+  <h1 style="font-size:1.25rem;margin:.5rem 0">The StatementSet is not offered</h1>
+  <p>{{ error }}</p>
+  {% if error.reasons %}<ul>{% for r in error.reasons|slice:":40" %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}
+  <p class="muted">Only a StatementSet that passes WARP's checks, exactly as written, is offered for download.</p>
+</div>
+{% endblock %}

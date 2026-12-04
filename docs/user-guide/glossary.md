@@ -1,68 +1,74 @@
 # Glossary
 
-**Active schema**
-: The CAMO schema version selected for a project. It determines the annotation
-  form's fields, choices, and requirements.
+**Accept** (interstitial): to confirm that a model-fitted WARP statement says
+what its sentence and the paper say. Only accepted statements are exported.
 
-**Assignment**
-: A specific article allocated to an annotator for work and status tracking.
+**Annotation**: everything one annotator records about one paper: nodes,
+statements and supporting records. In the interstitial workflow, also the WARP
+statement a model fits to one sentence.
 
-**CAMO**
-: Causal Mosaic, the schema Loom uses to represent causal annotations.
+**Check**: Loom's check of one statement against WARP when you save it
+(required fields, allowed values, identifiers, references).
 
-**Canonical text**
-: Server-extracted article text used for stable character offsets and excerpt
-  selection.
+**Freshness** (interstitial): whether an annotation still matches its sentence,
+model and WARP release. A stale annotation must be redone.
 
-**Causal edge**
-: A directed causal relationship from a subject node to an object node.
+**Gold**: the final status a reviewer gives a statement they accept.
 
-**Complete**
-: The status of an edge that an annotator has checked and marked done.
+**Handle**: a short name for something in your annotation: `node:h1` for a
+node, `@s1` for a statement.
 
-**Draft**
-: The initial status of a saved edge that has not yet been marked complete.
+**Judge**: an optional second model that reads each sentence against its
+passage, and each annotation against its sentence, and gives advice. It never
+decides anything.
 
-**ELMO node**
-: A structured description of one side of a claim, including an entity or
-  process, an attribute or variable, and a direction or state when specified.
+**Node**: a thing a statement is about (an organism, process, action or
+variable), usually defined from a node template with terms.
 
-**Excerpt**
-: A passage selected from canonical text to ground a node or edge in its source.
+**Node template**: a pattern from WARP for defining a node from terms, such as
+"a population of a taxon".
 
-**Gold**
-: The final accepted status for an edge after adjudication.
+**Owner**: the project admin who created a project; only they change its
+settings.
 
-**Graph**
-: The article-level collection of source context, nodes, edges, provenance, and
-  version information.
+**Passage**: the text of the paper a statement or node comes from.
 
-**Grounding**
-: Linking an annotation to the exact source passage that supports it.
+**Predicate group**: the kind of claim a statement makes (causal,
+interaction, recommendation, tolerance, cost, implementation, criteria ...).
 
-**Node**
-: One structured side of a causal relationship, used as an edge's subject or
-  object.
+**Readback**: WARP's plain-language sentence for an interstitial annotation;
+the same as a *rendering*.
 
-**Ontology**
-: A controlled collection of concepts and identifiers used to describe
-  entities and attributes consistently.
+**Rendering**: WARP's plain-language sentence for a statement.
 
-**Ontology snapshot**
-: The pinned version of the ontology data used by a project or graph, retained
-  for reproducibility.
+**Scope**: whether a claim is about this study, a typical case or a general
+rule.
 
-**Returned**
-: An assignment status indicating that a reviewer reopened submitted work for
-  revision.
+**Semantic alignment**: a model's account, checked by code, of which words of a
+quotation became which words of a sentence, and how.
 
-**Source doc**
-: Article-level bibliographic and study context recorded once and shared across
-  the article's annotation.
+**Sentence** (interstitial): a short, standalone statement of one finding,
+written by a model from a quotation of the paper. Also called a *finding*.
 
-**Submitted**
-: An assignment status indicating that the annotator sent the work for review.
-  Submitted work is read-only unless returned.
+**Statement**: one claim: a subject, a predicate and an object, with the
+group's qualifiers and the passages it comes from.
 
-**Subject and object**
-: The cause and effect nodes of an edge, respectively.
+**StatementSet**: the file Loom exports: WARP's format for a set of statements
+with everything they use.
+
+**Supporting record**: a record a statement refers to that is not a node: an
+agent, site, strategy, criteria set or study result.
+
+**`TODO:` placeholder**: `TODO:` and a label, written where no term fits yet.
+
+**Verify** (interstitial): to confirm that a model-written sentence states a
+finding of the paper correctly. Only verified sentences are annotated.
+
+**WARP**: the schema Loom annotates with, the EcoWeaver profile of SEPIO for
+ecological evidence. Each project uses one WARP release.
+
+**WARP's checks**: WARP's own scripts run over the whole annotation, which
+also write each statement's rendering.
+
+**Workflow**: how an assignment is annotated: *Manual WARP annotation* or
+*Interstitial sentences*.

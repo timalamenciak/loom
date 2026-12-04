@@ -1,0 +1,27 @@
+{% load warp_forms %}<li class="rv-statement" id="rv-{{ statement.pk }}">
+  <div class="rv-head">
+    <span class="badge badge-st-{{ statement.status }}">{{ statement.get_status_display }}</span>
+    {% if statement.validation.valid %}<span class="check-ok" title="Passes its own check">✓</span>{% else %}<span class="check-bad" title="Does not pass its own check">✗</span>{% endif %}
+    <strong>{{ statement.label }}</strong>
+  </div>
+  {% if statement.rendering.text %}<p class="rv-rendering{% if not statement.rendering_current %} stale{% endif %}">{{ statement.rendering.text }}{% if not statement.rendering_current %} <span class="muted">(rendered before the last edit)</span>{% endif %}</p>{% endif %}
+  {% if statement.rendering.missing %}<p class="wf-help sev-warning">Not in WARP's sentence: {{ statement.rendering.missing|join:", " }}{% if "scope" not in statement.record %}. WARP renders the claim once the statement has a scope.{% endif %}</p>{% endif %}
+  {% for span in statement.spans.all %}<blockquote class="rv-quote">{{ span.text|truncatechars:400 }}</blockquote>{% endfor %}
+  {% if not statement.validation.valid %}<ul class="wf-problems">
+    {% for m in statement.validation.refused %}<li>{{ m }}</li>{% endfor %}
+    {% for m in statement.validation.identifier_problems %}<li>{{ m|problem }}</li>{% endfor %}
+    {% for m in statement.validation.linkml_messages %}<li>{{ m|problem }}</li>{% endfor %}
+  </ul>{% endif %}
+  {% if statement.warp_messages %}<ul class="wf-problems">{% for m in statement.warp_messages %}<li class="sev-{{ m.severity }}">{{ m.check }}: {{ m.message }}</li>{% endfor %}</ul>{% endif %}
+  {% if message %}<p class="form-error">{{ message }}</p>{% endif %}
+  {% if reviewable %}<div class="wf-actions">
+    {% if statement.status == "complete" %}
+      <form hx-post="{% url 'annotation-review-statement' aset.pk statement.pk %}" hx-target="#rv-{{ statement.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="to" value="reviewed"><button class="btn btn-primary btn-sm">Mark reviewed</button></form>
+    {% elif statement.status == "reviewed" %}
+      <form hx-post="{% url 'annotation-review-statement' aset.pk statement.pk %}" hx-target="#rv-{{ statement.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="to" value="gold"><button class="btn btn-primary btn-sm">Adjudicate as gold</button></form>
+    {% endif %}
+    {% if statement.status != "draft" %}
+      <form hx-post="{% url 'annotation-review-statement' aset.pk statement.pk %}" hx-target="#rv-{{ statement.pk }}" hx-swap="outerHTML" hx-confirm="Send {{ statement.handle }} back to draft?">{% csrf_token %}<input type="hidden" name="to" value="draft"><button class="btn btn-secondary btn-sm">Back to draft</button></form>
+    {% endif %}
+  </div>{% endif %}
+</li>

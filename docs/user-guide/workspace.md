@@ -1,72 +1,42 @@
-# Use the annotation workspace
+# The annotation page
 
-The workspace keeps the source article and its annotation graph together.
+The page has two columns.
 
-## Session bar
+## The paper's text (left)
 
-The bar at the top contains:
+The text Loom shows is the paper as converted for annotation. Every passage
+you select is recorded as a position in this text, the same text every
+annotator of the paper sees, so reviewers can compare annotations directly.
+**Open the PDF** (at the top) shows the original layout, for figures and
+tables; select passages in the text column, not in the PDF.
 
-- the project and article title;
-- your active annotation time;
-- **Pause timer** or **Resume**;
-- **Export YAML**, when a graph exists;
-- **Import**, to bulk-create or override nodes and edges from an Excel or
-  YAML file — see [the admin guide](../admin-guide.md#bulk-import-and-export)
-  for the full upload → preview → apply flow; and
-- **Submit for review**, while the assignment is editable.
+To use a passage, select it with the mouse and choose **Use this passage**.
+It is then offered as a passage in the next form you open.
 
-The timer counts active work, not simply how long the tab is open. It pauses
-when the tab is hidden, after 90 seconds without activity, or when you select
-**Pause timer**. Keyboard, mouse, scrolling, or text-selection activity resumes
-the idle timer.
+## The side column (right)
 
-## Document pane
+- **New statement**: one button per predicate group of the project's WARP
+  release. Hover a button for what the group is for.
+- **The form panel**: the form you are working on opens here.
+- **Whole annotation**: WARP's checks of everything you have made, **Show
+  graph**, **Download StatementSet**, **Workbook**, **Import workbook**, and
+  **Submit for review**.
+- **Statements**, grouped by predicate group, each with its status, whether it
+  passes its check (✓ or ✗), and WARP's plain-language sentence for it once
+  the whole annotation has been checked.
+- **Nodes** and **+ New node**.
+- **Supporting records**: the other records the release lets statements refer
+  to (agents, sites, strategies, criteria sets, study results ...), each with
+  **+ Add**.
 
-The left pane displays the source document.
+Select any statement, node or record in the lists to open it in the form
+panel.
 
-For a PDF-backed article, you may see:
+## The top bar
 
-- **Text**: selectable canonical text used to create excerpts;
-- **Markdown**: a layout-aware reading view, when available; and
-- **PDF**: the original uploaded document.
+The WARP release the annotation uses (a short commit), whether the annotation
+is read-only, and **Annotation time**: the active time Loom has counted.
+**Pause timer** stops it while you are away (**Resume** restarts it); it also pauses by itself when the
+tab is hidden or you are idle.
 
-Use **Text** when collecting excerpts. Use **PDF** or **Markdown** to check
-tables, headings, page layout, symbols, or reading order. **Open PDF** opens the
-uploaded file in a separate browser tab.
-
-## Excerpt bin
-
-The excerpt bin holds passages selected from the Text view.
-
-To add an excerpt:
-
-1. Select the relevant text in the document pane.
-2. Select **Add to excerpt bin**.
-3. Confirm that the passage appears in the bin.
-
-Select one or more excerpt checkboxes, then choose **Use for node** or **Use for
-edge**. The chosen passages appear under **Grounding excerpts** in the form.
-
-You can delete an unused excerpt from the bin. Before deleting, confirm that it
-is not the evidence you intended to use for another annotation.
-
-## Graph panel
-
-The graph panel lists the article's nodes and edges. Use it to:
-
-- select **+ Add node** or **+ Add edge**;
-- open **Source doc**;
-- edit an existing node or edge;
-- inspect edge status; and
-- mark a draft edge done.
-
-## Form panel
-
-The form panel displays the item you are creating or editing. Its fields are
-generated from the project's active schema. Required fields are marked, and
-validation messages appear beside fields that need attention.
-
-The divider between the article and sidebar can be dragged to resize the
-workspace. Loom remembers the sidebar width in your browser.
-
-Next: [identify and ground causal claims](finding-causal-claims.md).
+Next: [find the claims](finding-claims.md).

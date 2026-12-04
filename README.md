@@ -3,42 +3,77 @@
 [![CI](https://github.com/timalamenciak/loom/actions/workflows/ci.yml/badge.svg)](https://github.com/timalamenciak/loom/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/timalamenciak/loom/graph/badge.svg)](https://codecov.io/gh/timalamenciak/loom)
 [![Latest release](https://img.shields.io/github/v/release/timalamenciak/loom)](https://github.com/timalamenciak/loom/releases)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-This is a self-hosted annotation workbench for annotating PDFs with [LinkML](https://linkml.io/) schema. It is currently designed for the [Causal Mosaic (CAMO) schema](https://github.com/timalamenciak/causalmosaic). Annotators open PDFs, highlight evidence, decompose entities into ELMO nodes, and annotate causal edges across CAMO's four layers. Loom exports LinkML-validated CAMO instance graphs for downstream EcoWeaver pipelines.
-
-Current stable version: **1.0.0** 
+Loom is a self-hosted workbench for annotating scientific papers with
+[WARP](https://github.com/timalamenciak/warp), the SEPIO profile for ecological
+evidence that EcoWeaver uses. Annotators turn what a paper says into WARP
+statements: a claim of one of WARP's predicate groups (causal, interaction,
+recommendation, tolerance, cost, implementation, criteria ...) about nodes
+defined from WARP's node templates, anchored to the passages it comes from.
+Loom checks every statement against WARP, runs WARP's own derivation, check and
+rendering scripts, and exports a WARP `StatementSet` for downstream EcoWeaver
+pipelines.
 
 Loom is released under the [MIT License](LICENSE).
 
+## Documentation
+
+The documentation in [`docs/`](docs/index.md) is in two parts:
+
+- **User documentation** ([`docs/user-guide/`](docs/user-guide/index.md)) for
+  annotators, reviewers and project admins working in the browser. Loom's
+  **Help** page carries short walkthroughs of both workflows.
+- **Technical documentation** for whoever runs a server or changes the code:
+  [operations](docs/operations.md), [site administration](docs/admin-guide.md),
+  [development](docs/development.md), [architecture](docs/architecture.md),
+  [data model](docs/data-model.md) and the
+  [interstitial workflow](docs/interstitial/README.md).
+
+To read it as a site: `pip install -e ".[docs]"`, then `mkdocs serve`.
+
 ## What is implemented
 
-- Project membership, per-document assignment, review, and adjudication
-- PDF upload, RIS and RIS/PDF bundle import, canonical-text extraction, and spans
-- Schema-derived node and edge forms pinned to each project and graph
-- Project-pinned ontology snapshots with local search and queued loading
-- Active/idle/open time tracking for annotation sessions
-- Audited graph writes and LinkML-validated YAML export with SHA-256 provenance
-- Bulk import/export of a graph's nodes and edges as Excel or YAML, with a
-  preview-before-apply diff and an optional full-sync (delete-missing) mode
-- Deterministic Rosetta statements and fuzzy cognitive map weights
-
-Full graph validation runs on export; final submission always succeeds for
-the annotator, and any validation issues are flagged for reviewer/admin
-follow-up instead of blocking.
+- Projects, membership and roles, per-document assignment, review and
+  adjudication
+- A project dashboard: documents by stage (needs review, in progress,
+  unassigned, reviewed), search and filters, and bulk assignment
+- PDF upload, RIS and RIS/PDF bundle import, and one docling conversion per
+  document whose text every annotator's passages index; uploaded PDFs take
+  their bibliographic record from Crossref
+- Two workflows, chosen per annotator and document:
+  - **manual**: select passages and fill WARP forms (statements, nodes from
+    node templates, supporting records), with term lookup in WARP's register
+    and online vocabularies;
+  - **interstitial sentences**: a model writes one sentence per finding, the
+    annotator verifies each one, a model fits it to a WARP statement and the
+    annotator accepts each statement; optionally a second model judges the
+    work, and every paper adds to a parallel corpus for research on
+    extraction
+- Forms, checks, workbooks and export derived from the project's pinned WARP
+  release, so a predicate group added to WARP needs no Loom code
+- WARP's own checks and plain-language rendering of every statement
+- Excel workbooks of a manual annotation, imported with a preview before
+  anything is written; a graph preview of statements and nodes
+- Active/idle/open time tracking with a per-project time-on-task report, and
+  an audit trail of every write, with SHA-256 and the WARP commit on every
+  export and import
 
 ## Requirements
 
-- Python 3.11+
+- Python 3.12+
 - PostgreSQL 16 (via Docker or native)
 - Docker + Docker Compose (recommended for development)
+- A clone of the [WARP repository](https://github.com/timalamenciak/warp), to
+  acquire the release Loom runs on (not needed at run time)
 
 ## Quick start (Docker)
 
 ```bash
-# 1. Clone and enter the repo
-git clone <repo-url>
+# 1. Clone and enter the repo, with WARP beside it
+git clone <repo-url> loom
+git clone https://github.com/timalamenciak/warp
 cd loom
 
 # 2. Configure environment
@@ -53,19 +88,24 @@ docker compose up -d
 make migrate
 make superuser
 
-# 5. Load a bundled CAMO schema
-docker compose exec web python manage.py load_schema config/schema/camo-0.7.4.yaml --activate
-
-# 6. (Optional) Preload ontologies
-docker compose exec web python manage.py load_ontology --all
+# 5. Copy the default approved WARP release into a verified snapshot. This
+#    reads the WARP checkout at ../warp (or $WARP_CHECKOUT), so run it on the
+#    host; it needs Python and PyYAML, not Django. The containers see the
+#    snapshot through the bind mount.
+python -m apps.warp.core.warp_snapshot acquire
+docker compose exec web python manage.py warp verify --all
 ```
 
-Open http://localhost:8000 and log in.
+Open http://localhost:8000 and log in. Create a project, load references, and
+assign documents; the `interstitial-worker` service converts each PDF with
+docling, after which it can be annotated.
 
-Project owners can then open **Project → Settings** to pin a LinkML schema,
-review automatically inferred ontology requirements, select additional
-configured ontologies, or delete the project. Ontology downloads run in the
-`ontology-worker` Compose service so large term sets do not block web requests.
+Snapshots live in `config/warp/snapshots/` and are not committed; the registry
+(`config/warp/registry.yaml`) records which releases are approved and what each
+one is, and every load verifies the snapshot against it. See
+[site administration](docs/admin-guide.md) for approving a new WARP release,
+and [Run a project](docs/user-guide/project-admin.md#the-warp-release) for
+moving a project to it.
 
 ## Environment variables
 
@@ -87,8 +127,19 @@ All variables live in `.env` (copied from `.env.example`). Never commit `.env`.
 | `LOOM_MAX_RIS_UPLOAD_MB` | No | `10` | RIS upload limit |
 | `LOOM_MAX_BUNDLE_UPLOAD_MB` | No | `2048` | Compressed RIS/PDF bundle limit |
 | `LOOM_MAX_BUNDLE_UNCOMPRESSED_MB` | No | `2048` | Expanded bundle safety limit |
-| `LOOM_MAX_GRAPH_IMPORT_UPLOAD_MB` | No | `25` | Bulk Excel/YAML graph import upload limit |
-| `LOOM_IMPORT_PLAN_TTL_MIN` | No | `15` | Minutes a previewed bulk import stays valid before Apply must re-upload |
+| `LOOM_MAX_BUNDLE_FILES` | No | `1000` | Most files in one RIS/PDF bundle |
+| `LOOM_MAX_ZIP_COMPRESSION_RATIO` | No | `200` | Largest compression ratio a bundle may have |
+| `LOOM_MAX_WORKBOOK_UPLOAD_MB` | No | `20` | WARP workbook import upload limit |
+| `WARP_CHECKOUT` | No | `../warp` | WARP checkout that `warp acquire` copies releases from |
+| `WARP_CONFIG_DIR` | No | `config/warp` | Where the registry, hints and snapshots live |
+| `WARP_MAX_WORKERS` | No | `2` | WARP script processes kept running, one per pinned release |
+| `ANTHROPIC_API_KEY` | No | — | Default key for Anthropic model endpoints (interstitial workflow) |
+| `INTERSTITIAL_CONFIG_DIR` | No | `config/interstitial` | Model profiles file location |
+| `INTERSTITIAL_DATA_DIR` | No | `media/interstitial/papers` | Interstitial papers' working files |
+| `INTERSTITIAL_CACHE_DIR` | No | `media/interstitial/cache` | Term and bibliographic lookup caches |
+| `REDIS_URL` | Prod | `redis://cache:6379/1` | Shared cache for `loom.settings.prod` |
+| `SECURE_HSTS_SECONDS` | No | `31536000` | HSTS max-age in production |
+| `SECURE_HSTS_PRELOAD` | No | off | Opt in to HSTS preload; see the operations runbook |
 | `GUNICORN_CMD_ARGS` | No | `--timeout=300` | Gunicorn options; allows large bundle file I/O to finish |
 
 ## Running without Docker
@@ -96,56 +147,46 @@ All variables live in `.env` (copied from `.env.example`). Never commit `.env`.
 ```bash
 # Install dependencies (pinned versions for reproducibility)
 pip install -r requirements.lock
-pip install -e ".[dev]"
+pip install -e ".[dev,nlp,docs]"    # tests, spaCy model, MkDocs (what CI installs)
+pip install -e ".[interstitial]"    # docling and model clients, for the worker
 
 # Start Postgres separately (must match .env credentials)
-
-# Apply migrations
 python manage.py migrate
-
-# Load a schema and (optionally) ontologies
-python manage.py load_schema config/schema/camo-0.7.4.yaml --activate
-python manage.py load_ontology --all
-
-# Create admin user
 python manage.py createsuperuser
+python manage.py warp acquire          # the default approved release
 
-# Start development server
-python manage.py runserver
+python manage.py runserver           # the web app
+python manage.py process_jobs --watch  # the worker, in another shell
 ```
 
 ## Management commands
 
 ```bash
-# Schema
-python manage.py load_schema config/schema/camo-0.7.4.yaml --activate
-python manage.py list_schemas
-
 # Projects and documents
 python manage.py create_project "My Project" --admin <username>
 python manage.py import_ris <project_id> refs.ris
 python manage.py attach_pdf <document_id> paper.pdf
+python manage.py convert_documents --project <id>    # queue docling conversions
+python manage.py fill_bibliography [--project <id>]  # Crossref records for earlier PDF uploads
 
-# Ontologies
-python manage.py load_ontology envo
-python manage.py load_ontology --all
-python manage.py process_ontology_loads       # process queued project loads once
-python manage.py process_ontology_loads --watch
+# WARP releases
+python manage.py warp acquire --revision <tag>       # copy a release into a snapshot
+python manage.py warp approve <commit> [--default]   # review its facts, run the contract, record it
+python manage.py warp list|verify|show|groups
+python manage.py warp contract [--scripts]           # every group gets a form, binds, checks, round-trips
 
-# Export and validation (export always validates before writing)
-python manage.py export_graph <graph_id> -o out.yaml
-python manage.py validate_graph <graph_id>
+# The worker: docling conversion, interstitial steps, WARP checks of manual annotations
+python manage.py process_jobs --watch
 
-# Bulk import/export of nodes and edges (Excel or YAML; web UI also
-# available under each graph's Export page)
-python manage.py export_import_template <graph_id> -o template.xlsx
-python manage.py import_nodes_edges <graph_id> template.xlsx           # dry-run report only
-python manage.py import_nodes_edges <graph_id> template.xlsx --apply   # commit
-python manage.py import_nodes_edges <graph_id> template.xlsx --apply --full-sync  # also delete rows missing from the file
-
-# Schema migration assistant (read-only report)
-python manage.py migrate_graph <graph_id> --to-version 0.5.0 --report
+# Interstitial
+python manage.py import_llm_endpoints                # copy config/interstitial/web_models.yaml
+python manage.py interstitial warp_cli --help        # the engine's command-line tools
+python manage.py interstitial prune_paper_dirs       # list orphaned paper directories
 ```
+
+Exports, workbooks and imports are in the web interface: each annotation's
+page has **Download StatementSet** and **Workbook**, and an export is offered only when
+exactly what would be written passes WARP's checks.
 
 ## Development workflow
 
@@ -157,10 +198,11 @@ make lint         # ruff + black check
 make fmt          # ruff + black auto-fix
 make test         # pytest against the configured database
 make clean        # remove containers, volumes, caches
+./validate.sh     # the quality gate CI runs
 ```
 
 `make test` uses the configured PostgreSQL database. When PostgreSQL or Docker
-is unavailable, run the complete suite with the local SQLite fallback:
+is unavailable, run the suite with the local SQLite fallback:
 
 ```bash
 # macOS/Linux
@@ -170,33 +212,29 @@ DJANGO_SETTINGS_MODULE=loom.settings.test_sqlite pytest
 $env:DJANGO_SETTINGS_MODULE="loom.settings.test_sqlite"; pytest
 ```
 
-CI runs Ruff, Black, migration-drift and production-deployment checks before
-the PostgreSQL-backed automated test suite.
+Tests that need a WARP snapshot skip without one; `pytest -m slow` runs the
+ones that call WARP's scripts for real.
 
 ### Upgrading a development or self-hosted instance
 
-After `git pull` and rebuilding the image, the database still needs to catch
-up with any new migrations — rebuilding the container alone does not apply
-them:
+After `git pull` and rebuilding the image, apply new migrations; rebuilding the
+container alone does not:
 
 ```bash
 make build
 docker compose up -d
 docker compose exec web python manage.py migrate
-docker compose exec web python manage.py check_ui_config
-docker compose exec web python manage.py makemigrations --check --dry-run
+docker compose exec web python manage.py warp verify --all
 ```
 
-`check_ui_config` warns if `config/loom_ui.yaml` has drifted from the active
-CAMO schema; the `makemigrations --check` run confirms no model change shipped
-without a migration. Loading a newer CAMO schema is a separate, deliberate step
-(see `load_schema` under Management commands) and never happens automatically
-as part of a code upgrade — the active schema per project only changes when an
-admin chooses to activate one.
+A code upgrade never changes the WARP release a project uses: moving a project
+to another approved release is a deliberate step on its settings page, after
+reading the upgrade report. An instance that still holds CAMO-era data must
+follow [Upgrading to WARP-only Loom](docs/upgrade-to-warp.md) first.
 
-For a production deployment, follow the full backup-then-upgrade runbook in
-[docs/operations.md](docs/operations.md#upgrades-and-rollback) instead, which
-also covers the deploy checks and `collectstatic`.
+For a production deployment, follow the backup-then-upgrade runbook in
+[docs/operations.md](docs/operations.md#upgrades-and-rollback), which also
+covers the deploy checks and `collectstatic`.
 
 ## Production deployment
 
@@ -225,74 +263,78 @@ loom/
   pyproject.toml
   loom/settings/        # base.py, dev.py, prod.py
   apps/
-    accounts/           # users and roles (annotator, reviewer, admin)
-    projects/           # projects, memberships, document assignments
-    schemas/            # CAMO LinkML versions, SchemaView wrapper
-    documents/          # PDF upload, RIS import, text extraction
-    annotation/         # graphs, nodes, edges, annotation UI
-    ontology/           # local ontology term index and search
-    export/             # YAML/Excel serializer, LinkML validation, Rosetta/FCM
-                        # rendering, bulk import/export (preview → apply)
+    warp/               # per-project pins, upgrade report, `manage.py warp`
+      core/             #   framework-free WARP core: snapshots, schema, forms,
+                        #   binding, assembly, checks, rendering, workbooks
+    annotation/         # the manual workflow
+    interstitial/       # the interstitial sentences workflow (engine/ is framework-free)
+    documents/          # PDF upload, RIS import, docling text, spans, reader
+    projects/           # projects, memberships, assignments, work sessions, jobs
     audit/              # append-only AuditEvent log
+    accounts/           # users
   config/
-    schema/             # CAMO LinkML files (e.g. camo-0.4.0.yaml)
-    loom_ui.yaml        # UI hints sidecar (ontology routing, widget overrides)
-    ontologies.yaml     # ontology sources and preload list
-  static/js/            # pdf-viewer.js, span-select.js, ontology-autocomplete.js
+    warp/               # registry.yaml, loom_hints.yaml, snapshots/<commit>/
+    interstitial/       # model endpoints and profiles
+  static/js/            # span-select.js, warp-form.js, term-lookup.js, graph-preview.js ...
   templates/
   tests/
+  docs/
 ```
 
 ## Roles
 
 | Role | Capabilities |
 |---|---|
-| `annotator` | Create/edit nodes and edges on assigned documents; submit work |
-| `reviewer` | View all annotators' graphs; adjudicate edges (complete→reviewed→gold) |
-| `admin` | All reviewer capabilities + manage members, assignments, export CSVs |
+| `annotator` | Annotate assigned documents; mark statements complete; submit work |
+| `reviewer` | See every annotation in the project; review statements (complete → reviewed → gold, or back to draft); mark work reviewed or return it |
+| `admin` | All reviewer capabilities, plus documents, members, assignments, workflows and the time-on-task report |
 
-Roles are per-project. A user can be an admin in one project and an annotator in another.
+Roles are per-project. A user can be an admin in one project and an annotator
+in another. The project's creator is its *owner*: only the owner (or a
+superuser) changes its settings, including the interstitial workflow and the
+WARP release, and deletes it.
 
 ## Annotation access and lifecycle
 
-Project membership permits document viewing, but graph and span changes require a
+Project membership permits document viewing, but annotation requires a
 document assignment for the current user. Assignments in `assigned`,
-`in_progress`, or `returned` state are editable. Opening assigned or returned
-work moves it to `in_progress`; submitting it moves it to `submitted` and makes
-the annotation read-only. A reviewer or project admin can return submitted work
-from the review screen, after which the annotator can resume it.
+`in_progress`, or `returned` state are editable. Opening assigned work moves
+it to `in_progress`; submitting it moves it to `submitted` and makes the
+annotation read-only. A reviewer or project admin can return submitted work
+from the review screen, after which the annotator can resume it. A manual
+annotation can always be submitted, with anything unfinished listed for the
+reviewer; an interstitial paper is submitted only when every sentence is
+verified or ignored and every verified sentence has an accepted annotation.
 
-Reviewers and administrators use the document review screen to inspect all
-assigned graphs and adjudicate completed edges. Their project role does not, by
-itself, allow them to modify an annotator's graph through the annotation UI.
+A statement is a draft until its annotator marks it complete, which Loom allows
+only while its current check passes; editing it, or a node it uses, makes it a
+draft again. Reviewers move complete statements to reviewed and gold, or send
+them back. Nothing but a person moves a statement on.
 
-Spans are private working records belonging to the annotator who created them.
-Reviewers see their effect through the graph and exported edge provenance rather
-than sharing a mutable document-wide span list.
+Spans are private working records belonging to the annotator who created them,
+but all of them index the same docling text of the document, so two
+annotators' passages can be compared directly.
 
 ## Related software
 
-Several general-purpose annotation platforms exist, but none target the Causal
-Mosaic schema or the ELMO node decomposition that CAMO requires:
+General-purpose annotation platforms exist, but none target WARP:
 
-- **brat** — lightweight span-and-relation annotator; no schema introspection,
-  no LinkML export, no multi-layer causal decomposition.
-- **INCEpTION** — feature-rich Java platform with ontology linking and custom
-  annotation layers, but not designed around a LinkML schema as the single
-  source of truth. A schema update requires reconfiguring INCEpTION project
-  settings manually.
-- **Doccano** — sequence-labelling focus; good for NER but lacks the
-  edge-attribute depth CAMO demands (15 causal features, evidential basis,
-  philosophical account).
-- **Prodigy** — commercial tool with strong active-learning integration; no
-  LinkML support; per-seat licensing limits Evidence Jam scale-up.
-- **CATMA** — TEI-based; well suited to literary text; not designed for
-  structured causal claims or graph export.
+- **brat**: lightweight span-and-relation annotator; no schema-driven forms or
+  LinkML export.
+- **INCEpTION**: feature-rich Java platform with ontology linking and custom
+  layers, but not driven by a LinkML schema; a schema change means
+  reconfiguring the project by hand.
+- **Doccano**: sequence labelling; lacks the statement depth WARP needs
+  (qualifiers, evidence lines, node templates).
+- **Prodigy**: commercial, strong active learning; no LinkML support;
+  per-seat licensing limits Evidence Jam scale-up.
+- **CATMA**: TEI-based, suited to literary text, not structured claims.
 
-Loom's distinguishing features are: (1) forms and validation derived directly
-from the active LinkML schema so adding a CAMO slot requires no code change;
-(2) JSONB storage that survives schema evolution without migrations; and (3)
-SHA-256 provenance and schema pinning on every export for reproducibility.
+Loom's distinguishing features are: (1) forms, checks and export derived from
+a pinned WARP release, so a new predicate group needs no code; (2) WARP's own
+scripts as the judge of validity and the source of each statement's
+plain-language rendering; and (3) SHA-256 provenance, the WARP commit and the
+identity rule on every export.
 
 ---
 
@@ -301,15 +343,17 @@ SHA-256 provenance and schema pinning on every export for reproducibility.
 - **Single-user span model.** Spans are private to the annotator who created
   them. Real-time collaborative span editing on the same document is not
   supported.
-- **OLS fallback requires network access.** The local ontology index is the
-  primary term source; the OLS fallback will silently degrade in
-  network-restricted deployments.
-- **No real-time collaborative editing.** Two annotators can work on the same
-  project simultaneously but not on the same document at the same time without
-  risking conflicting graph states.
-- **PDF display only.** Loom uses PDF.js for document display; span offsets
-  are derived from extracted canonical text, not PDF coordinates. Heavily
-  scanned or image-only PDFs may have reduced extraction quality.
+- **Online term sources need network access.** Term lookup searches WARP's
+  register offline first; OLS, Wikidata and ELMO are a cached convenience. A
+  `TODO:label` placeholder is always accepted, so work never blocks.
+- **No real-time collaborative editing.** Each annotator works on their own
+  annotation of a document; two people cannot edit one annotation at once.
+- **Text comes from docling.** Passages index the docling text of the PDF,
+  not PDF coordinates; heavily scanned or image-only PDFs convert less well.
+- **The interstitial models are not yet evaluated.** The workflow's
+  mechanics are tested, but how well any model extracts, fits or judges has
+  not been measured at scale; every sentence and statement is checked by a
+  person for that reason.
 
 ---
 
@@ -322,7 +366,8 @@ Loom follows semantic versioning:
   existing ones.
 - Major releases may break annotation workflows or management command
   interfaces.
-- The CAMO schema has its own independently pinned version on every graph.
+- WARP releases are pinned separately: per project, and recorded on every
+  annotation and export.
 
 Update `loom/__init__.py` for an application release. Do not manually change
 the exporter version or duplicate the package version elsewhere.
@@ -332,8 +377,8 @@ the exporter version or duplicate the package version elsewhere.
 If you use Loom in published research, please cite it using the metadata in
 [`CITATION.cff`](CITATION.cff). A formatted citation is:
 
-> Alamenciak, T. (2026). *Loom: A Schema-Driven Annotation Workbench for
-> Causal Mosaic Graphs* (v0.3.0).
+> Alamenciak, T. (2026). *Loom: An Annotation Workbench for WARP Ecological
+> Evidence Statements*.
 > https://github.com/timalamenciak/loom
 
 GitHub's "Cite this repository" button (upper right of the repo page) will

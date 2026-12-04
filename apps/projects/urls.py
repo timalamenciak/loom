@@ -1,25 +1,20 @@
 from django.urls import path
 
-from apps.ontology.views import (
-    ProjectOntologySearchView,
-    ProjectOntologyTermSuggestionView,
-)
-
 from . import views
 
 urlpatterns = [
     # Cross-cutting
     path("queue/", views.MyQueueView.as_view(), name="my-queue"),
-    # Phase 7 exports
+    path(
+        "sessions/<int:session_pk>/heartbeat/",
+        views.HeartbeatView.as_view(),
+        name="heartbeat",
+    ),
+    # Time-on-task report
     path(
         "<int:pk>/time-report.csv",
         views.TimeReportView.as_view(),
         name="project-time-report",
-    ),
-    path(
-        "<int:pk>/irr-export.csv",
-        views.IRRExportView.as_view(),
-        name="project-irr-export",
     ),
     # Projects
     path("", views.ProjectListView.as_view(), name="project-list"),
@@ -31,31 +26,16 @@ urlpatterns = [
         name="project-settings",
     ),
     path(
-        "<int:pk>/settings/ontology-status/",
-        views.ProjectOntologyStatusView.as_view(),
-        name="project-ontology-status",
+        "<int:pk>/settings/interstitial/",
+        views.ProjectInterstitialSettingsView.as_view(),
+        name="project-interstitial-settings",
     ),
     path(
-        "<int:pk>/settings/register-ontology/",
-        views.RegisterOntologySourceView.as_view(),
-        name="project-register-ontology",
+        "<int:pk>/settings/warp/",
+        views.ProjectWarpView.as_view(),
+        name="project-warp-settings",
     ),
     path("<int:pk>/delete/", views.ProjectDeleteView.as_view(), name="project-delete"),
-    path(
-        "<int:pk>/settings/hidden-slots/",
-        views.ProjectHiddenSlotsView.as_view(),
-        name="project-hidden-slots",
-    ),
-    path(
-        "<int:pk>/ontology/search/",
-        ProjectOntologySearchView.as_view(),
-        name="project-ontology-search",
-    ),
-    path(
-        "<int:pk>/ontology/suggest/",
-        ProjectOntologyTermSuggestionView.as_view(),
-        name="project-ontology-suggest-term",
-    ),
     path(
         "<int:pk>/members/", views.ProjectMembersView.as_view(), name="project-members"
     ),
@@ -85,5 +65,15 @@ urlpatterns = [
         "<int:pk>/documents/<int:doc_pk>/assign/",
         views.AssignDocumentView.as_view(),
         name="document-assign",
+    ),
+    path(
+        "<int:pk>/documents/<int:doc_pk>/assignments/<int:assignment_pk>/remove/",
+        views.UnassignView.as_view(),
+        name="assignment-remove",
+    ),
+    path(
+        "<int:pk>/assign/",
+        views.BulkAssignView.as_view(),
+        name="project-bulk-assign",
     ),
 ]

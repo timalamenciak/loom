@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Preparing — {{ document.title|truncatechars:60 }}{% endblock %}
+{% block extra_head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block content %}
+<div style="max-width:720px;margin:0 auto">
+  <a href="{% url 'project-detail' pk=project.pk %}" class="muted">&larr; {{ project.name }}</a>
+  <h1 style="margin:.5rem 0 .75rem;font-size:1.3rem">{{ document.title|truncatechars:90 }}</h1>
+  <p>Preparing the paper's text… This page reloads every 10 seconds and opens the paper when its text is ready.</p>
+  <p class="muted">If this takes more than a few minutes, ask your project admin to check that the worker is running.</p>
+</div>
+{% endblock %}

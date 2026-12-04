@@ -1,0 +1,65 @@
+"""Authorization policy for assignment-owned annotation work, in every workflow.
+
+Views should use these helpers instead of treating project membership as write
+authorization.  Reviewers and project administrators have their own review
+surface; they may annotate a document only when they also have an assignment.
+"""
+
+from django.core.exceptions import PermissionDenied
+
+from .models import Assignment, ProjectMembership, Workflow
+
+EDITABLE_ASSIGNMENT_STATUSES = frozenset(
+    {
+        Assignment.STATUS_ASSIGNED,
+        Assignment.STATUS_IN_PROGRESS,
+        Assignment.STATUS_RETURNED,
+    }
+)
+
+
+def require_annotation_assignment(
+    document, user, workflow=Workflow.MANUAL
+) -> Assignment:
+    """Return the user's assignment for *document* or deny access.
+
+    An assignment belongs to one workflow; each workflow's views pass their
+    own, so manual views refuse interstitial assignments and the reverse.
+    """
+    if not ProjectMembership.objects.filter(
+        project=document.project,
+        user=user,
+    ).exists():
+        raise PermissionDenied("You are not a member of this project.")
+    try:
+        assignment = Assignment.objects.get(
+            document=document,
+            project=document.project,
+            annotator=user,
+        )
+    except Assignment.DoesNotExist as exc:
+        raise PermissionDenied(
+            "This document is not assigned to you for annotation."
+        ) from exc
+    if assignment.workflow != workflow:
+        raise PermissionDenied(
+            "This document is assigned to you for "
+            f"{assignment.get_workflow_display().lower()}, not "
+            f"{Workflow(workflow).label.lower()}."
+        )
+    return assignment
+
+
+def assignment_is_editable(assignment: Assignment) -> bool:
+    """Return whether an annotator may change this assignment's work."""
+    return assignment.status in EDITABLE_ASSIGNMENT_STATUSES
+
+
+def require_editable_assignment(document, user) -> Assignment:
+    """Return an editable assignment or deny changes to its work."""
+    assignment = require_annotation_assignment(document, user)
+    if not assignment_is_editable(assignment):
+        raise PermissionDenied(
+            "Submitted or reviewed annotations are read-only unless returned."
+        )
+    return assignment

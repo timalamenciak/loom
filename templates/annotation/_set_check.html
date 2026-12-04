@@ -1,0 +1,24 @@
+<div class="set-check" id="set-check-{{ aset.pk }}"{% if running %} hx-get="{% url 'annotation-set-check' aset.pk %}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if running %}
+    <p><span class="spinner" aria-hidden="true"></span> WARP's checks are {% if aset.check_status == "running" %}running{% else %}queued{% endif %}…</p>
+  {% elif not check %}
+    <p class="muted">WARP's checks of the whole annotation have not been run.</p>
+  {% else %}
+    <p class="wf-check-line">
+      {% if check.error %}<span class="check-bad">✗ {{ check.error }}</span>
+      {% elif check.valid %}<span class="check-ok">✓ Passes WARP's checks</span>
+      {% elif check.valid is None %}<span class="muted">Some checks did not run{% if check.not_run %}: {{ check.not_run|join:", " }}{% endif %}</span>
+      {% else %}<span class="check-bad">✗ {{ check.errors }} error{{ check.errors|pluralize }}</span>{% endif %}
+      {% if check.warnings %}<span class="muted">{{ check.warnings }} warning{{ check.warnings|pluralize }}</span>{% endif %}
+      {% if not current %}<span class="badge badge-returned" title="Statements changed since">out of date</span>{% endif %}
+    </p>
+    {% if check.skipped %}<p class="wf-help">Not included (they do not pass their own check): {{ check.skipped|join:", " }}</p>{% endif %}
+    {% if check.general %}<ul class="wf-problems">{% for m in check.general %}<li class="sev-{{ m.severity }}">{{ m.check }}: {{ m.message }}</li>{% endfor %}</ul>{% endif %}
+    {% if check.by_statement %}<details class="wf-note"><summary>By statement</summary><ul>{% for handle, items in check.by_statement.items %}{% for m in items %}<li class="sev-{{ m.severity }}"><code>{{ handle }}</code> {{ m.check }}: {{ m.message }}</li>{% endfor %}{% endfor %}</ul></details>{% endif %}
+  {% endif %}
+  {% if can_request and not running %}
+  <form hx-post="{% url 'annotation-set-check' aset.pk %}" hx-target="#set-check-{{ aset.pk }}" hx-swap="outerHTML" class="wf-actions">
+    {% csrf_token %}<button type="submit" class="btn btn-secondary btn-sm">{% if check %}Run WARP's checks again{% else %}Run WARP's checks{% endif %}</button>
+  </form>
+  {% endif %}
+</div>

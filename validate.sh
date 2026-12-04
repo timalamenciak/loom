@@ -2,8 +2,8 @@
 # validate.sh — loom. Mirrors .github/workflows/ci.yml so local == CI.
 # Run directly, from CI, and from each agent's turn-end hook.
 #
-# Blocking checks must pass (exit non-zero on failure). Advisory checks
-# (pip-audit, mypy) only warn — matching `continue-on-error: true` in CI.
+# Blocking checks must pass (exit non-zero on failure). The advisory check
+# (pip-audit) only warns — matching `continue-on-error: true` in CI.
 #
 # Prereq: a running Postgres reachable with the creds below (Django migration
 # and test steps connect to it). Quick start:
@@ -57,7 +57,17 @@ else
   echo "⚠ pip-audit (advisory — not installed locally, skipped)"
 fi
 
-# 2. Lint
+# 2. The WARP releases the tests run against (CI acquires them first; locally,
+#    `python manage.py warp acquire` with a WARP checkout). Without them the
+#    WARP tests skip and the coverage floor fails for the wrong reason.
+run "WARP snapshots" python -m apps.warp.core.warp_snapshot verify --all
+
+# 2a. The spaCy model the linguistic-layer tests parse with (CI installs the
+#     `nlp` extra). Without it about a hundred tests skip and the coverage
+#     floor fails for the wrong reason.
+run "spaCy model (pip install -e \".[nlp]\")" python -c "import en_core_web_sm"
+
+# 2b. Lint
 run "ruff check" ruff check .
 
 # 3. Format check (black — NOT ruff format)
@@ -73,12 +83,12 @@ run "deploy checks" env \
   SECURE_HSTS_PRELOAD="True" \
   python manage.py check --deploy --fail-level WARNING --settings=loom.settings.prod
 
-# 6. Type check (advisory)
-if command -v mypy >/dev/null 2>&1; then
-  advisory "mypy" mypy apps/ loom/ --ignore-missing-imports
-else
-  echo "⚠ mypy (advisory — not installed locally, skipped)"
-fi
+# 5b. The documentation site builds, every link and anchor resolved
+#     (pip install -e ".[docs]")
+run "docs build" sh -c 'd=$(mktemp -d) && mkdocs build --strict --quiet --site-dir "$d"; s=$?; rm -rf "$d"; exit $s'
+
+# 6. Type check (mypy, pinned in the dev extra; settings in pyproject.toml)
+run "mypy" mypy apps/ loom/
 
 # 7. Tests + coverage gate (85%). Drops the xml report (that's for Codecov only).
 run "pytest (cov>=85)" pytest --cov=apps --cov=loom \

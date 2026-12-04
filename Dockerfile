@@ -1,4 +1,8 @@
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
+
+# Optional extras, e.g. "[interstitial]" for the interstitial worker image
+# (docling, PyMuPDF, spaCy: gigabytes the web image does not need).
+ARG LOOM_EXTRAS=""
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
@@ -17,10 +21,10 @@ COPY pyproject.toml README.md ./
 RUN mkdir -p apps loom && \
     touch apps/__init__.py && \
     echo '__version__ = "0.0.0"' > loom/__init__.py
-RUN python -m pip wheel --wheel-dir /wheels .
+RUN python -m pip wheel --wheel-dir /wheels ".${LOOM_EXTRAS}"
 
 
-FROM python:3.11-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -44,14 +48,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends gosu \
     && adduser --system --ingroup loom --home /home/loom loom \
     && mkdir -p /home/loom \
     && chown loom:loom /home/loom
-
-# marker-pdf for LLM-assisted PDF-to-Markdown extraction.
-# DISABLED: Marker now runs off-process via helper-scripts/marker_convert.py.
-# TO RE-ENABLE: un-comment the RUN step below and follow the instructions in
-# loom/settings/base.py and apps/documents/services.py.
-#
-# RUN python -m pip uninstall -y marker 2>/dev/null || true \
-#     && python -m pip install "marker-pdf>=1.0,<2.0"
 
 COPY docker/entrypoint.sh /usr/local/bin/loom-entrypoint
 COPY manage.py ./

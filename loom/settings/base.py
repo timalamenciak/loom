@@ -34,12 +34,10 @@ INSTALLED_APPS = [
     # Loom apps — uncomment as each phase lands
     "apps.accounts",
     "apps.projects",  # Phase 1
-    "apps.schemas",  # Phase 2
-    "apps.annotation",  # Phase 2 (models) — full UI in Phase 5
+    "apps.warp",  # WARP, Loom's schema: snapshots, schema reading, validation
+    "apps.annotation",  # the manual WARP workflow (being rebuilt)
     "apps.documents",  # Phase 3
-    "apps.ontology",  # Phase 4
-    "apps.export",  # Phase 6
-    "apps.llm",  # Phase 12 (seam + ProposerConfig; LLM_PROPOSALS_ENABLED gates it off)
+    "apps.interstitial",  # interstitial sentences workflow
     "apps.audit",  # Phase 5
 ]
 
@@ -67,7 +65,6 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "apps.schemas.context_processors.pending_updates",
             ],
         },
     },
@@ -116,6 +113,9 @@ MEDIA_ROOT = BASE_DIR / "media"
 # enforced in the service layer so management commands cannot bypass them.
 MAX_PDF_UPLOAD_BYTES = _positive_env_int("LOOM_MAX_PDF_UPLOAD_MB", 2048) * 1024 * 1024
 MAX_RIS_UPLOAD_BYTES = _positive_env_int("LOOM_MAX_RIS_UPLOAD_MB", 10) * 1024 * 1024
+MAX_WORKBOOK_UPLOAD_BYTES = (
+    _positive_env_int("LOOM_MAX_WORKBOOK_UPLOAD_MB", 20) * 1024 * 1024
+)
 MAX_BUNDLE_UPLOAD_BYTES = (
     _positive_env_int("LOOM_MAX_BUNDLE_UPLOAD_MB", 2048) * 1024 * 1024
 )
@@ -124,53 +124,10 @@ MAX_BUNDLE_UNCOMPRESSED_BYTES = (
 )
 MAX_BUNDLE_FILES = _positive_env_int("LOOM_MAX_BUNDLE_FILES", 1000)
 MAX_ZIP_COMPRESSION_RATIO = _positive_env_int("LOOM_MAX_ZIP_COMPRESSION_RATIO", 200)
-MAX_SCHEMA_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_SCHEMA_UPLOAD_MB", 1024) * 1024 * 1024
-)
-MAX_ONTOLOGY_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_ONTOLOGY_UPLOAD_MB", 1024) * 1024 * 1024
-)
-MAX_GRAPH_IMPORT_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_GRAPH_IMPORT_UPLOAD_MB", 25) * 1024 * 1024
-)
-
-# TTL for a stashed bulk-import preview plan (apps/export/import_store.py) —
-# the window between previewing an Excel/YAML import and clicking Apply.
-LOOM_IMPORT_PLAN_TTL_SECONDS = _positive_env_int("LOOM_IMPORT_PLAN_TTL_MIN", 15) * 60
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
-
-# LLM proposal seam — off by default; see apps/llm/
-LLM_PROPOSALS_ENABLED = False
-
-# ---------------------------------------------------------------------------
-# Marker PDF-to-Markdown (optional; falls back to pdfplumber when disabled)
-# Install marker-pdf: pip install "loom[marker]"
-# ---------------------------------------------------------------------------
-# DISABLED: Marker now runs off-process via helper-scripts/marker_convert.py.
-# TO RE-ENABLE in-process Marker: un-comment the lines below, follow the
-# instructions in apps/documents/services.py:_extract_markdown_with_marker(),
-# and un-comment the pip install step in Dockerfile.
-#
-# MARKER_ENABLED = os.environ.get("LOOM_MARKER_ENABLED", "false").lower() == "true"
-# MARKER_LLM_ENABLED = os.environ.get("LOOM_MARKER_LLM_ENABLED", "false").lower() == "true"
-# MARKER_LLM_BASE_URL = os.environ.get("LOOM_MARKER_LLM_BASE_URL", "")
-# MARKER_LLM_MODEL = os.environ.get("LOOM_MARKER_LLM_MODEL", "")
-# MARKER_LLM_API_KEY = os.environ.get("LOOM_MARKER_LLM_API_KEY", "nokey")
-MARKER_ENABLED = False
-
-# GeoNames API (optional; for geographic lookups from StudyCoordinates)
-GEONAMES_USERNAME = os.environ.get("LOOM_GEONAMES_USERNAME", "")
-
-# CAMO schema upstream (causalmosaic) GitHub repo, "owner/name" form. Used by
-# the check_schema_updates / update_schema management commands only — never
-# on a request-serving path, since Loom targets network-restricted
-# deployments (see apps/schemas/upstream.py).
-CAMO_SCHEMA_GITHUB_REPO = os.environ.get(
-    "LOOM_CAMO_SCHEMA_GITHUB_REPO", "timalamenciak/causalmosaic"
-)
 
 LOGGING = {
     "version": 1,
@@ -186,7 +143,7 @@ LOGGING = {
             "level": "ERROR",
             "propagate": False,
         },
-        "apps.annotation": {
+        "apps": {
             "handlers": ["console"],
             "level": "ERROR",
             "propagate": False,

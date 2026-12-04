@@ -1,0 +1,21 @@
+# What Loom needs from a WARP release that the release does not (yet) say itself.
+# Everything here is optional; a snapshot's own annotations win.
+format: loom-warp-hints/1
+
+# WARP's derivation and check scripts, in order. WARP releases that annotate
+# StatementSet with `warp_derivation` / `warp_checks` (space-separated script
+# names) are read from the schema; these apply to releases that do not.
+pipeline:
+  derivation: [derive_strategies, derive_projects, derive_propositions]
+  checks: [check_statements, check_refs, check_values, check_tolerance, check_cost, check_sites]
+
+# How Loom reports each check: semantic, terminology or group (the default).
+check_layers:
+  check_statements: semantic
+  check_refs: semantic
+  check_values: terminology
+
+# Slots a form shows beside the required ones instead of folding them under
+# "More fields": `slot` or `Class.slot`. WARP renders a statement's claim only
+# once it has a scope, and groups it into a proposition only then.
+prominent: [scope, modality]

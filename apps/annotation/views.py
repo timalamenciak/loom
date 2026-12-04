@@ -1,1593 +1,994 @@
-"""Phase 5 annotation views — full annotation surface, session timer, node/edge CRUD."""
+"""The manual WARP annotation pages.
 
-import hashlib
-import json
-import logging
-import uuid
+One page per assignment (AnnotateView): the document's converted text, where
+the annotator selects passages, beside a panel of the set's statements, nodes
+and supporting records. Forms are drawn from the set's WARP release
+(apps/warp/core/formspec.py via forms.tree) and swapped in by HTMX; every
+write goes through services.py. Nothing here names a predicate group.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
-from django.utils.text import slugify
 from django.views import View
 
 from apps.documents.models import TextSpan
-from apps.documents.services import ensure_canonical_text, render_highlighted_text
-from apps.export.renderers import render_graph_preview
-from apps.export.serializer import serialize_graph
-from apps.export.validators import validate_graph_data
-from apps.ontology.adhoc import resolve_wd_curies_in_data
-from apps.ontology.validation import add_ontology_errors
-from apps.projects.models import Assignment, Document, Project, ProjectMembership
-from apps.schemas.models import SchemaVersion
-from apps.schemas.schema_engine import get_schema_view
-
-from .models import CausalGraph, Edge, Node, WorkSession
-from .policies import (
-    assignment_is_editable,
-    require_annotation_assignment,
-    require_editable_assignment,
+from apps.projects.models import (
+    Assignment,
+    Document,
+    Project,
+    ProjectMembership,
+    Workflow,
 )
-from .services import EDGE_MANAGED_SLOTS as _EDGE_MANAGED_SLOTS
-from .services import NODE_MANAGED_SLOTS as _NODE_MANAGED_SLOTS
-from .services import (
-    _preprocess_source_document,
-    adjudicate_edge,
-    advance_edge_status,
-    close_session,
-    create_edge,
-    create_graph,
-    create_node,
-    delete_node,
-    emit_audit,
-    heartbeat,
-    open_session,
-    set_edge_source_spans,
-    set_node_source_spans,
-    update_edge,
-    update_graph_source_document,
-    update_node,
-    upgrade_graph_ontology_snapshot,
-)
+from apps.projects.policies import assignment_is_editable, require_annotation_assignment
+from apps.projects.services import return_notes
+from apps.projects.sessions import open_session
+from apps.warp.core import binding, formspec, policy, warp_identifiers
 
-logger = logging.getLogger(__name__)
+from . import checking, forms, fragments, graph, services, terms, workbook
+from .models import AnnotationSet, Node, Statement, SupportingRecord
+
+CHANGED = "loom-set-changed"  # the HX-Trigger event the panel reloads on
 
 
-def _auto_node_id(data: dict) -> str:
-    """Generate a stable CURIE-style node id from entity_term or name."""
-    entity_term = (data.get("entity_term") or "").strip()
-    if entity_term and ":" in entity_term:
-        return entity_term
-    name = (data.get("name") or "").strip()
-    if name:
-        slug = slugify(name)[:40]
-        suffix = hashlib.md5(name.encode()).hexdigest()[:6]
-        return f"causal_mosaic:{slug}_{suffix}"
-    return f"causal_mosaic:node_{uuid.uuid4().hex[:8]}"
+# ── access ───────────────────────────────────────────────────────────────────
 
 
-def _auto_edge_id() -> str:
-    return f"causal_mosaic:edge_{uuid.uuid4().hex[:8]}"
-
-
-# ── Shared helpers ────────────────────────────────────────────────────────────
-
-
-def _load_ui_config():
-    from pathlib import Path
-
-    import yaml
-    from django.conf import settings
-
-    config_path = Path(settings.BASE_DIR) / "config" / "loom_ui.yaml"
-    try:
-        with config_path.open() as f:
-            return yaml.safe_load(f) or {}
-    except FileNotFoundError:
-        return {}
-
-
-def _get_active_schema():
-    sv = SchemaVersion.get_active()
-    if not sv:
-        return None, None
-    return sv, get_schema_view(sv)
-
-
-def get_schema_version(project):
-    """The schema a new graph in *project* should be pinned to.
-
-    A project's own `active_schema` override wins; otherwise fall back to
-    whichever SchemaVersion is system-active.
-    """
-    return project.active_schema or SchemaVersion.get_active()
-
-
-def _is_htmx(request):
-    return request.headers.get("HX-Request") == "true"
-
-
-def _graph_nodes_edges(graph):
-    nodes = list(graph.nodes.order_by("name"))
-    edges = list(
-        graph.edges.select_related("subject", "object").order_by("-created_at")
-    )
-    return nodes, edges
-
-
-def _graph_panel_ctx(project, document, graph, assignment):
-    nodes, edges = _graph_nodes_edges(graph)
-    spans = list(
-        TextSpan.objects.filter(document=document, created_by=assignment.annotator)
-        .prefetch_related("nodes", "edges")
-        .order_by("start_char", "created_at")
-    )
-    return {
-        "project": project,
-        "document": document,
-        "graph": graph,
-        "nodes": nodes,
-        "edges": edges,
-        "assignment": assignment,
-        "can_edit": assignment_is_editable(assignment),
-        "spans": spans,
-        "can_edit_spans": assignment_is_editable(assignment),
-    }
-
-
-def _post_payload(request, *managed_names):
-    """Return a mutable QueryDict and selected Loom-managed values.
-
-    Also strips `<slot>_wd_label` / `<slot>_wd_def` — the Wikidata hint hidden
-    inputs form_field.html renders next to any ontology_autocomplete field with
-    `wikidata_live` set (see static/js/ontology-autocomplete.js's _selectTerm).
-    They are never schema slots, so the generic binder (apps/schemas/
-    input_binding.py) rejects them outright as undefined fields; that made
-    saving any node/edge with a wikidata_live field (e.g. entity_term,
-    ecosystem_context) fail unconditionally. resolve_wd_curies_in_data reads
-    them straight off `request.POST` separately, so stripping them here from
-    the binder's payload doesn't lose anything.
-    """
-    payload = request.POST.copy()
-    if "csrfmiddlewaretoken" in payload:
-        payload.pop("csrfmiddlewaretoken")
-    for name in [k for k in payload if k.endswith(("_wd_label", "_wd_def"))]:
-        payload.pop(name)
-    managed = {}
-    for name in managed_names:
-        managed[name] = payload.get(name)
-        if name in payload:
-            payload.pop(name)
-    return payload, managed
-
-
-def _parse_span_ids(values) -> list[int]:
-    parsed: list[int] = []
-    for value in values:
-        for part in str(value or "").split(","):
-            try:
-                span_id = int(part.strip())
-            except ValueError:
-                continue
-            if span_id > 0 and span_id not in parsed:
-                parsed.append(span_id)
-    return parsed
-
-
-def _requested_span_ids(request) -> list[int]:
-    values = request.POST.getlist("source_spans")
-    values.extend(request.POST.getlist("_source_span_pks"))
-    legacy = request.POST.get("_source_span_pk")
-    if legacy:
-        values.append(legacy)
-    return _parse_span_ids(values)
-
-
-def _query_span_ids(request) -> list[int]:
-    values = request.GET.getlist("span_pks")
-    legacy = request.GET.get("span_pk")
-    if legacy:
-        values.append(legacy)
-    return _parse_span_ids(values)
-
-
-def _grounding_options(
-    document,
-    user,
-    *,
-    target_kind: str,
-    target=None,
-    selected_ids=None,
-):
-    """Build the excerpt checkbox list for a node/edge form.
-
-    A span may ground any number of nodes and edges at once, so every span is
-    always selectable here — `other_link_count` is purely informational,
-    surfacing how many *other* nodes/edges (of the same kind) already use it.
-    """
-    has_explicit_selection = selected_ids is not None
-    selected = set(selected_ids or [])
-    target_id = getattr(target, "pk", None)
-    options = []
-    spans = (
-        TextSpan.objects.filter(document=document, created_by=user)
-        .prefetch_related("nodes", "edges")
-        .order_by("start_char", "created_at")
-    )
-    for span in spans:
-        related = span.nodes.all() if target_kind == "node" else span.edges.all()
-        linked_ids = {obj.pk for obj in related}
-        currently_linked = target_id in linked_ids
-        options.append(
-            {
-                "span": span,
-                "selected": (
-                    span.pk in selected if has_explicit_selection else currently_linked
-                ),
-                "other_link_count": len(linked_ids - {target_id}),
-            }
-        )
-    return options
-
-
-def _selected_spans(document, user, span_ids, *, target_kind, target=None):
-    """Return the requested spans the user may reference.
-
-    Under the many-to-many grounding model there's nothing to exclude by
-    target — any visible span the user selected is valid for any node/edge.
-    """
-    return list(
-        TextSpan.objects.filter(
-            pk__in=span_ids,
-            document=document,
-            created_by=user,
-        ).order_by("start_char", "created_at")
+def _is_reviewer(project, user) -> bool:
+    return user.is_superuser or project.member_role(user) in (
+        ProjectMembership.ROLE_ADMIN,
+        ProjectMembership.ROLE_REVIEWER,
     )
 
 
-def _excerpt_text(spans) -> str:
-    return "\n\n[...]\n\n".join(
-        span.text.strip() for span in spans if span.text.strip()
+def _set(request, set_pk, *, write=False) -> AnnotationSet:
+    """The set, if the user annotates it (and may still change it, for a
+    write) or reviews its project (reading only)."""
+    aset = get_object_or_404(
+        AnnotationSet.objects.select_related(
+            "assignment__project", "assignment__document", "document_text"
+        ),
+        pk=set_pk,
     )
+    assignment = aset.assignment
+    mine = assignment.annotator_id == request.user.pk
+    if write:
+        if not mine:
+            raise PermissionDenied("Only the annotator changes this annotation.")
+        if not assignment_is_editable(assignment):
+            raise PermissionDenied(
+                "Submitted or reviewed annotations are read-only unless returned."
+            )
+    elif not (mine or _is_reviewer(assignment.project, request.user)):
+        raise PermissionDenied
+    return aset
 
 
-def _form_error_response(request, template_name, context):
-    response = render(request, template_name, context, status=422)
-    response["HX-Retarget"] = "#form-panel"
+def _changed(response: HttpResponse) -> HttpResponse:
+    response["HX-Trigger"] = CHANGED
     return response
 
 
-def _node_form_spec(schema_view, project=None):
-    ui = _load_ui_config()
-    hidden = list(ui.get("globally_hidden_slots", []))
-    if project:
-        hidden = hidden + [s for s in (project.hidden_slots or []) if s not in hidden]
-    return schema_view.form_spec(
-        "CausalNode",
-        ontology_routing=ui.get("ontology_routing", {}),
-        widget_overrides=ui.get("widget_overrides", {}),
-        globally_hidden_slots=hidden,
-        slot_help_texts=ui.get("slot_help_text", {}),
+def _posted(request) -> dict[str, str]:
+    return {k: v for k, v in request.POST.items() if k not in ("csrfmiddlewaretoken",)}
+
+
+# ── what references can name ─────────────────────────────────────────────────
+
+
+def references(aset: AnnotationSet, schema) -> dict[str, list[tuple[str, str]]]:
+    """services.handles, each with a label to show."""
+    names: dict[str, str] = {n.handle: n.name for n in aset.nodes.all()}
+    names[services.DOCUMENT_HANDLE] = aset.assignment.document.title
+    for author in fragments.source(aset)["authors"]:
+        names[author["id"]] = author.get("name") or author["id"]
+    nodes = dict(names)
+    for statement in aset.statements.all():
+        names[statement.handle] = statement_label(statement, nodes)
+    for record in aset.records.all():
+        names.setdefault(record.handle, record.label or record.handle)
+    return {
+        target: [(h, names.get(h, h)) for h in found]
+        for target, found in services.handles(aset, schema).items()
+    }
+
+
+def statement_label(statement: Statement, nodes: dict[str, str]) -> str:
+    """`@s1 Causal: nitrogen addition causes grass biomass`."""
+    record = statement.record
+    parts = [
+        nodes.get(record.get("subject"), record.get("subject")),
+        statement.predicate,
+        nodes.get(record.get("object"), record.get("object")),
+    ]
+    text = " ".join(str(p) for p in parts if p)
+    return f"{statement.handle} {formspec.label(statement.group)}: {text}"
+
+
+# ── the text pane ────────────────────────────────────────────────────────────
+
+
+def marked_text(text: str, spans) -> str:
+    """The text as HTML, each span's characters in a <mark>. No whitespace is
+    added: span-select.js counts characters over the element's text nodes."""
+    spans = [s for s in spans if 0 <= s.start_char < s.end_char <= len(text)]
+    cuts = sorted(
+        {0, len(text), *(s.start_char for s in spans), *(s.end_char for s in spans)}
     )
+    out = []
+    for start, end in zip(cuts, cuts[1:]):
+        covering = [s.pk for s in spans if s.start_char <= start and end <= s.end_char]
+        piece = escape(text[start:end])
+        if covering:
+            pks = " ".join(map(str, covering))
+            out.append(
+                f'<mark class="span-highlight" data-span-pks="{pks}">{piece}</mark>'
+            )
+        else:
+            out.append(piece)
+    return mark_safe("".join(out))
 
 
-def _user_graph_queryset(document, user):
-    return CausalGraph.objects.filter(document=document, annotator=user).order_by(
-        "-updated_at", "-created_at", "-pk"
-    )
+def my_spans(aset: AnnotationSet, user):
+    return TextSpan.objects.filter(
+        document_text=aset.document_text, created_by=user
+    ).order_by("start_char")
 
 
-def _get_or_create_user_graph(
-    document, user, schema_version, ontology_snapshot=None, assignment=None
-):
-    """Return a deterministic graph for this annotator/document pair.
-
-    Older data may contain more than one graph for the same annotator and
-    document because the model does not enforce uniqueness. Avoid
-    get_or_create(), which raises MultipleObjectsReturned in that case.
-    """
-    if assignment and assignment.graph_id:
-        graph = assignment.graph
-        if graph.document_id == document.pk and graph.annotator_id == user.pk:
-            return graph, False
-
-    graph = _user_graph_queryset(document, user).first()
-    if graph:
-        return graph, False
-
-    return (
-        create_graph(
-            document,
-            user,
-            schema_version,
-            ontology_snapshot=ontology_snapshot,
-        ),
-        True,
-    )
+# ── the page ─────────────────────────────────────────────────────────────────
 
 
-def _get_user_graph_or_404(document, user, assignment=None):
-    if assignment and assignment.graph_id:
-        graph = assignment.graph
-        if graph.document_id == document.pk and graph.annotator_id == user.pk:
-            return graph
-    graph = _user_graph_queryset(document, user).first()
-    if graph is None:
-        raise Http404("No annotation graph found.")
-    return graph
-
-
-# ── Main annotation surface ───────────────────────────────────────────────────
-
-
-class AnnotationView(LoginRequiredMixin, View):
-    template_name = "annotation/annotate.html"
-
+class AnnotateView(LoginRequiredMixin, View):
     def get(self, request, pk, doc_pk):
+        project = get_object_or_404(Project, pk=pk)
+        document = get_object_or_404(Document, pk=doc_pk, project=project)
+        assignment = require_annotation_assignment(document, request.user)
         try:
-            return self._get(request, pk, doc_pk)
-        except (PermissionDenied, Http404):
-            raise
-        except Exception:
-            logger.exception(
-                "Annotation workspace failed for project=%s document=%s user=%s",
-                pk,
-                doc_pk,
-                getattr(request.user, "pk", None),
-            )
-            raise
-
-    def _get(self, request, pk, doc_pk):
-        project = get_object_or_404(
-            Project.objects.select_related("active_schema"), pk=pk
-        )
-        document = get_object_or_404(
-            Document.objects.select_related("project"), pk=doc_pk, project=project
-        )
-        assignment = require_annotation_assignment(document, request.user)
-        can_edit = assignment_is_editable(assignment)
-        ensure_canonical_text(document)
-
-        existing_graph = _user_graph_queryset(document, request.user).first()
-        new_graph_schema = get_schema_version(project)
-        if not new_graph_schema and not existing_graph:
-            messages.error(
+            aset = services.open_set(assignment, request.user)
+        except services.NotReady:
+            return render(
                 request,
-                "This project has no LinkML schema. Ask the owner to configure it.",
+                "annotation/preparing.html",
+                {"project": project, "document": document},
             )
-            return redirect("project-detail", pk=pk)
-
-        if can_edit:
-            graph, _created = _get_or_create_user_graph(
-                document,
-                request.user,
-                new_graph_schema,
-                ontology_snapshot=project.ontology_snapshot,
-                assignment=assignment,
-            )
-        else:
-            graph = assignment.graph or existing_graph
-            if graph is None:
-                raise Http404("No submitted annotation graph found.")
-        schema_version = graph.schema_version
-        lsv = get_schema_view(schema_version, project=project)
-        session = None
-        if can_edit:
-            # Link this assignment to the graph the workspace will use.
-            if assignment.graph_id != graph.pk:
-                assignment.graph = graph
-                assignment.save(update_fields=["graph"])
-            # Advance assignment to in_progress on first open
-            if assignment.status in {
-                Assignment.STATUS_ASSIGNED,
-                Assignment.STATUS_RETURNED,
-            }:
-                old_status = assignment.status
-                assignment.status = Assignment.STATUS_IN_PROGRESS
-                assignment.save(update_fields=["status"])
-                emit_audit(
-                    request.user,
-                    "assignment.in_progress",
-                    "Assignment",
-                    assignment.pk,
-                    {"from": old_status, "to": assignment.status},
-                )
-            session = open_session(assignment, request.user)
-
-        # Canonical text with span highlights
-        spans = list(
-            TextSpan.objects.filter(document=document, created_by=request.user)
-            .prefetch_related("nodes", "edges")
-            .order_by("start_char", "created_at")
-        )
-        highlighted_text = ""
-        if document.canonical_text:
-            text_spans = [s for s in spans if s.text_source == "canonical_text"]
-            highlighted_text = mark_safe(
-                render_highlighted_text(document.canonical_text, text_spans)
-            )
-
-        # Marker Markdown → rendered HTML (spans from this view use canonical_markdown offsets)
-        markdown_html = ""
-        if document.canonical_markdown:
-            try:
-                import markdown as _md
-                import nh3
-
-                markdown_html = mark_safe(
-                    nh3.clean(
-                        _md.markdown(
-                            document.canonical_markdown,
-                            extensions=["tables", "fenced_code"],
-                        )
-                    )
-                )
-            except Exception:
-                pass
-
-        # Form specs from the graph-pinned schema
-        ui = _load_ui_config()
-        node_spec = _node_form_spec(lsv, project=project)
-        edge_spec = _edge_form_spec(lsv, ui, project=project)
-
-        nodes, edges = _graph_nodes_edges(graph)
-        initial_form = request.GET.get("form", "")
-        if initial_form not in {"node", "edge"}:
-            initial_form = ""
-        excerpt_options = []
-        if initial_form:
-            excerpt_options = _grounding_options(
-                document,
-                request.user,
-                target_kind=initial_form,
-                selected_ids=_query_span_ids(request),
-            )
-
+        schema = services.schema_of(aset)
+        editable = assignment_is_editable(assignment)
         return render(
             request,
-            self.template_name,
+            "annotation/annotate.html",
             {
                 "project": project,
                 "document": document,
-                "graph": graph,
                 "assignment": assignment,
-                "can_edit": can_edit,
-                "session": session,
-                "nodes": nodes,
-                "edges": edges,
-                "node_spec": node_spec,
-                "edge_spec": edge_spec,
-                "highlighted_text": highlighted_text,
-                "markdown_html": markdown_html,
-                "spans": spans,
-                "graph_nodes": nodes,
-                "initial_form": initial_form,
-                "empty_form_data": {},
-                "excerpt_options": excerpt_options,
-                "can_edit_spans": can_edit,
-                "ontology_snapshot_update_available": bool(
-                    can_edit
-                    and project.ontology_snapshot_id
-                    and graph.ontology_snapshot_id != project.ontology_snapshot_id
+                "aset": aset,
+                "editable": editable,
+                "session": open_session(assignment, request.user) if editable else None,
+                "return_note": return_notes([assignment]).get(assignment.pk),
+                "text": marked_text(
+                    aset.document_text.canonical_text, my_spans(aset, request.user)
                 ),
+                "groups": [
+                    {
+                        "name": g.name,
+                        "label": formspec.label(g.name),
+                        "description": schema.class_description(g.statement_class),
+                    }
+                    for g in schema.groups
+                ],
+                **panel_context(aset, schema),
+                **check_context(request, aset),
             },
         )
 
 
-class GraphOntologySnapshotUpgradeView(LoginRequiredMixin, View):
-    """POST: explicitly repin an editable graph to its project snapshot."""
-
-    def post(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        if project.ontology_snapshot is None:
-            messages.error(request, "This project's ontology cache is not ready yet.")
-        else:
-            upgrade_graph_ontology_snapshot(
-                graph, project.ontology_snapshot, request.user
-            )
-            messages.success(request, "Graph ontology snapshot updated.")
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-# ── Graph panel (HTMX partial refresh) ───────────────────────────────────────
-
-
-class GraphPanelView(LoginRequiredMixin, View):
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_annotation_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        ctx = _graph_panel_ctx(project, document, graph, assignment)
-        return render(request, "annotation/partials/graph_panel.html", ctx)
+def panel_context(aset: AnnotationSet, schema) -> dict:
+    by_group: dict[str, list] = {}
+    nodes = {n.handle: n.name for n in aset.nodes.all()}
+    for statement in aset.statements.all():
+        statement.label = statement_label(statement, nodes).split(": ", 1)[-1]
+        by_group.setdefault(statement.group, []).append(statement)
+    collections = []
+    records = list(aset.records.all())
+    for collection in schema.supporting:
+        collections.append(
+            {
+                "name": collection.name,
+                "label": formspec.label(collection.name),
+                "records": [r for r in records if r.collection == collection.name],
+            }
+        )
+    return {
+        "statement_groups": [
+            {"label": formspec.label(name), "statements": items}
+            for name, items in by_group.items()
+        ],
+        "nodes": list(aset.nodes.all()),
+        "collections": collections,
+    }
 
 
-# ── Graph preview (HTMX partial — vis-network render of the draft graph) ──────
-
-
-class GraphPreviewView(LoginRequiredMixin, View):
-    """GET → vis-network preview partial for the annotator's current draft graph.
-
-    Regenerated on every request from serialize_graph(), so it always reflects
-    the in-progress state. Same access rules as GraphPanelView: a read-only
-    (submitted/reviewed) annotator can still preview their own graph.
-    """
-
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_annotation_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        payload = render_graph_preview(serialize_graph(graph))
-
+class PanelView(LoginRequiredMixin, View):
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
         return render(
             request,
-            "annotation/partials/graph_preview.html",
+            "annotation/_panel.html",
             {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "preview_payload": payload,
-                "preview_counts": payload["counts"],
-                "preview_warnings": payload["warnings"],
+                "aset": aset,
+                "editable": aset.assignment.annotator_id == request.user.pk
+                and assignment_is_editable(aset.assignment),
+                **panel_context(aset, services.schema_of(aset)),
             },
         )
 
 
-# ── Node views ────────────────────────────────────────────────────────────────
+# ── forms ────────────────────────────────────────────────────────────────────
+
+
+def _form(
+    request,
+    aset,
+    *,
+    title,
+    action,
+    fields,
+    values,
+    errors,
+    spans=None,
+    chosen_spans=(),
+    delete_url=None,
+    extra=None,
+    notes=None,
+    status=200,
+):
+    schema = services.schema_of(aset)
+    widgets = forms.tree(fields, values, errors)
+    required, more = forms.split(widgets)
+    assignment = aset.assignment
+    return render(
+        request,
+        "annotation/_form.html",
+        {
+            "aset": aset,
+            "title": title,
+            "action": action,
+            "required": required,
+            "more": more,
+            "more_open": any(w.filled or w.error for w in more),
+            "general_errors": forms.unplaced(errors, widgets),
+            "refs": references(aset, schema),
+            "spans": spans,
+            "chosen_spans": {int(s) for s in chosen_spans},
+            "delete_url": delete_url,
+            "extra": extra,
+            "notes": notes or [],
+            "terms_url": reverse("annotation-terms", args=[aset.pk]),
+            "editable": assignment.annotator_id == request.user.pk
+            and assignment_is_editable(assignment),
+        },
+        status=status,
+    )
+
+
+def _closed(message: str) -> HttpResponse:
+    return _changed(
+        HttpResponse(f'<p class="form-done" role="status">{escape(message)}</p>')
+    )
+
+
+class StatementFormView(LoginRequiredMixin, View):
+    """A new statement of a group (`group`), or an existing one (`pk`)."""
+
+    def _context(self, request, set_pk, group=None, pk=None, write=False):
+        aset = _set(request, set_pk, write=write)
+        statement = None
+        if pk is not None:
+            statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+            group = statement.group
+        schema = services.schema_of(aset)
+        try:
+            found, fields = services.statement_fields(schema, group)
+        except services.Invalid:
+            raise Http404
+        return aset, statement, found, fields
+
+    def _render(self, request, aset, statement, group, fields, values, errors, chosen):
+        schema = services.schema_of(aset)
+        if statement is None:
+            action = reverse("annotation-statement-new", args=[aset.pk, group.name])
+            title = f"New {formspec.label(group.name).lower()} statement"
+        else:
+            action = reverse("annotation-statement", args=[aset.pk, statement.pk])
+            title = f"{statement.handle} · {formspec.label(group.name)}"
+        rules = schema.class_description(group.statement_class)
+        return _form(
+            request,
+            aset,
+            title=title,
+            action=action,
+            fields=fields,
+            values=values,
+            errors=errors,
+            spans=my_spans(aset, request.user),
+            chosen_spans=chosen,
+            delete_url=(
+                reverse("annotation-statement-delete", args=[aset.pk, statement.pk])
+                if statement
+                else None
+            ),
+            extra={"statement": statement},
+            notes=[rules] if rules else [],
+        )
+
+    def get(self, request, set_pk, group=None, pk=None):
+        aset, statement, found, fields = self._context(request, set_pk, group, pk)
+        schema = services.schema_of(aset)
+        if statement is not None:
+            values = binding.flatten(
+                schema, found.statement_class, statement.record, fields
+            )
+            chosen = statement.spans.values_list("pk", flat=True)
+        else:
+            values, chosen = {}, [s for s in request.GET.getlist("span") if s.isdigit()]
+        return self._render(request, aset, statement, found, fields, values, {}, chosen)
+
+    def post(self, request, set_pk, group=None, pk=None):
+        aset, statement, found, fields = self._context(
+            request, set_pk, group, pk, write=True
+        )
+        data, chosen = _posted(request), request.POST.getlist("spans")
+        try:
+            if statement is None:
+                made = services.create_statement(
+                    aset, request.user, found.name, data, chosen
+                )
+            else:
+                made = services.update_statement(statement, request.user, data, chosen)
+        except services.Invalid as invalid:
+            return self._render(
+                request, aset, statement, found, fields, data, invalid.errors, chosen
+            )
+        return _changed(
+            render(
+                request,
+                "annotation/_check.html",
+                {"aset": aset, "statement": made, "saved": True, "editable": True},
+            )
+        )
+
+
+class StatementDeleteView(LoginRequiredMixin, View):
+    def post(self, request, set_pk, pk):
+        aset = _set(request, set_pk, write=True)
+        statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+        try:
+            services.delete_statement(statement, request.user)
+        except services.Invalid as invalid:
+            return HttpResponse(f'<p class="form-error">{escape(invalid)}</p>')
+        return _closed(f"{statement.handle} deleted.")
+
+
+class StatementStatusView(LoginRequiredMixin, View):
+    """The annotator marks a statement complete or reopens it."""
+
+    def post(self, request, set_pk, pk):
+        aset = _set(request, set_pk, write=True)
+        statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+        try:
+            services.advance(
+                statement,
+                request.user,
+                request.POST.get("to", ""),
+                as_role=services.ANNOTATOR,
+            )
+            message = ""
+        except services.Invalid as invalid:
+            message = "; ".join(invalid.errors.values())
+        statement.refresh_from_db()
+        return _changed(
+            render(
+                request,
+                "annotation/_check.html",
+                {
+                    "aset": aset,
+                    "statement": statement,
+                    "message": message,
+                    "editable": True,
+                },
+            )
+        )
+
+
+class StatementCheckView(LoginRequiredMixin, View):
+    def get(self, request, set_pk, pk):
+        aset = _set(request, set_pk)
+        statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+        return render(
+            request,
+            "annotation/_check.html",
+            {
+                "aset": aset,
+                "statement": statement,
+                "editable": aset.assignment.annotator_id == request.user.pk
+                and assignment_is_editable(aset.assignment),
+            },
+        )
+
+
+# ── nodes ────────────────────────────────────────────────────────────────────
+
+
+def _template_labels(aset, data) -> dict[str, str]:
+    """Each filler's label: the one the form carried, or the chosen term's."""
+    chosen = {t["id"]: t.get("label", "") for t in aset.selected_terms}
+    labels = {}
+    for key, var in data.items():
+        if key.startswith("definition__fillers__") and key.endswith("__var"):
+            stem = key[: -len("__var")]
+            value = data.get(f"{stem}__value", "")
+            labels[var] = (
+                data.get(f"{stem}__label")
+                or chosen.get(value)
+                or value.removeprefix("TODO:")  # a placeholder names its thing
+            )
+    return labels
 
 
 class NodeFormView(LoginRequiredMixin, View):
-    """GET → node form partial (HTMX target: #form-panel)."""
+    """A new node (no `pk`) or an existing one; `?template=` redraws the form
+    with that template's variables."""
 
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        if not lsv:
-            from django.http import HttpResponse
-
-            return HttpResponse(
-                '<p class="message message-error" style="padding:1rem">'
-                "No active schema — ask an administrator to load one.</p>",
-                content_type="text/html; charset=utf-8",
+    def _render(self, request, aset, node, values, errors, chosen=()):
+        schema = services.schema_of(aset)
+        templates = warp_identifiers.node_templates(schema)
+        template_id = values.get("definition__template", "")
+        template = templates.get(template_id)
+        definition_fields = [
+            f
+            for f in formspec.form_spec(
+                schema, policy.NODE_DEFINITION_CLASS, prefix="definition"
             )
-        node_spec = _node_form_spec(lsv, project=project)
-
-        prefill: dict = {}
-        selected_ids = _query_span_ids(request)
-
-        nodes, _ = _graph_nodes_edges(graph)
-        return render(
+            if f.name not in ("node", "template", "fillers")
+        ]
+        fillers = []
+        if template:
+            given = {
+                values.get(f"definition__fillers__{i}__var"): i
+                for i in range(len(values))
+                if f"definition__fillers__{i}__var" in values
+            }
+            for i, var in enumerate(template.get("vars") or []):
+                old = given.get(var["name"])
+                fillers.append(
+                    {
+                        "index": i,
+                        "var": var,
+                        "value": (
+                            values.get(f"definition__fillers__{old}__value", "")
+                            if old is not None
+                            else ""
+                        ),
+                        "label": (
+                            values.get(f"definition__fillers__{old}__label", "")
+                            if old is not None
+                            else ""
+                        ),
+                        "target": f"template:{template_id}.{var['name']}",
+                        "error": errors.get(f"definition.fillers[{old}].value", ""),
+                    }
+                )
+        if node is None:
+            action, title = reverse("annotation-node-new", args=[aset.pk]), "New node"
+        else:
+            action = reverse("annotation-node", args=[aset.pk, node.pk])
+            title = f"{node.handle} · {node.name}"
+        return _form(
             request,
-            "annotation/partials/node_form.html",
-            {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "node_spec": node_spec,
-                "current_data": prefill,
-                "node": None,
-                "graph_nodes": nodes,
-                "assignment": assignment,
-                "can_edit": True,
-                "excerpt_options": _grounding_options(
-                    document,
-                    request.user,
-                    target_kind="node",
-                    selected_ids=selected_ids,
+            aset,
+            title=title,
+            action=action,
+            fields=formspec.form_spec(schema, policy.NODE_CLASS),
+            values=values,
+            errors={k: v for k, v in errors.items() if not k.startswith("definition")},
+            spans=my_spans(aset, request.user),
+            chosen_spans=chosen,
+            delete_url=(
+                reverse("annotation-node-delete", args=[aset.pk, node.pk])
+                if node
+                else None
+            ),
+            extra={
+                "node_form": True,
+                "templates": sorted(
+                    ((k, t.get("title") or k) for k, t in templates.items()),
+                    key=lambda kv: kv[1].lower(),
                 ),
+                "template": template,
+                "template_id": template_id,
+                "fillers": fillers,
+                "definition": forms.tree(
+                    definition_fields,
+                    values,
+                    {k.removeprefix("definition."): v for k, v in errors.items()},
+                    prefix="definition",
+                ),
+                "definition_errors": [
+                    v
+                    for k, v in errors.items()
+                    if k.startswith("definition") and "fillers[" not in k
+                ],
+                "redraw_url": action,
             },
         )
 
+    def get(self, request, set_pk, pk=None):
+        aset = _set(request, set_pk)
+        node = get_object_or_404(Node, pk=pk, annotation_set=aset) if pk else None
+        schema = services.schema_of(aset)
+        if "definition__template" in request.GET:  # a redraw keeps what was typed
+            values = {
+                k: v
+                for k, v in request.GET.items()
+                if k not in ("csrfmiddlewaretoken", "spans")
+            }
+            chosen = [s for s in request.GET.getlist("spans") if s.isdigit()]
+        elif node is not None:
+            values = binding.flatten(schema, policy.NODE_CLASS, node.record)
+            if node.definition:
+                flat = binding.flatten(
+                    schema, policy.NODE_DEFINITION_CLASS, node.definition
+                )
+                values.update({f"definition__{k}": v for k, v in flat.items()})
+            chosen = node.spans.values_list("pk", flat=True)
+        else:
+            values, chosen = {}, [s for s in request.GET.getlist("span") if s.isdigit()]
+            if request.GET.get("name"):
+                values["name"] = request.GET["name"]
+        return self._render(request, aset, node, values, {}, chosen)
 
-class NodeCreateView(LoginRequiredMixin, View):
-    def post(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        span_ids = _requested_span_ids(request)
-        payload, _managed = _post_payload(
-            request, "source_spans", "_source_span_pk", "_source_span_pks"
-        )
-        lsv = get_schema_view(graph.schema_version, project=project)
-        bound = lsv.bind_form_data(
-            "CausalNode", payload, excluded_slots=_NODE_MANAGED_SLOTS
-        )
-        if bound.is_valid:
-            add_ontology_errors(
-                bound,
-                _node_form_spec(lsv, project=project),
-                graph.ontology_snapshot or project.ontology_snapshot,
+    def post(self, request, set_pk, pk=None):
+        aset = _set(request, set_pk, write=True)
+        node = get_object_or_404(Node, pk=pk, annotation_set=aset) if pk else None
+        data = _posted(request)
+        if not data.get("name") and data.get("definition__template"):
+            template = warp_identifiers.node_templates(services.schema_of(aset)).get(
+                data["definition__template"]
             )
-        if not bound.is_valid:
-            current_data = dict(bound.data)
-            nodes, _ = _graph_nodes_edges(graph)
-            return _form_error_response(
-                request,
-                "annotation/partials/node_form.html",
-                {
-                    "project": project,
-                    "document": document,
-                    "graph": graph,
-                    "node_spec": _node_form_spec(lsv, project=project),
-                    "current_data": current_data,
-                    "form_errors": bound.errors,
-                    "node": None,
-                    "graph_nodes": nodes,
-                    "assignment": assignment,
-                    "can_edit": True,
-                    "excerpt_options": _grounding_options(
-                        document,
-                        request.user,
-                        target_kind="node",
-                        selected_ids=span_ids,
-                    ),
-                },
-            )
-
-        resolve_wd_curies_in_data(project, bound.data, request.POST)
-        bound.data["id"] = _auto_node_id(bound.data)
-        node = create_node(graph, bound.data, actor=request.user)
-        selected_spans = _selected_spans(
-            document,
-            request.user,
-            span_ids,
-            target_kind="node",
-            target=node,
+            if template:
+                data["name"] = services.template_name(
+                    template, _template_labels(aset, data)
+                )
+        template = warp_identifiers.node_templates(services.schema_of(aset)).get(
+            data.get("definition__template", "")
         )
-        set_node_source_spans(node, selected_spans, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            ctx["oob_refresh_excerpts"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, f'Node "{node.name}" created.')
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-class NodeEditView(LoginRequiredMixin, View):
-    def get(self, request, pk, doc_pk, node_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        node = get_object_or_404(Node, pk=node_pk, graph=graph)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        if not lsv:
-            from django.http import HttpResponse
-
-            return HttpResponse(
-                '<p class="message message-error" style="padding:1rem">'
-                "No active schema — ask an administrator to load one.</p>",
-                content_type="text/html; charset=utf-8",
-            )
-        node_spec = _node_form_spec(lsv, project=project)
-        nodes, _ = _graph_nodes_edges(graph)
-        return render(
-            request,
-            "annotation/partials/node_form.html",
-            {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "node_spec": node_spec,
-                "current_data": node.data,
-                "node": node,
-                "graph_nodes": nodes,
-                "assignment": assignment,
-                "can_edit": True,
-                "excerpt_options": _grounding_options(
-                    document,
-                    request.user,
-                    target_kind="node",
-                    target=node,
-                ),
-            },
-        )
-
-    def post(self, request, pk, doc_pk, node_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        node = get_object_or_404(Node, pk=node_pk, graph=graph)
-
-        span_ids = _requested_span_ids(request)
-        payload, _managed = _post_payload(
-            request, "source_spans", "_source_span_pk", "_source_span_pks"
-        )
-        lsv = get_schema_view(graph.schema_version, project=project)
-        bound = lsv.bind_form_data(
-            "CausalNode", payload, excluded_slots=_NODE_MANAGED_SLOTS
-        )
-        if bound.is_valid:
-            add_ontology_errors(
-                bound,
-                _node_form_spec(lsv, project=project),
-                graph.ontology_snapshot or project.ontology_snapshot,
-            )
-        if not bound.is_valid:
-            nodes, _ = _graph_nodes_edges(graph)
-            return _form_error_response(
-                request,
-                "annotation/partials/node_form.html",
-                {
-                    "project": project,
-                    "document": document,
-                    "graph": graph,
-                    "node_spec": _node_form_spec(lsv, project=project),
-                    "current_data": bound.data,
-                    "form_errors": bound.errors,
-                    "node": node,
-                    "graph_nodes": nodes,
-                    "assignment": assignment,
-                    "can_edit": True,
-                    "excerpt_options": _grounding_options(
-                        document,
-                        request.user,
-                        target_kind="node",
-                        target=node,
-                        selected_ids=span_ids,
-                    ),
-                },
-            )
-        resolve_wd_curies_in_data(project, bound.data, request.POST)
-        bound.data["id"] = node.data.get("id") or _auto_node_id(bound.data)
-        update_node(node, bound.data, actor=request.user)
-        selected_spans = _selected_spans(
-            document,
-            request.user,
-            span_ids,
-            target_kind="node",
-            target=node,
-        )
-        set_node_source_spans(node, selected_spans, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            ctx["oob_refresh_excerpts"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, f'Node "{node.name}" updated.')
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
+        if template and not data.get("entity_type"):
+            # The template says what kind of entity its nodes are, when the
+            # release's node class has that slot and the value is allowed.
+            kinds = {
+                value
+                for f in formspec.form_spec(services.schema_of(aset), policy.NODE_CLASS)
+                if f.name == "entity_type"
+                for value, _ in f.choices
+            }
+            if template.get("camo_entity_type") in kinds:
+                data["entity_type"] = template["camo_entity_type"]
+        chosen = request.POST.getlist("spans")
+        try:
+            if node is None:
+                made = services.create_node(aset, request.user, data, chosen)
+            else:
+                made = services.update_node(node, request.user, data, chosen)
+        except services.Invalid as invalid:
+            return self._render(request, aset, node, data, invalid.errors, chosen)
+        return _closed(f"Saved {made.handle} {made.name}.")
 
 
 class NodeDeleteView(LoginRequiredMixin, View):
-    def post(self, request, pk, doc_pk, node_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        node = get_object_or_404(Node, pk=node_pk, graph=graph)
-
-        name = node.name
-        delete_node(node, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            ctx["oob_refresh_excerpts"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, f'Node "{name}" deleted.')
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-# ── Edge views ────────────────────────────────────────────────────────────────
-
-
-def _edge_form_spec(lsv, ui, project=None):
-    hidden = list(ui.get("globally_hidden_slots", []))
-    if project:
-        hidden = hidden + [s for s in (project.hidden_slots or []) if s not in hidden]
-    return lsv.form_spec(
-        "CausalEdge",
-        ui_layers=ui.get("layers"),
-        ontology_routing=ui.get("ontology_routing", {}),
-        widget_overrides=ui.get("widget_overrides", {}),
-        globally_hidden_slots=hidden,
-        slot_help_texts=ui.get("slot_help_text", {}),
-    )
-
-
-def _source_doc_initial(document, graph) -> dict:
-    """Merge document bib fields (base) with any already-saved annotator data."""
-    bib: dict = {}
-    if document.doi:
-        bib["doi"] = document.doi
-    if document.title:
-        bib["title"] = document.title
-    if document.authors:
-        bib["authors"] = list(document.authors)
-    if document.year:
-        bib["year"] = document.year
-    if document.journal:
-        bib["journal"] = document.journal
-    return {**bib, **(graph.source_document or {})}
-
-
-class SourceDocumentFormView(LoginRequiredMixin, View):
-    """GET → source-document form partial (HTMX target: #form-panel)."""
-
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        if not lsv:
-            from django.http import HttpResponse
-
-            return HttpResponse(
-                '<p class="message message-error" style="padding:1rem">'
-                "No active schema — ask an administrator to load one.</p>",
-                content_type="text/html; charset=utf-8",
-            )
-        ui = _load_ui_config()
-        sd_spec = lsv.form_spec(
-            "SourceDocument",
-            ui_layers=ui.get("source_document_layers"),
-            ontology_routing=ui.get("ontology_routing", {}),
-            widget_overrides=ui.get("widget_overrides", {}),
-            globally_hidden_slots=ui.get("globally_hidden_slots", []),
-            geonames_autofill=ui.get("geonames_autofill", {}),
-            coordinate_list_fields=ui.get("coordinate_list_fields", {}),
-        )
-        initial = _source_doc_initial(document, graph)
-        return render(
-            request,
-            "annotation/partials/source_document_form.html",
-            {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "sd_spec": sd_spec,
-                "current_data": initial,
-                "assignment": assignment,
-                "geonames_configured": bool(settings.GEONAMES_USERNAME),
-            },
-        )
-
-
-class SourceDocumentSaveView(LoginRequiredMixin, View):
-    """POST → save source-document to the graph; refresh graph panel."""
-
-    def post(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        payload, _ = _post_payload(request)
-        bound = lsv.bind_form_data("SourceDocument", payload)
-        ui = _load_ui_config()
-        sd_spec = lsv.form_spec(
-            "SourceDocument",
-            ui_layers=ui.get("source_document_layers"),
-            ontology_routing=ui.get("ontology_routing", {}),
-            widget_overrides=ui.get("widget_overrides", {}),
-            globally_hidden_slots=ui.get("globally_hidden_slots", []),
-            geonames_autofill=ui.get("geonames_autofill", {}),
-            coordinate_list_fields=ui.get("coordinate_list_fields", {}),
-        )
-        if bound.is_valid:
-            add_ontology_errors(
-                bound,
-                sd_spec,
-                graph.ontology_snapshot or project.ontology_snapshot,
-            )
-
-        if not bound.is_valid:
-            return _form_error_response(
-                request,
-                "annotation/partials/source_document_form.html",
-                {
-                    "project": project,
-                    "document": document,
-                    "graph": graph,
-                    "sd_spec": sd_spec,
-                    "current_data": dict(bound.data),
-                    "form_errors": bound.errors,
-                    "assignment": assignment,
-                    "geonames_configured": bool(settings.GEONAMES_USERNAME),
-                },
-            )
-
-        data = _preprocess_source_document(bound.data)
-        update_graph_source_document(graph, data, actor=request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, "Source document saved.")
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-class EdgeFormView(LoginRequiredMixin, View):
-    """GET → edge form partial (HTMX target: #form-panel)."""
-
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        if not lsv:
-            from django.http import HttpResponse
-
-            return HttpResponse(
-                '<p class="message message-error" style="padding:1rem">'
-                "No active schema — ask an administrator to load one.</p>",
-                content_type="text/html; charset=utf-8",
-            )
-        ui = _load_ui_config()
-        edge_spec = _edge_form_spec(lsv, ui, project=project)
-        nodes, _ = _graph_nodes_edges(graph)
-
-        selected_ids = _query_span_ids(request)
-        selected_spans = _selected_spans(
-            document,
-            request.user,
-            selected_ids,
-            target_kind="edge",
-        )
-        prefill: dict = {}
-        if selected_spans:
-            prefill["original_sentence"] = _excerpt_text(selected_spans)
-
-        return render(
-            request,
-            "annotation/partials/edge_form.html",
-            {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "edge_spec": edge_spec,
-                "current_data": prefill,
-                "edge": None,
-                "graph_nodes": nodes,
-                "assignment": assignment,
-                "can_edit": True,
-                "excerpt_options": _grounding_options(
-                    document,
-                    request.user,
-                    target_kind="edge",
-                    selected_ids=selected_ids,
-                ),
-            },
-        )
-
-
-class EdgeCreateView(LoginRequiredMixin, View):
-    def post(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-
-        span_ids = _requested_span_ids(request)
-        payload, managed = _post_payload(
-            request,
-            "_source_span_pk",
-            "_source_span_pks",
-            "source_spans",
-            "subject",
-            "object",
-        )
-        subject_id = managed["subject"]
-        object_id = managed["object"]
-
-        if not subject_id or not object_id:
-            if _is_htmx(request):
-                return JsonResponse(
-                    {"error": "Subject and object nodes are required."}, status=400
-                )
-            messages.error(request, "Subject and object nodes are required.")
-            return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-        subject = get_object_or_404(Node, graph=graph, node_id=subject_id)
-        object_node = get_object_or_404(Node, graph=graph, node_id=object_id)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        bound = lsv.bind_form_data(
-            "CausalEdge", payload, excluded_slots=_EDGE_MANAGED_SLOTS
-        )
-        if bound.is_valid:
-            add_ontology_errors(
-                bound,
-                _edge_form_spec(lsv, _load_ui_config(), project=project),
-                graph.ontology_snapshot or project.ontology_snapshot,
-            )
-        if not bound.is_valid:
-            current_data = dict(bound.data)
-            current_data.update({"subject": subject_id, "object": object_id})
-            nodes, _ = _graph_nodes_edges(graph)
-            return _form_error_response(
-                request,
-                "annotation/partials/edge_form.html",
-                {
-                    "project": project,
-                    "document": document,
-                    "graph": graph,
-                    "edge_spec": _edge_form_spec(
-                        lsv, _load_ui_config(), project=project
-                    ),
-                    "current_data": current_data,
-                    "form_errors": bound.errors,
-                    "edge": None,
-                    "graph_nodes": nodes,
-                    "assignment": assignment,
-                    "can_edit": True,
-                    "excerpt_options": _grounding_options(
-                        document,
-                        request.user,
-                        target_kind="edge",
-                        selected_ids=span_ids,
-                    ),
-                },
-            )
-        bound.data["id"] = _auto_edge_id()
-        edge = create_edge(graph, subject, object_node, bound.data, actor=request.user)
-        selected_spans = _selected_spans(
-            document,
-            request.user,
-            span_ids,
-            target_kind="edge",
-            target=edge,
-        )
-        set_edge_source_spans(edge, selected_spans, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            ctx["oob_refresh_excerpts"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, "Edge created.")
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-class EdgeEditView(LoginRequiredMixin, View):
-    def get(self, request, pk, doc_pk, edge_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        if not lsv:
-            from django.http import HttpResponse
-
-            return HttpResponse(
-                '<p class="message message-error" style="padding:1rem">'
-                "No active schema — ask an administrator to load one.</p>",
-                content_type="text/html; charset=utf-8",
-            )
-        ui = _load_ui_config()
-        edge_spec = _edge_form_spec(lsv, ui, project=project)
-        nodes, _ = _graph_nodes_edges(graph)
-
-        # Merge node IDs into data for node_picker pre-selection
-        current_data = dict(edge.data)
-        current_data["subject"] = edge.subject.node_id
-        current_data["object"] = edge.object.node_id
-
-        return render(
-            request,
-            "annotation/partials/edge_form.html",
-            {
-                "project": project,
-                "document": document,
-                "graph": graph,
-                "edge_spec": edge_spec,
-                "current_data": current_data,
-                "edge": edge,
-                "graph_nodes": nodes,
-                "assignment": assignment,
-                "can_edit": True,
-                "excerpt_options": _grounding_options(
-                    document,
-                    request.user,
-                    target_kind="edge",
-                    target=edge,
-                ),
-            },
-        )
-
-    def post(self, request, pk, doc_pk, edge_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
-
-        span_ids = _requested_span_ids(request)
-        payload, managed = _post_payload(
-            request,
-            "_source_span_pk",
-            "_source_span_pks",
-            "source_spans",
-            "subject",
-            "object",
-        )
-        subject_id = managed["subject"]
-        object_id = managed["object"]
-
-        subject = (
-            get_object_or_404(Node, graph=graph, node_id=subject_id)
-            if subject_id
-            else None
-        )
-        object_node = (
-            get_object_or_404(Node, graph=graph, node_id=object_id)
-            if object_id
-            else None
-        )
-
-        lsv = get_schema_view(graph.schema_version, project=project)
-        bound = lsv.bind_form_data(
-            "CausalEdge", payload, excluded_slots=_EDGE_MANAGED_SLOTS
-        )
-        if bound.is_valid:
-            add_ontology_errors(
-                bound,
-                _edge_form_spec(lsv, _load_ui_config(), project=project),
-                graph.ontology_snapshot or project.ontology_snapshot,
-            )
-        if not bound.is_valid:
-            current_data = dict(bound.data)
-            current_data.update(
-                {
-                    "subject": subject_id or edge.subject.node_id,
-                    "object": object_id or edge.object.node_id,
-                }
-            )
-            nodes, _ = _graph_nodes_edges(graph)
-            return _form_error_response(
-                request,
-                "annotation/partials/edge_form.html",
-                {
-                    "project": project,
-                    "document": document,
-                    "graph": graph,
-                    "edge_spec": _edge_form_spec(
-                        lsv, _load_ui_config(), project=project
-                    ),
-                    "current_data": current_data,
-                    "form_errors": bound.errors,
-                    "edge": edge,
-                    "graph_nodes": nodes,
-                    "assignment": assignment,
-                    "can_edit": True,
-                    "excerpt_options": _grounding_options(
-                        document,
-                        request.user,
-                        target_kind="edge",
-                        target=edge,
-                        selected_ids=span_ids,
-                    ),
-                },
-            )
-        bound.data["id"] = edge.data.get("id") or _auto_edge_id()
-        update_edge(
-            edge,
-            bound.data,
-            subject=subject,
-            object_node=object_node,
-            actor=request.user,
-        )
-        selected_spans = _selected_spans(
-            document,
-            request.user,
-            span_ids,
-            target_kind="edge",
-            target=edge,
-        )
-        set_edge_source_spans(edge, selected_spans, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            ctx["oob_clear_form"] = True
-            ctx["oob_refresh_excerpts"] = True
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        messages.success(request, "Edge updated.")
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-class EdgeAdvanceView(LoginRequiredMixin, View):
-    def post(self, request, pk, doc_pk, edge_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
-        edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
-
-        advance_edge_status(edge, request.user)
-
-        if _is_htmx(request):
-            ctx = _graph_panel_ctx(project, document, graph, assignment)
-            return render(request, "annotation/partials/graph_panel.html", ctx)
-
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-# ── Session heartbeat ─────────────────────────────────────────────────────────
-
-
-class HeartbeatView(LoginRequiredMixin, View):
-    def post(self, request, session_pk):
-        session = get_object_or_404(
-            WorkSession.objects.select_related("assignment"),
-            pk=session_pk,
-            annotator=request.user,
-        )
-
+    def post(self, request, set_pk, pk):
+        aset = _set(request, set_pk, write=True)
+        node = get_object_or_404(Node, pk=pk, annotation_set=aset)
         try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
-            return JsonResponse({"error": "Invalid JSON"}, status=400)
+            services.delete_node(node, request.user)
+        except services.Invalid as invalid:
+            return HttpResponse(f'<p class="form-error">{escape(invalid)}</p>')
+        return _closed(f"{node.handle} deleted.")
 
-        if not isinstance(data, dict):
-            return JsonResponse({"error": "JSON body must be an object"}, status=400)
-        if session.ended_at is not None:
-            return JsonResponse({"error": "Session has already ended"}, status=409)
-        if not assignment_is_editable(session.assignment):
-            return JsonResponse({"error": "Assignment is read-only"}, status=409)
 
+# ── supporting records ───────────────────────────────────────────────────────
+
+
+class RecordFormView(LoginRequiredMixin, View):
+    """A new record in a collection (`collection`), or an existing one (`pk`)."""
+
+    def _collection(self, aset, name):
         try:
-            active_delta = _nonnegative_int(data.get("active_delta", 0))
-            idle_delta = _nonnegative_int(data.get("idle_delta", 0))
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {"error": "Time deltas must be non-negative integers"}, status=400
-            )
-        ended = data.get("ended", False)
-        if not isinstance(ended, bool):
-            return JsonResponse({"error": "ended must be a boolean"}, status=400)
+            return services.collection_of(services.schema_of(aset), name)
+        except services.Invalid:
+            raise Http404
 
-        heartbeat(session, active_delta, idle_delta)
-        if ended:
-            close_session(session)
-
-        return JsonResponse({"ok": True, "active_seconds": session.active_seconds})
-
-
-def _nonnegative_int(value) -> int:
-    if isinstance(value, bool):
-        raise TypeError
-    parsed = int(value)
-    if parsed < 0:
-        raise ValueError
-    return parsed
-
-
-# ── Submit assignment ─────────────────────────────────────────────────────────
-
-
-class SubmitAnnotationView(LoginRequiredMixin, View):
-    def post(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_annotation_assignment(document, request.user)
-
-        submittable = {
-            Assignment.STATUS_ASSIGNED,
-            Assignment.STATUS_IN_PROGRESS,
-            Assignment.STATUS_RETURNED,
-        }
-
-        valid = True
-        validation_messages = []
-        if assignment.status in submittable:
-            graph = _get_user_graph_or_404(document, request.user, assignment)
-            valid, validation_messages = validate_graph_data(
-                serialize_graph(graph), graph.schema_version.linkml_yaml
-            )
-
-        # Close all open sessions
-        for s in WorkSession.objects.filter(
-            assignment=assignment, ended_at__isnull=True
-        ):
-            close_session(s)
-
-        if assignment.status in submittable:
-            old_status = assignment.status
-            assignment.status = Assignment.STATUS_SUBMITTED
-            assignment.has_validation_issues = not valid
-            assignment.validation_issues = [] if valid else validation_messages
-            assignment.save(
-                update_fields=["status", "has_validation_issues", "validation_issues"]
-            )
-            emit_audit(
-                request.user,
-                "assignment.submit",
-                "Assignment",
-                assignment.pk,
-                {
-                    "from": old_status,
-                    "to": assignment.status,
-                    "validation_valid": valid,
-                },
-            )
-            messages.success(request, "Work submitted for review.")
+    def _render(self, request, aset, collection, made, values, errors):
+        schema = services.schema_of(aset)
+        if made is None:
+            action = reverse("annotation-record-new", args=[aset.pk, collection.name])
+            title = f"New record: {formspec.label(collection.name).lower()}"
         else:
-            messages.info(
-                request, f"Assignment is already {assignment.get_status_display()}."
-            )
+            action = reverse("annotation-record", args=[aset.pk, made.pk])
+            title = f"{formspec.label(collection.name)} · {made.label or made.handle}"
+        return _form(
+            request,
+            aset,
+            title=title,
+            action=action,
+            fields=formspec.form_spec(schema, collection.class_name),
+            values=values,
+            errors=errors,
+            delete_url=(
+                reverse("annotation-record-delete", args=[aset.pk, made.pk])
+                if made
+                else None
+            ),
+            notes=[schema.class_description(collection.class_name)],
+        )
 
+    def get(self, request, set_pk, collection=None, pk=None):
+        aset = _set(request, set_pk)
+        made = None
+        if pk is not None:
+            made = get_object_or_404(SupportingRecord, pk=pk, annotation_set=aset)
+            collection = made.collection
+        found = self._collection(aset, collection)
+        values = (
+            binding.flatten(services.schema_of(aset), found.class_name, made.record)
+            if made
+            else {}
+        )
+        return self._render(request, aset, found, made, values, {})
+
+    def post(self, request, set_pk, collection=None, pk=None):
+        aset = _set(request, set_pk, write=True)
+        made = None
+        if pk is not None:
+            made = get_object_or_404(SupportingRecord, pk=pk, annotation_set=aset)
+            collection = made.collection
+        found = self._collection(aset, collection)
+        data = _posted(request)
+        try:
+            if made is None:
+                saved = services.create_record(aset, request.user, found.name, data)
+            else:
+                saved = services.update_record(made, request.user, data)
+        except services.Invalid as invalid:
+            return self._render(request, aset, found, made, data, invalid.errors)
+        return _closed(f"Saved {saved.label or saved.handle}.")
+
+
+class RecordDeleteView(LoginRequiredMixin, View):
+    def post(self, request, set_pk, pk):
+        aset = _set(request, set_pk, write=True)
+        made = get_object_or_404(SupportingRecord, pk=pk, annotation_set=aset)
+        try:
+            services.delete_record(made, request.user)
+        except services.Invalid as invalid:
+            return HttpResponse(f'<p class="form-error">{escape(invalid)}</p>')
+        return _closed("Record deleted.")
+
+
+# ── terms ────────────────────────────────────────────────────────────────────
+
+
+class TermLookupView(LoginRequiredMixin, View):
+    """GET ?target=&q=&online=0|1 → terms.lookup as JSON."""
+
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        try:
+            found = terms.lookup(
+                services.schema_of(aset),
+                request.GET.get("target", ""),
+                request.GET.get("q", ""),
+                online=request.GET.get("online") == "1",
+            )
+        except LookupError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        return JsonResponse(found)
+
+
+class TermSelectView(LoginRequiredMixin, View):
+    """POST {id, label, source, target}: a term chosen from a lookup."""
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        try:
+            services.select_term(aset, request.user, request.POST)
+        except services.Invalid as invalid:
+            return JsonResponse({"errors": invalid.errors}, status=400)
+        return JsonResponse({"ok": True})
+
+
+# ── WARP's checks of the whole set, submission, export ──────────────────────
+
+
+def check_context(request, aset) -> dict:
+    schema = services.schema_of(aset)
+    return {
+        "aset": aset,
+        "check": aset.check_result or {},
+        "running": aset.check_status
+        in (AnnotationSet.CHECK_PENDING, AnnotationSet.CHECK_RUNNING),
+        "current": checking.is_current(aset, schema) if aset.check_result else False,
+        "can_request": aset.assignment.annotator_id == request.user.pk
+        or _is_reviewer(aset.assignment.project, request.user),
+    }
+
+
+class SetCheckView(LoginRequiredMixin, View):
+    """GET the state of WARP's checks of the set; POST asks for them again."""
+
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        return render(
+            request, "annotation/_set_check.html", check_context(request, aset)
+        )
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk)
+        checking.request(aset, request.user)
+        return render(
+            request, "annotation/_set_check.html", check_context(request, aset)
+        )
+
+
+class SubmitView(LoginRequiredMixin, View):
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        issues = services.submit(aset, request.user)
+        if issues:
+            messages.warning(
+                request,
+                "Submitted for review. Your reviewer will see: "
+                + "; ".join(issues[:5]),
+            )
+        else:
+            messages.success(request, "Submitted for review.")
         return redirect("my-queue")
 
 
-# ── Reviewer views (Phase 7) ─────────────────────────────────────────────────
+class ExportView(LoginRequiredMixin, View):
+    """GET ?gold=1: the set's StatementSet, or why it cannot be written."""
 
-
-def _require_reviewer_or_admin(request, project):
-    if request.user.is_superuser:
-        return
-    try:
-        m = ProjectMembership.objects.get(project=project, user=request.user)
-        if m.role not in (
-            ProjectMembership.ROLE_REVIEWER,
-            ProjectMembership.ROLE_ADMIN,
-        ):
-            raise PermissionDenied
-    except ProjectMembership.DoesNotExist:
-        raise PermissionDenied
-
-
-class ReviewDocumentView(LoginRequiredMixin, View):
-    """Reviewer/admin view: all annotators' graphs for one document."""
-
-    def get(self, request, pk, doc_pk):
-        from django.db.models import Sum
-
-        project = get_object_or_404(Project, pk=pk)
-        _require_reviewer_or_admin(request, project)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-
-        assignments = (
-            Assignment.objects.filter(document=document)
-            .select_related("annotator", "graph")
-            .order_by("assigned_at")
-        )
-
-        annotator_data = []
-        for assignment in assignments:
-            graph = assignment.graph
-            nodes, edges = _graph_nodes_edges(graph) if graph else ([], [])
-            active = (
-                WorkSession.objects.filter(assignment=assignment).aggregate(
-                    Sum("active_seconds")
-                )["active_seconds__sum"]
-                or 0
-            )
-            annotator_data.append(
-                {
-                    "assignment": assignment,
-                    "graph": graph,
-                    "nodes": nodes,
-                    "edges": edges,
-                    "active_seconds": active,
-                    "active_minutes": round(active / 60, 1),
-                }
-            )
-
-        is_admin = (
-            request.user.is_superuser
-            or ProjectMembership.objects.filter(
-                project=project, user=request.user, role=ProjectMembership.ROLE_ADMIN
-            ).exists()
-        )
-
-        return render(
-            request,
-            "annotation/review_document.html",
-            {
-                "project": project,
-                "document": document,
-                "annotator_data": annotator_data,
-                "is_admin": is_admin,
-            },
-        )
-
-
-class ReturnAssignmentView(LoginRequiredMixin, View):
-    """Return submitted work to its annotator for further editing."""
-
-    def post(self, request, pk, doc_pk, assignment_pk):
-        project = get_object_or_404(Project, pk=pk)
-        _require_reviewer_or_admin(request, project)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = get_object_or_404(
-            Assignment,
-            pk=assignment_pk,
-            project=project,
-            document=document,
-        )
-
-        if assignment.status == Assignment.STATUS_SUBMITTED:
-            assignment.status = Assignment.STATUS_RETURNED
-            assignment.save(update_fields=["status"])
-            emit_audit(
-                request.user,
-                "assignment.return",
-                "Assignment",
-                assignment.pk,
-                {
-                    "from": Assignment.STATUS_SUBMITTED,
-                    "to": Assignment.STATUS_RETURNED,
-                },
-            )
-            messages.success(
-                request,
-                f"Returned the assignment to {assignment.annotator.username}.",
-            )
-        else:
-            messages.info(
-                request,
-                "Only submitted assignments can be returned for editing.",
-            )
-
-        return redirect("review-document", pk=project.pk, doc_pk=document.pk)
-
-
-class AdjudicateEdgeView(LoginRequiredMixin, View):
-    """POST: reviewer advances a specific graph's edge (complete→reviewed or reviewed→gold)."""
-
-    def post(self, request, pk, doc_pk, graph_pk, edge_pk):
-        project = get_object_or_404(Project, pk=pk)
-        _require_reviewer_or_admin(request, project)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        graph = get_object_or_404(CausalGraph, pk=graph_pk, document=document)
-        edge = get_object_or_404(Edge, pk=edge_pk, graph=graph)
-
-        adjudicate_edge(edge, request.user)
-
-        return redirect("review-document", pk=pk, doc_pk=doc_pk)
-
-
-# ── Schema demo (Phase 2 acceptance helper) ───────────────────────────────────
-
-
-class SchemaDemoView(LoginRequiredMixin, View):
-    def get(self, request):
-        schema_version, lsv = _get_active_schema()
-        if not lsv:
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        gold_only = request.GET.get("gold") == "1"
+        try:
+            payload, name = checking.export(aset, request.user, gold_only=gold_only)
+        except checking.ExportError as exc:
             return render(
-                request, "annotation/schema_demo.html", {"schema_version": None}
+                request,
+                "annotation/export_refused.html",
+                {
+                    "aset": aset,
+                    "error": exc,
+                    "document": aset.assignment.document,
+                    "project": aset.assignment.project,
+                },
+                status=409,
             )
-
-        ui = _load_ui_config()
-        edge_spec = _edge_form_spec(lsv, ui)
-        node_spec = _node_form_spec(lsv)
-
-        return render(
-            request,
-            "annotation/schema_demo.html",
-            {
-                "schema_version": schema_version,
-                "edge_spec": edge_spec,
-                "node_spec": node_spec,
-                "all_classes": lsv.class_names(),
-            },
-        )
-
-
-# ── Legacy stub (redirects to Phase 5 surface) ───────────────────────────────
+        response = HttpResponse(payload, content_type="application/yaml")
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
 
 
 class GraphView(LoginRequiredMixin, View):
-    def get(self, request, pk, doc_pk):
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-    def post(self, request, pk, doc_pk):
-        return redirect("annotate", pk=pk, doc_pk=doc_pk)
-
-
-# ── GeoNames lookup endpoint ─────────────────────────────────────────────────────
-
-
-class GeoNamesLookupView(LoginRequiredMixin, View):
-    """Look up country/state from coordinates using GeoNames API."""
-
-    def get(self, request, pk, doc_pk):
-        project = get_object_or_404(Project, pk=pk)
-        document = get_object_or_404(Document, pk=doc_pk, project=project)
-        require_editable_assignment(document, request.user)
-
-        latitude = request.GET.get("latitude")
-        longitude = request.GET.get("longitude")
-
-        if not latitude or not longitude:
-            return JsonResponse(
-                {"error": "latitude and longitude parameters are required"}, status=400
-            )
-
-        try:
-            lat = float(latitude)
-            lon = float(longitude)
-        except (ValueError, TypeError):
-            return JsonResponse({"error": "Invalid coordinates"}, status=400)
-
-        if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-            return JsonResponse({"error": "Coordinates out of range"}, status=400)
-
-        from apps.annotation.utils import get_geographic_context
-
-        username = (
-            request.GET.get("username")
-            or request.session.get("geonames_username")
-            or settings.GEONAMES_USERNAME
-            or None
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        found = graph.payload(aset)
+        return render(
+            request,
+            "annotation/_graph.html",
+            {"aset": aset, "payload": found, "empty": not found["nodes"]},
         )
-        geo = get_geographic_context(lat, lon, username)
-
-        return JsonResponse(geo)
 
 
-# ── Auto-save endpoint ───────────────────────────────────────────────────────────
+# ── workbook ─────────────────────────────────────────────────────────────────
 
 
-class AutoSaveView(LoginRequiredMixin, View):
-    """Auto-save annotation form data via PATCH requests."""
+def _upload_path(aset, sha256: str) -> Path:
+    return (
+        Path(settings.MEDIA_ROOT)
+        / "annotation_imports"
+        / str(aset.pk)
+        / f"{sha256}.xlsx"
+    )
 
-    def patch(self, request, pk, doc_pk, annotation_type, annotation_id=None):
-        """Save a single field update without reloading the full form."""
+
+class WorkbookExportView(LoginRequiredMixin, View):
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        payload, name = workbook.export(aset)
+        response = HttpResponse(
+            payload,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
+
+
+class WorkbookImportView(LoginRequiredMixin, View):
+    """GET the upload form; POST a workbook to see what importing it does."""
+
+    def _page(self, request, aset, **extra):
+        return render(
+            request,
+            "annotation/workbook_import.html",
+            {
+                "aset": aset,
+                "project": aset.assignment.project,
+                "document": aset.assignment.document,
+                **extra,
+            },
+        )
+
+    def get(self, request, set_pk):
+        return self._page(request, _set(request, set_pk, write=True))
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        upload = request.FILES.get("workbook")
+        if upload is None:
+            return self._page(request, aset, error="Choose a workbook to upload.")
+        if upload.size > settings.MAX_WORKBOOK_UPLOAD_BYTES:
+            return self._page(request, aset, error="That file is too large.")
+        content = upload.read()
+        planned = workbook.plan(aset, content)
+        if planned.get("sha256"):
+            path = _upload_path(aset, planned["sha256"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for older in path.parent.glob("*.xlsx"):  # one waiting upload per set
+                older.unlink(missing_ok=True)
+            path.write_bytes(content)
+        return self._page(request, aset, plan=planned)
+
+
+class WorkbookApplyView(LoginRequiredMixin, View):
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        sha256 = request.POST.get("sha256", "")
+        path = (
+            _upload_path(aset, sha256)
+            if re.fullmatch(r"[0-9a-f]{64}", sha256)
+            else None
+        )
+        if path is None or not path.exists():
+            messages.error(request, "Upload the workbook again: it is no longer here.")
+            return redirect("annotation-workbook-import", aset.pk)
+        try:
+            done = workbook.apply(aset, request.user, path.read_bytes())
+        except workbook.ImportRefused as refused:
+            messages.error(request, f"Nothing was imported: {refused}")
+            return redirect("annotation-workbook-import", aset.pk)
+        path.unlink(missing_ok=True)
+        counts = done["counts"]
+        messages.success(
+            request, f"Imported: {counts['add']} added, {counts['update']} updated."
+        )
+        assignment = aset.assignment
+        return redirect("annotate", assignment.project_id, assignment.document_id)
+
+
+# ── review ───────────────────────────────────────────────────────────────────
+
+REVIEWABLE = (Assignment.STATUS_SUBMITTED, Assignment.STATUS_REVIEWED)
+
+
+class ReviewDocumentView(LoginRequiredMixin, View):
+    """Every manual annotation of a document, for a reviewer or admin: each
+    statement as WARP renders it, its checks, and the review actions."""
+
+    def get(self, request, pk, doc_pk):
         project = get_object_or_404(Project, pk=pk)
         document = get_object_or_404(Document, pk=doc_pk, project=project)
-        assignment = require_editable_assignment(document, request.user)
-        graph = _get_user_graph_or_404(document, request.user, assignment)
+        if not _is_reviewer(project, request.user):
+            raise PermissionDenied
+        annotations = []
+        for assignment in (
+            Assignment.objects.filter(document=document, workflow=Workflow.MANUAL)
+            .select_related("annotator")
+            .order_by("annotator__username")
+        ):
+            aset = AnnotationSet.objects.filter(assignment=assignment).first()
+            entry = {"assignment": assignment, "aset": aset, "statements": []}
+            if aset is not None:
+                nodes = {n.handle: n.name for n in aset.nodes.all()}
+                by_statement = (aset.check_result or {}).get("by_statement") or {}
+                for statement in aset.statements.prefetch_related("spans"):
+                    statement.label = statement_label(statement, nodes)
+                    statement.warp_messages = by_statement.get(statement.handle, [])
+                    statement.rendering_current = checking.rendering_is_current(
+                        statement
+                    )
+                    entry["statements"].append(statement)
+                entry.update(check_context(request, aset))
+            entry["reviewable"] = assignment.status in REVIEWABLE
+            annotations.append(entry)
+        return render(
+            request,
+            "annotation/review.html",
+            {"project": project, "document": document, "annotations": annotations},
+        )
 
-        if not _is_htmx(request):
-            return JsonResponse({"error": "Only HTMX requests allowed"}, status=400)
 
+def _reviewed_set(request, set_pk) -> AnnotationSet:
+    aset = _set(request, set_pk)
+    if not _is_reviewer(aset.assignment.project, request.user):
+        raise PermissionDenied
+    return aset
+
+
+class ReviewStatementView(LoginRequiredMixin, View):
+    """POST to=reviewed|gold|draft on one statement of a submitted set."""
+
+    def post(self, request, set_pk, pk):
+        aset = _reviewed_set(request, set_pk)
+        statement = get_object_or_404(Statement, pk=pk, annotation_set=aset)
+        message = ""
+        if aset.assignment.status not in REVIEWABLE:
+            message = "Statements are reviewed once the annotation is submitted."
+        else:
+            try:
+                services.advance(
+                    statement,
+                    request.user,
+                    request.POST.get("to", ""),
+                    as_role=services.REVIEWER,
+                )
+            except services.Invalid as invalid:
+                message = "; ".join(invalid.errors.values())
+        statement.refresh_from_db()
+        nodes = {n.handle: n.name for n in aset.nodes.all()}
+        statement.label = statement_label(statement, nodes)
+        statement.warp_messages = (
+            (aset.check_result or {}).get("by_statement") or {}
+        ).get(statement.handle, [])
+        statement.rendering_current = checking.rendering_is_current(statement)
+        return render(
+            request,
+            "annotation/_review_statement.html",
+            {
+                "aset": aset,
+                "statement": statement,
+                "message": message,
+                "reviewable": True,
+            },
+        )
+
+
+class ReviewDecisionView(LoginRequiredMixin, View):
+    """POST decision=reviewed|returned on a submitted assignment."""
+
+    def post(self, request, set_pk):
+        aset = _reviewed_set(request, set_pk)
+        assignment = aset.assignment
         try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
-            return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-        if not isinstance(data, dict):
-            return JsonResponse(
-                {"error": "Request body must be a JSON object"}, status=400
+            services.decide(
+                assignment,
+                request.user,
+                request.POST.get("decision", ""),
+                request.POST.get("note", ""),
             )
-
-        if annotation_type == "node":
-            from django.utils import timezone
-
-            node = get_object_or_404(Node, pk=annotation_id, graph=graph)
-            node.data = {**node.data, **data}
-            node.save(update_fields=["data"])
-            return JsonResponse({"ok": True, "last_saved": timezone.now().isoformat()})
-
-        elif annotation_type == "edge":
-            edge = get_object_or_404(Edge, pk=annotation_id, graph=graph)
-            edge.data = {**edge.data, **data}
-            edge.save(update_fields=["data"])
-            return JsonResponse({"ok": True, "last_saved": edge.updated_at.isoformat()})
-
-        return JsonResponse({"error": "Invalid annotation type"}, status=400)
+            messages.success(request, "Decision recorded.")
+        except services.Invalid as invalid:
+            messages.error(request, "; ".join(invalid.errors.values()))
+        return redirect(
+            "review-document", assignment.project_id, assignment.document_id
+        )

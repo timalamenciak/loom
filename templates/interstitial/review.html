@@ -1,0 +1,140 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ document.title|truncatechars:60 }} — Interstitial sentences — Loom</title>
+  <link rel="stylesheet" href="{% static 'interstitial/review.css' %}">
+  <script src="{% static 'interstitial/review.js' %}" defer></script>
+  <style>
+    .loom-bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#193d2e;color:#e8f3ec;padding:10px 28px;font-size:14px}
+    .loom-bar a{color:#b7e4c7}.loom-bar form{margin:0}.loom-bar button{padding:6px 14px}
+    .loom-bar .session-status{color:#b7e4c7;font-size:12px}
+    .notice{background:#fff7e7;color:#8c541d;border:1px solid #f0d9a8;border-radius:8px;padding:12px 16px;margin-bottom:18px}
+    .notice.ok{background:#e0eee5;color:#20543d;border-color:#b7d8c3}
+  </style>
+</head>
+<body data-api="{% url 'interstitial-review' assignment.pk %}api" data-paper="{{ paper.identifier }}">
+<div class="loom-bar">
+  <span><a href="{% url 'my-queue' %}">My queue</a> ›
+    <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> ›
+    {{ document.title|truncatechars:70 }}</span>
+  <span>
+    {% if session %}
+    <span title="Counts only while this tab is active and you are working">Annotation time:
+      <strong id="session-timer-display">{{ session.active_seconds }}s</strong></span>
+    <span id="session-status" class="session-status"></span>
+    <button id="session-pause-btn" type="button" onclick="SessionTimer.toggle()">Pause timer</button>
+    {% endif %}
+  </span>
+  {% if editable %}
+  <form method="post" action="{% url 'interstitial-submit' assignment.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="primary" title="Every sentence not ignored must be verified and have an accepted annotation">Submit for review</button>
+  </form>
+  {% else %}
+  <span>{{ assignment.get_status_display }}</span>
+  {% endif %}
+</div>
+<main>
+  <header><p class="eyebrow">LOOM · INTERSTITIAL SENTENCES</p>
+    <h1>Interstitial sentences</h1>
+    <p class="intro">Extract the findings. Check the wording. Annotate with WARP, then review each annotation.</p>
+  </header>
+  {% for message in messages %}<div class="notice{% if message.tags == 'success' %} ok{% endif %}">{{ message }}</div>{% endfor %}
+  {% if return_note %}<div class="notice" role="note"><strong>Returned for more work</strong>{% if return_note.by %} by {{ return_note.by }}{% endif %}, {{ return_note.at|date:"Y-m-d" }}.
+    {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}</div>{% endif %}
+  {% if not editable %}<div class="notice">This assignment is {{ assignment.get_status_display|lower }}. It is read-only unless a reviewer returns it.</div>{% endif %}
+  <div id="error" role="alert" hidden></div>
+  <section id="setup" class="panel setup">
+    <div>
+      <h2><span class="step">1</span> Set predicate group</h2>
+      <p class="muted">The PDF is this document's, attached in Loom.</p>
+      {# The stand-alone tool's upload control; the paper comes from the document here. #}
+      <label id="drop" for="pdf" hidden><input id="pdf" type="file" accept=".pdf,application/pdf"></label>
+      <div id="predicate-group-panel">
+        <label for="predicate-group">Predicate group</label>
+        <select id="predicate-group"><option value="" disabled selected>Choose a sentence type…</option></select>
+        <p id="predicate-group-note" class="muted"></p>
+      </div>
+      {% if editable %}
+      <form id="restart" method="post" action="{% url 'interstitial-restart' assignment.pk %}" hidden
+            onsubmit="return confirm('Start this paper again from the PDF? Its sentences and annotations will no longer count for this assignment (they stay in the project\'s records), and you will generate and check them again.')">
+        {% csrf_token %}
+        <button type="submit" title="Start again from the PDF to choose another predicate group, heading method or sections">Start again</button>
+      </form>
+      {% endif %}
+    </div>
+    <div class="resume" hidden><label for="documents">Paper</label>
+      <select id="documents"><option value="">Choose a paper…</option></select>
+      <p id="schema-version" class="muted"></p>
+    </div>
+  </section>
+  <section id="document" hidden>
+    <div class="document-heading"><h2 id="filename"></h2><span id="saved" class="muted">Saved</span></div>
+    <div id="progress" role="status" aria-live="polite"><span id="activity" hidden></span><span id="message"></span></div>
+    <section id="conversion-panel" class="panel">
+      <h2><span class="step">2</span> Convert PDF</h2>
+      <p class="muted">Choose the heading detection method, then convert the PDF to identify its sections.</p>
+      <div class="conversion">
+        <div><label for="conversion">Heading levels</label><select id="conversion"></select></div>
+        <button id="convert" class="primary">Convert PDF</button>
+      </div>
+    </section>
+    <section id="source" class="panel source" hidden>
+      <div class="review-heading"><h2>Source document</h2><span id="source-match" class="muted"></span></div>
+      <dl id="source-fields"></dl>
+      <div id="source-warnings"></div>
+    </section>
+    <section id="sections" class="panel" hidden>
+      <div class="review-heading"><h2><span class="step">3</span> Select sections &amp; generate sentences</h2>
+        <span id="section-counts" class="muted"></span></div>
+      <p id="section-note" class="muted"></p>
+      <div id="section-list" role="group" aria-label="Sections to synthesize"></div>
+      <div class="actions">
+        <button id="sections-default" hidden>Reset to default</button>
+        <button id="sections-findings" hidden>Findings only</button>
+        <button id="sections-all" hidden>Select all</button>
+      </div>
+      <div class="stage-action">
+        <label for="extract-model">Sentence generation model</label><select id="extract-model"></select>
+        <button id="extract" class="primary">Generate sentences</button>
+      </div>
+    </section>
+    <div class="review-heading"><h2><span class="step">4</span> Verify or modify sentences</h2><span id="counts" class="muted"></span></div>
+    <p id="empty" class="muted">Generate sentences to start reviewing. Only verified sentences will be annotated.</p>
+    <p id="alignment-note" class="muted" hidden><span id="alignment-counts"></span>
+      <button id="align" title="Propose semantic alignments for every sentence again: which source characters became which sentence characters, and what was done to them">Propose alignments again</button></p>
+    <p id="judgement-note" class="muted" hidden><span id="judgement-counts"></span>
+      <label for="judge-model">Judge model</label><select id="judge-model"></select>
+      <button id="judge" title="Ask the judge model to read every sentence against the passage it was written from, and every annotation against its sentence. A verdict is advice for you: nothing is verified, accepted, rejected or reworded by it">Judge again</button></p>
+    <div id="findings"></div>
+    <section id="annotation-panel" class="panel">
+      <h2><span class="step">5</span> Annotate verified statements</h2>
+      <p class="muted">Verify the sentences above, then annotate them using the selected predicate group.</p>
+      <label id="annotate-label" for="annotate-model">WARP annotation model</label><select id="annotate-model"></select>
+      <button id="annotate" class="primary">Annotate verified statements</button>
+    </section>
+    <div id="annotation-results"></div>
+    <section id="assembly" class="panel assembly"></section>
+    <section id="download-panel" class="panel">
+      <h2><span class="step">6</span> Download results</h2>
+      <p id="download-note" class="muted">Download the review bundle after annotation. Accept valid annotations to include them in the WARP statement set. The parallel corpus is ready as soon as the PDF is converted.</p>
+      <div class="actions">
+        <button id="download-schema" class="primary" title="Accepted, valid annotations only, as one WARP StatementSet">Download WARP statement set</button>
+        <button id="download">Download review bundle</button>
+        <button id="download-corpus" title="The parallel corpus as JSONL: the canonical text, the source passages with character offsets, the sentences, their revision history and the paragraphs that produced nothing">Download parallel corpus</button>
+        <button id="assemble">Rebuild paper</button>
+      </div>
+    </section>
+  </section>
+  <footer>Edits are saved in Loom and recorded in the project's audit log. WARP searches OLS, ELMO and Wikidata for terminology. Bibliographic lookups use Crossref.</footer>
+</main>
+{% if session %}
+<script src="{% static 'js/session-timer.js' %}"></script>
+<script>
+  SessionTimer.init({{ session.pk }}, '{% url "heartbeat" session_pk=session.pk %}', '{{ csrf_token }}', {{ session.active_seconds }});
+</script>
+{% endif %}
+</body>
+</html>
