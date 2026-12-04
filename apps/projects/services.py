@@ -297,7 +297,7 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
 
 
 def attach_pdf_to_document(
-    doc: Document, file_obj, filename: str = "document.pdf"
+    doc: Document, file_obj, filename: str = "document.pdf", actor=None
 ) -> Document:
     """Store *file_obj* as the Document's PDF; compute SHA-256. Returns the updated doc."""
     validate_pdf_upload(file_obj)
@@ -308,7 +308,7 @@ def attach_pdf_to_document(
     doc.pdf_file.save(safe_name, File(file_obj), save=False)
     doc.sha256 = sha256
     doc.save(update_fields=["pdf_file", "sha256"])
-    document_text.request_on_commit(doc)
+    document_text.request_on_commit(doc, actor=actor)
     return doc
 
 

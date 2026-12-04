@@ -191,4 +191,8 @@ def convert(text: DocumentText) -> DocumentText:
         text.status, text.error = DocumentText.STATUS_FAILED, str(exc)[:2000]
     text.finished_at = timezone.now()
     text.save()
+    if text.ready:
+        from . import bibliography
+
+        bibliography.fill_in(document, text.markdown, text.requested_by)
     return text

@@ -639,7 +639,9 @@ class PDFUploadView(LoginRequiredMixin, View):
                     source=Document.SOURCE_PDF_UPLOAD,
                     title=title,
                 )
-                doc = attach_pdf_to_document(doc, upload, upload.name)
+                doc = attach_pdf_to_document(
+                    doc, upload, upload.name, actor=request.user
+                )
         except (OSError, ValueError) as exc:
             form.add_error("pdf_file", _pdf_upload_error_message(exc))
             return render(

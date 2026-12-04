@@ -157,7 +157,10 @@ class PDFUploadForm(forms.Form):
     title = forms.CharField(
         max_length=500,
         required=False,
-        help_text="Leave blank to use the filename.",
+        help_text=(
+            "Leave blank to use the filename. Replaced by the article's Crossref "
+            "record once its text is converted, if Crossref recognises it."
+        ),
     )
     pdf_file = forms.FileField(
         label="PDF file",

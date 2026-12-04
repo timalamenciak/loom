@@ -280,6 +280,127 @@ class TestDocumentText:
         assert again.pk == made.pk and again.canonical_text.startswith("Plain")
 
 
+MURPHY = {
+    "version": "source-document/2",
+    "record": {
+        "doi": "10.9999/murphy.2005",
+        "title": "Beaver dams and stream invertebrates",
+        "authors": ["A. Murphy", "B. Jones"],
+        "year": 2005,
+        "journal": "Journal of Fixtures",
+    },
+    "provenance": {
+        "doi": {"source": "crossref", "status": "agreed"},
+        "title": {"source": "crossref"},
+        "authors": {"source": "crossref"},
+        "year": {"source": "crossref"},
+        "journal": {"source": "crossref"},
+    },
+    "crossref": {"matched_on": "doi", "record": {}, "retrievals": []},
+    "warnings": [],
+}
+
+
+class TestBibliography:
+    """A single PDF upload takes the fields Crossref established for it."""
+
+    def convert(self, document, monkeypatch, source):
+        from apps.documents import text
+        from apps.interstitial.engine import extract_findings, source_lookup
+
+        def fake_convert(pdf, cache, heading_levels):
+            cache.write_text("# Murphy2005\n\nBeavers.\n", encoding="utf-8")
+            return cache.read_text(encoding="utf-8")
+
+        monkeypatch.setattr(extract_findings, "convert_pdf", fake_convert)
+        monkeypatch.setattr(source_lookup, "bibliographic", lambda *a: source)
+        text.request(document)
+        return text.convert(text.claim())
+
+    def test_a_converted_upload_takes_its_crossref_record(
+        self, pdf_document, monkeypatch
+    ):
+        from apps.audit.models import AuditEvent
+
+        assert self.convert(pdf_document, monkeypatch, MURPHY).ready
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "Beaver dams and stream invertebrates"
+        assert pdf_document.authors == ["A. Murphy", "B. Jones"]
+        assert (pdf_document.year, pdf_document.journal) == (
+            2005,
+            "Journal of Fixtures",
+        )
+        assert pdf_document.doi == "10.9999/murphy.2005"
+        event = AuditEvent.objects.get(action="document.bibliography")
+        assert event.target_id == str(pdf_document.pk)
+        assert event.actor == pdf_document.project.created_by
+        assert event.diff["changes"]["title"] == {
+            "from": "A PDF",
+            "to": "Beaver dams and stream invertebrates",
+        }
+
+    def test_fields_the_article_alone_supplied_are_not_applied(
+        self, pdf_document, monkeypatch
+    ):
+        source = {**MURPHY, "provenance": {"title": {"source": "article"}}}
+        self.convert(pdf_document, monkeypatch, source)
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "A PDF" and pdf_document.doi is None
+
+    def test_a_cited_doi_is_not_taken_for_the_article(self, pdf_document, monkeypatch):
+        provenance = {
+            **MURPHY["provenance"],
+            "title": {
+                "source": "crossref",
+                "status": "corrected",
+                "article_said": "Soil carbon under grazing",
+            },
+        }
+        self.convert(pdf_document, monkeypatch, {**MURPHY, "provenance": provenance})
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "A PDF"
+
+    def test_a_doi_another_document_holds_is_left_off(self, pdf_document, monkeypatch):
+        from apps.audit.models import AuditEvent
+        from apps.projects.models import Document
+
+        Document.objects.create(
+            project=pdf_document.project,
+            source=Document.SOURCE_RIS_IMPORT,
+            title="Already here",
+            doi="10.9999/murphy.2005",
+        )
+        self.convert(pdf_document, monkeypatch, MURPHY)
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "Beaver dams and stream invertebrates"
+        assert pdf_document.doi is None
+        event = AuditEvent.objects.get(action="document.bibliography")
+        assert event.diff["skipped"]["doi"]["value"] == "10.9999/murphy.2005"
+
+    def test_a_ris_record_keeps_its_own_fields(self, pdf_document, monkeypatch):
+        from apps.projects.models import Document
+
+        pdf_document.source = Document.SOURCE_RIS_IMPORT
+        pdf_document.save()
+        self.convert(pdf_document, monkeypatch, MURPHY)
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "A PDF"
+
+    def test_an_unreachable_crossref_changes_nothing(self, pdf_document, monkeypatch):
+        from apps.documents import text
+        from apps.interstitial.engine import extract_findings
+
+        def fake_convert(pdf, cache, heading_levels):
+            cache.write_text("# Murphy2005\n\nBeavers.\n", encoding="utf-8")
+            return cache.read_text(encoding="utf-8")
+
+        monkeypatch.setattr(extract_findings, "convert_pdf", fake_convert)
+        text.request(pdf_document)
+        assert text.convert(text.claim()).ready
+        pdf_document.refresh_from_db()
+        assert pdf_document.title == "A PDF"
+
+
 class TestCreateSpan:
     def test_creates_span_with_snapped_text(self, document, user):
         text = give_text(document, "The quick brown fox jumps.")

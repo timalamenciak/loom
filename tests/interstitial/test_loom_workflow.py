@@ -464,3 +464,16 @@ def test_a_paper_starts_from_its_documents_conversion(client, people, assignment
     monkeypatch.setattr(service.engine, "convert", converting)
     open_and_extract(client, people, assignment)
     assert seen["cache"] == "# Already converted\n\nText.\n"
+
+
+def test_converting_a_pdf_upload_applies_its_crossref_record(
+    client, people, assignment, service
+):
+    open_and_extract(client, people, assignment)
+    document = Document.objects.get(pk=assignment.document_id)
+    assert document.title == "Restoring a coastal dune (fixture)"
+    assert document.doi == "10.9999/fixture.dune"
+    assert document.journal == "Journal of Fixtures"
+    event = AuditEvent.objects.get(action="document.bibliography")
+    assert event.actor == people["writer"]
+    assert event.diff["changes"]["title"]["from"] == "Dune grazing"

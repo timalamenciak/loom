@@ -117,3 +117,33 @@ def test_convert_documents_queues_pdfs_and_makes_abstract_texts(project):
 
     with pytest.raises(CommandError, match="No such documents"):
         call_command("convert_documents", "--document", 999999)
+
+
+def test_fill_bibliography_applies_crossref_to_converted_uploads(
+    project, settings, tmp_path
+):
+    from apps.documents import text
+    from apps.interstitial.engine import source_lookup
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    upload = Document.objects.create(
+        project=project,
+        source=Document.SOURCE_PDF_UPLOAD,
+        title="Murphy2005",
+        pdf_file="pdfs/Murphy2005.pdf",
+    )
+    text.record(upload, "docling+font", "# Murphy2005\n\nBuckthorn.\n")
+    source = {
+        "record": {"title": "Concurrent management", "year": 2005},
+        "provenance": {
+            "title": {"source": "crossref"},
+            "year": {"source": "crossref"},
+        },
+        "crossref": {"matched_on": "doi"},
+    }
+    output = StringIO()
+    with patch.object(source_lookup, "bibliographic", lambda *a: source):
+        call_command("fill_bibliography", "--project", project.pk, stdout=output)
+    upload.refresh_from_db()
+    assert (upload.title, upload.year) == ("Concurrent management", 2005)
+    assert "Updated 1 of 1 document(s)." in output.getvalue()

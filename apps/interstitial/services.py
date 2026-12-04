@@ -405,6 +405,10 @@ def run_job(job: InterstitialJob) -> InterstitialJob:
             cache.read_text(encoding="utf-8"),
             f"docling {corpus.docling_version() or 'unknown'}",
         )
+    if shared and job.step == "convert" and not state.get("error"):
+        from apps.documents import bibliography
+
+        bibliography.apply(document, state.get("source_document"), job.requested_by)
     job.error = state.get("error") or ""
     job.status = (
         InterstitialJob.STATUS_FAILED if job.error else InterstitialJob.STATUS_DONE
