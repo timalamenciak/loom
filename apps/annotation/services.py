@@ -420,15 +420,18 @@ def create_node(aset: AnnotationSet, user, data, span_ids=None) -> Node:
 
 
 @transaction.atomic
-def update_node(node: Node, user, data) -> Node:
+def update_node(node: Node, user, data, span_ids=None) -> Node:
     aset = node.annotation_set
     schema = schema_of(aset)
     record, definition = _bind_node(aset, schema, data, node.handle)
+    spans = _spans(aset, user, span_ids)
     before = {"record": node.record, "definition": node.definition}
     node.record, node.definition = record, definition
     node.name = record.get("name", "")
     node.template = (definition or {}).get("template", "")
     node.save()
+    if spans is not None:
+        node.spans.set(spans)
     _recheck_users(aset, node.handle, schema)
     emit(
         user,
@@ -469,7 +472,7 @@ def _recheck_users(aset: AnnotationSet, handle: str, schema) -> None:
 # ── supporting records ───────────────────────────────────────────────────────
 
 
-def _collection(schema, name: str):
+def collection_of(schema, name: str):
     for collection in schema.supporting:
         if collection.name == name:
             return collection
@@ -488,7 +491,7 @@ def create_record(
     aset: AnnotationSet, user, collection_name: str, data
 ) -> SupportingRecord:
     schema = schema_of(aset)
-    collection = _collection(schema, collection_name)
+    collection = collection_of(schema, collection_name)
     bound = binding.bind(
         schema, collection.class_name, data, handles=handles(aset, schema)
     )
@@ -524,7 +527,7 @@ def create_record(
 def update_record(made: SupportingRecord, user, data) -> SupportingRecord:
     aset = made.annotation_set
     schema = schema_of(aset)
-    collection = _collection(schema, made.collection)
+    collection = collection_of(schema, made.collection)
     bound = binding.bind(
         schema, collection.class_name, data, handles=handles(aset, schema)
     )

@@ -1,0 +1,27 @@
+{% load warp_forms %}<div class="wf-check" id="check-{{ statement.pk }}">
+  {% if saved %}<p class="form-done" role="status">Saved {{ statement.handle }}.</p>{% endif %}
+  {% if message %}<p class="form-error" role="alert">{{ message }}</p>{% endif %}
+  {% with v=statement.validation %}
+  <p class="wf-check-line">
+    <span class="badge badge-st-{{ statement.status }}">{{ statement.get_status_display }}</span>
+    {% if v.valid %}<span class="check-ok">✓ Passes its check</span>{% elif v %}<span class="check-bad">✗ Does not pass its check yet</span>{% else %}<span class="muted">Not checked</span>{% endif %}
+  </p>
+  {% if v and not v.valid %}<ul class="wf-problems">
+    {% for m in v.refused %}<li>{{ m }}</li>{% endfor %}
+    {% for m in v.identifier_problems %}<li>{{ m|problem }}</li>{% endfor %}
+    {% for m in v.unknown_fields %}<li>Unknown field: {{ m|problem }}</li>{% endfor %}
+    {% for m in v.linkml_messages %}<li>{{ m|problem }}</li>{% endfor %}
+  </ul>{% endif %}
+  {% if v.open_items %}<details class="wf-note"><summary>Notes ({{ v.open_items|length }})</summary><ul>{% for m in v.open_items %}<li>{{ m }}</li>{% endfor %}</ul></details>{% endif %}
+  {% endwith %}
+  {% if editable %}<div class="wf-actions">
+    {% if statement.status == "draft" %}
+    <form hx-post="{% url 'annotation-statement-status' aset.pk statement.pk %}" hx-target="#form-panel">{% csrf_token %}<input type="hidden" name="to" value="complete">
+      <button type="submit" class="btn btn-primary btn-sm"{% if not statement.validation.valid %} disabled title="Fix what the check found first"{% endif %}>Mark complete</button></form>
+    {% elif statement.status == "complete" %}
+    <form hx-post="{% url 'annotation-statement-status' aset.pk statement.pk %}" hx-target="#form-panel">{% csrf_token %}<input type="hidden" name="to" value="draft">
+      <button type="submit" class="btn btn-secondary btn-sm">Reopen</button></form>
+    {% endif %}
+    {% if saved or message is not None %}<button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-statement' aset.pk statement.pk %}" hx-target="#form-panel">Edit</button>{% endif %}
+  </div>{% endif %}
+</div>

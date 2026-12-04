@@ -112,8 +112,12 @@
   SpanSelector.init(
     'canonical-text',
     '{% url "span-create" doc_pk=document.pk %}',
-    '{{ csrf_token }}'
+    '{{ csrf_token }}',
+    {label: 'Create span'}
   );
+  // The span list is the server's; show it with the new span.
+  document.addEventListener('loom:span-created', () => window.location.reload());
+  document.addEventListener('loom:span-failed', () => alert('That passage could not be saved.'));
 </script>
 {% endif %}
 

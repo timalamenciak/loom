@@ -96,6 +96,35 @@ lookup no longer asks a model for study-level fields
 `manage.py convert_documents --project <id>` for projects whose PDFs should
 be converted ahead of use; otherwise opening a document asks for its text.
 
+### Annotating by hand on WARP (manual workflow, part 2)
+
+Manual assignments open the WARP annotation page again, in place of the
+"being rebuilt" page. Review and export follow in part 3.
+
+- **The page.** The document's converted text sits beside a panel of the
+  annotation's statements, nodes and supporting records. Select a passage,
+  choose "Use this passage", then start a statement of any group of the
+  project's WARP release, or a node. Until the text is converted, the page
+  says so and reloads.
+- **Forms come from the release.** Required fields are shown first and the
+  rest are folded. Repeatable fields add and remove rows. References offer
+  the annotation's nodes, statements and records. Each statement is checked
+  on save, and the problems are listed. It can be marked complete only when
+  its check passes; editing a complete statement, or a node it uses, makes it
+  a draft again.
+- **Nodes from templates.** Choosing one of WARP's node templates asks for
+  each of its variables, sets the entity type, and names the node from the
+  template's pattern when the name is left blank.
+- **Term lookup.** It searches WARP's own register first, then online
+  sources (OLS, Wikidata, ELMO). Terms a field cannot take are shown with the
+  reason and cannot be chosen. A `TODO:label` placeholder is always accepted,
+  so a missing network never blocks work.
+- **Storage** (`apps/annotation`). `AnnotationSet`, `Node`,
+  `SupportingRecord` and `Statement` hold WARP records as JSON. Every change
+  goes through `services.py` and is audited.
+- `span-select.js` announces new spans (`loom:span-created`) instead of
+  driving the CAMO excerpt bin, which is removed.
+
 ### Forms and hand annotations from WARP (manual workflow, part 1)
 
 The groundwork for annotating by hand on WARP. These modules have no UI yet;

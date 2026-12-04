@@ -79,6 +79,7 @@ class Field:
     target: str | None = None  # what a reference points at (node, statement, ...)
     target_class: str | None = None
     pattern: str | None = None
+    owner: str | None = None  # the class the slot is read on
     fields: list["Field"] = field(default_factory=list)
     # For a fieldset: its class's any_of / exactly_one_of over required slots.
     alternatives: list[tuple[str, tuple[str, ...]]] = field(default_factory=list)
@@ -99,6 +100,7 @@ class Field:
             "target": self.target,
             "target_class": self.target_class,
             "pattern": self.pattern,
+            "owner": self.owner,
             "fields": [f.as_dict() for f in self.fields],
             "alternatives": [[kind, list(slots)] for kind, slots in self.alternatives],
         }
@@ -144,6 +146,7 @@ def field_for(schema: Any, view: Any, path: str, depth: int) -> Field:
         range=view.range,
         allowed_prefixes=tuple(view.allowed_prefixes),
         pattern=view.pattern,
+        owner=view.owner,
     )
     ranges = tuple(view.ranges) or ((view.range,) if view.range else ())
     if view.kind == "enum":

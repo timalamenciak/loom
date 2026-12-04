@@ -1,0 +1,18 @@
+{% load warp_forms %}{% with s=w.spec %}{% if s.widget == "fieldset" %}<fieldset class="wf-fieldset">{% if not w.spec.multivalued %}<legend>{{ s.label }}{% if s.required %} *{% endif %}</legend>{% endif %}
+  {% for c in w.children %}{% include "annotation/_widget.html" with w=c %}{% endfor %}
+</fieldset>{% elif s.widget == "select" %}<select name="{{ w.key }}">
+  <option value=""></option>{% for value, text in s.choices %}
+  <option value="{{ value }}" title="{{ text }}"{% if value == w.value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+</select>{% elif s.widget == "autocomplete" %}<input type="text" name="{{ w.key }}" value="{{ w.value }}" list="dl-{{ w.key }}" autocomplete="off">
+<datalist id="dl-{{ w.key }}">{% for value, text in s.choices %}<option value="{{ value }}">{{ text|truncatechars:80 }}</option>{% endfor %}</datalist>{% elif s.widget == "checkbox" %}<input type="checkbox" name="{{ w.key }}" value="true"{% if w.value|lower == "true" or w.value == "on" %} checked{% endif %}>{% elif s.widget == "integer" %}<input type="number" step="1" name="{{ w.key }}" value="{{ w.value }}">{% elif s.widget == "number" %}<input type="number" step="any" name="{{ w.key }}" value="{{ w.value }}">{% elif s.widget == "date" %}<input type="text" name="{{ w.key }}" value="{{ w.value }}" placeholder="YYYY or YYYY-MM-DD">{% elif s.widget == "datetime" %}<input type="text" name="{{ w.key }}" value="{{ w.value }}" placeholder="YYYY-MM-DDThh:mm">{% elif s.widget == "textarea" or s.widget == "json" %}<textarea name="{{ w.key }}" rows="3">{{ w.value }}</textarea>{% elif s.widget == "term" %}<div class="term-field" data-target="{{ s|term_target }}">
+  <input type="text" class="term-value" name="{{ w.key }}" value="{{ w.value }}" placeholder="{% if s.allowed_prefixes %}{{ s.allowed_prefixes.0 }}:…{% else %}prefix:id{% endif %} or TODO:label">
+  <input type="search" class="term-query" placeholder="Look up a term…" aria-label="Look up a term for {{ s.label }}">
+  <ul class="term-results" hidden></ul>
+</div>{% elif s.widget == "node" or s.widget == "statement" or s.widget == "record" %}<select name="{{ w.key }}">
+  <option value=""></option>{% for handle, text in refs|get_item:s.target %}
+  <option value="{{ handle }}"{% if handle == w.value %} selected{% endif %}>{{ text|truncatechars:70 }}</option>{% endfor %}
+</select>{% elif s.widget == "node_or_value" %}<select name="{{ w.key }}">
+  <option value=""></option>
+  <optgroup label="Nodes">{% for handle, text in refs|get_item:s.target %}<option value="{{ handle }}"{% if handle == w.value %} selected{% endif %}>{{ text|truncatechars:70 }}</option>{% endfor %}</optgroup>
+  <optgroup label="Values">{% for value, text in s.choices %}<option value="{{ value }}" title="{{ text }}"{% if value == w.value %} selected{% endif %}>{{ value }}</option>{% endfor %}</optgroup>
+</select>{% else %}<input type="text" name="{{ w.key }}" value="{{ w.value }}"{% if s.pattern %} title="Expected form: {{ s.pattern }}"{% endif %}>{% endif %}{% endwith %}

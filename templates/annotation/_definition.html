@@ -1,0 +1,33 @@
+<fieldset class="wf-fieldset">
+  <legend>Definition from a node template</legend>
+  <label class="wf-field">
+    <span class="wf-label">Template</span>
+    <select name="definition__template" hx-get="{{ extra.redraw_url }}" hx-include="closest form" hx-target="#form-panel" hx-trigger="change">
+      <option value="">None: the source's wording only</option>{% for id, text in extra.templates %}
+      <option value="{{ id }}"{% if id == extra.template_id %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if extra.template %}
+  <p class="wf-help">{{ extra.template.description|truncatechars:400 }}</p>
+  <p class="wf-help">Name pattern: <code>{{ extra.template.name }}</code>. Leave the name blank to take it from the pattern.</p>
+  {% for f in extra.fillers %}
+  <div class="wf-field{% if f.error %} has-error{% endif %}">
+    <span class="wf-label">{{ f.var.name }}</span>
+    <input type="hidden" name="definition__fillers__{{ f.index }}__var" value="{{ f.var.name }}">
+    <input type="hidden" class="term-label" name="definition__fillers__{{ f.index }}__label" value="{{ f.label }}">
+    <div class="term-field" data-target="{{ f.target }}">
+      <input type="text" class="term-value" name="definition__fillers__{{ f.index }}__value" value="{{ f.value }}" placeholder="{{ f.var.allowed_prefixes.0|default:'prefix' }}:… or TODO:label">
+      <input type="search" class="term-query" placeholder="Look up a term…" aria-label="Look up a term for {{ f.var.name }}">
+      <ul class="term-results" hidden></ul>
+    </div>
+    <span class="wf-help">{{ f.var.description|truncatechars:200 }}{% if f.var.allowed_prefixes %} ({{ f.var.allowed_prefixes|join:", " }}){% endif %}</span>
+    {% if f.error %}<span class="wf-error">{{ f.error }}</span>{% endif %}
+  </div>
+  {% endfor %}
+  {% if extra.definition %}<details class="wf-more">
+    <summary>Refinements (depth, season …)</summary>
+    {% for w in extra.definition %}{% include "annotation/_widget.html" %}{% endfor %}
+  </details>{% endif %}
+  {% endif %}
+  {% for e in extra.definition_errors %}<div class="wf-error">{{ e }}</div>{% endfor %}
+</fieldset>

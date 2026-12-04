@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Annotate — {{ document.title|truncatechars:60 }}{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/annotate.css' %}">
+{% endblock %}
+{% block content %}
+<div class="ap-top">
+  <div>
+    <a href="{% url 'my-queue' %}" class="muted">My queue</a> ›
+    <a href="{% url 'project-detail' pk=project.pk %}" class="muted">{{ project.name }}</a>
+    <h1>{{ document.title|truncatechars:110 }}</h1>
+    <p class="muted">
+      {% if document.pdf_file %}<a href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener">Open the PDF</a> · {% endif %}
+      WARP <code title="{{ aset.warp_commit }}">{{ aset.warp_commit|slice:":7" }}</code>
+      {% if not editable %} · <strong>Read only</strong> ({{ assignment.get_status_display|lower }}){% endif %}
+    </p>
+  </div>
+  {% if session %}<div class="ap-timer" title="Counts only while this tab is active and you are working">
+    Annotation time: <strong id="session-timer-display">{{ session.active_seconds }}s</strong>
+    <span id="session-status" class="muted"></span>
+    <button id="session-pause-btn" type="button" class="btn btn-secondary btn-sm" onclick="SessionTimer.toggle()">Pause timer</button>
+  </div>{% endif %}
+</div>
+
+<div class="ap-layout">
+  <div class="ap-text-pane">
+    <p class="muted ap-hint">{% if editable %}Select a passage, choose “Use this passage”, then start a statement or a node.{% else %}The paper's text.{% endif %}</p>
+    <div id="canonical-text" class="ap-text">{{ text }}</div>
+  </div>
+
+  <div class="ap-side">
+    {% if editable %}
+    <section class="ap-section">
+      <h2>New statement</h2>
+      <div class="ap-groups">{% for g in groups %}
+        <button type="button" class="btn btn-secondary btn-sm" title="{{ g.description|truncatechars:300 }}"
+                hx-get="{% url 'annotation-statement-new' aset.pk g.name %}" hx-target="#form-panel" data-with-span>{{ g.label }}</button>{% endfor %}
+      </div>
+    </section>
+    {% endif %}
+    <div id="form-panel" aria-live="polite"></div>
+    <div id="set-panel" hx-get="{% url 'annotation-panel' aset.pk %}" hx-trigger="loom-set-changed from:body">
+      {% include "annotation/_panel.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_body %}
+<script src="{% static 'js/span-select.js' %}"></script>
+<script src="{% static 'js/warp-form.js' %}"></script>
+<script src="{% static 'js/term-lookup.js' %}"></script>
+{% if editable %}
+<script>
+  SpanSelector.init('canonical-text', '{% url "span-create" doc_pk=document.pk %}', '{{ csrf_token }}',
+                    {label: 'Use this passage'});
+  WarpForm.init({csrfToken: '{{ csrf_token }}'});
+</script>
+{% endif %}
+{% if session %}
+<script src="{% static 'js/session-timer.js' %}"></script>
+<script>
+  SessionTimer.init({{ session.pk }}, '{% url "heartbeat" session_pk=session.pk %}', '{{ csrf_token }}', {{ session.active_seconds }});
+</script>
+{% endif %}
+{% endblock %}

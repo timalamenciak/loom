@@ -1,0 +1,31 @@
+{% load warp_forms %}<div class="wf-form" data-terms-url="{{ terms_url }}" data-select-url="{% url 'annotation-term-select' aset.pk %}">
+  <div class="wf-head">
+    <h3>{{ title }}</h3>
+    <button type="button" class="wf-close" onclick="document.getElementById('form-panel').innerHTML=''" title="Close">×</button>
+  </div>
+  {% if extra.statement %}{% include "annotation/_check.html" with statement=extra.statement %}{% endif %}
+  {% for note in notes %}{% if note %}<details class="wf-note"><summary>About this</summary><p>{{ note|linebreaksbr }}</p></details>{% endif %}{% endfor %}
+  <form hx-post="{{ action }}" hx-target="#form-panel" hx-swap="innerHTML">
+    {% csrf_token %}
+    {% if general_errors %}<ul class="wf-errors">{% for key, error in general_errors.items %}<li>{% if key != "*" %}<strong>{{ key }}</strong>: {% endif %}{{ error }}</li>{% endfor %}</ul>{% endif %}
+    {% if spans is not None %}
+    <fieldset class="wf-fieldset">
+      <legend>Passages</legend>
+      <div class="span-choices">{% for span in spans %}
+        <label class="span-choice"><input type="checkbox" name="spans" value="{{ span.pk }}"{% if span.pk in chosen_spans %} checked{% endif %}> “{{ span.text|truncatechars:110 }}”</label>{% empty %}
+        <p class="wf-help span-none">Select text in the paper and choose “Use this passage”.</p>{% endfor %}
+      </div>
+    </fieldset>
+    {% endif %}
+    {% for w in required %}{% include "annotation/_widget.html" %}{% endfor %}
+    {% if extra.node_form %}{% include "annotation/_definition.html" %}{% endif %}
+    {% if more %}<details class="wf-more"{% if more_open %} open{% endif %}>
+      <summary>More fields ({{ more|length }})</summary>
+      {% for w in more %}{% include "annotation/_widget.html" %}{% endfor %}
+    </details>{% endif %}
+    {% if editable %}<div class="wf-actions"><button type="submit" class="btn btn-primary">Save and check</button></div>{% endif %}
+  </form>
+  {% if delete_url and editable %}<form hx-post="{{ delete_url }}" hx-target="#form-panel" hx-confirm="Delete this?" class="wf-delete">
+    {% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Delete</button>
+  </form>{% endif %}
+</div>
