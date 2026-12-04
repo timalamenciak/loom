@@ -127,22 +127,6 @@ LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
 
-# ---------------------------------------------------------------------------
-# Marker PDF-to-Markdown (optional; falls back to pdfplumber when disabled)
-# Install marker-pdf: pip install "loom[marker]"
-# ---------------------------------------------------------------------------
-# DISABLED: Marker now runs off-process via helper-scripts/marker_convert.py.
-# TO RE-ENABLE in-process Marker: un-comment the lines below, follow the
-# instructions in apps/documents/services.py:_extract_markdown_with_marker(),
-# and un-comment the pip install step in Dockerfile.
-#
-# MARKER_ENABLED = os.environ.get("LOOM_MARKER_ENABLED", "false").lower() == "true"
-# MARKER_LLM_ENABLED = os.environ.get("LOOM_MARKER_LLM_ENABLED", "false").lower() == "true"
-# MARKER_LLM_BASE_URL = os.environ.get("LOOM_MARKER_LLM_BASE_URL", "")
-# MARKER_LLM_MODEL = os.environ.get("LOOM_MARKER_LLM_MODEL", "")
-# MARKER_LLM_API_KEY = os.environ.get("LOOM_MARKER_LLM_API_KEY", "nokey")
-MARKER_ENABLED = False
-
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

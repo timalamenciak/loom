@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "loom"
 dynamic = ["version"]
-description = "Causal Mosaic annotation workbench"
+description = "WARP annotation workbench for ecological evidence"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
@@ -26,15 +26,9 @@ dependencies = [
     "rispy>=0.9",
     "gunicorn>=22.0",
     "whitenoise>=6.7",
-    # Redis cache backend for production (loom.settings.prod) — makes the
-    # schema/ontology update-check debounce (apps/schemas/views.py) actually
-    # shared across gunicorn workers instead of one 12-hour window each.
+    # Redis cache backend for production (loom.settings.prod), shared across
+    # gunicorn workers.
     "django-redis>=5.4",
-    # PDF extraction and Markdown generation: pdfplumber (MIT)
-    # layout=True mode preserves multi-column reading order without ML models
-    "pdfplumber>=0.11",
-    # Server-side markdown rendering for canonical_markdown in annotation view
-    "markdown>=3.6",
     # The interstitial engine (apps/interstitial/engine). Light enough for the
     # web image; the heavy parts are the `interstitial` extra below.
     "pydantic>=2.0",
@@ -50,22 +44,12 @@ dependencies = [
     "packaging>=23",
     # Parses the controlled language (corpus_cnl).
     "lark>=1.1",
-    # HTML sanitizer for markdown-rendered output before it's marked safe —
-    # canonical_markdown can originate from an uploaded ZIP bundle sidecar
-    # (apps/projects/services.py) or PDF extraction, so it's not trusted input.
-    "nh3>=0.2",
-    # Excel (.xlsx) read/write for graph bulk import/export (apps/export/).
-    # Previously only a transitive dependency via linkml — pinned directly
-    # since we now rely on its Workbook API, not just whatever linkml needs.
+    # WARP workbooks (apps/warp/core/excel.py). Also a transitive dependency
+    # of linkml; stated because Loom uses its Workbook API directly.
     "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
-marker = [
-    # Heavy ML dependency — only install when Marker-based PDF extraction is needed.
-    # Requires: pip install "loom[marker]"
-    "marker-pdf>=1.0",
-]
 interstitial = [
     # What the interstitial worker needs and the web image does not. Every one
     # is imported inside the function that uses it, so the web process and the
