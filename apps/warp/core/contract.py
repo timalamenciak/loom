@@ -81,7 +81,7 @@ def minimal_annotation(schema: Any, group: Any) -> dict[str, Any]:
     for collection in schema.supporting:
         if collection.node_keyed:
             continue
-        target = schema._reference_target(collection.class_name)
+        target = schema.reference_target(collection.class_name)
         handle = (HANDLES.get(target) or [f"@{collection.name}-1"])[0]
         record = synth.minimal_record(schema, collection.class_name, HANDLES)
         candidates[handle] = (collection.name, {**record, "id": handle})

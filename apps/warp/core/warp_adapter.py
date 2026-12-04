@@ -480,6 +480,11 @@ class WarpSchema:
             return "tool_filled"
         return "authored"
 
+    def reference_target(self, range_name: str) -> str:
+        """What a reference to `range_name` points at, by the frame class it
+        descends from (node, statement, document, agent, ...)."""
+        return self._reference_target(range_name)
+
     def _reference_target(self, range_name: str) -> str:
         lineage = set(self.ancestors(range_name))
         for target, marker in (
