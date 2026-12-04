@@ -374,8 +374,8 @@ def approve(
 
     The snapshot is verified against its own manifest, its requirements are
     checked against this environment, and its schema is opened the way Loom
-    will use it (derivation and check plans, hints); any problem refuses the
-    approval. The facts recorded are what `load` checks from then on.
+    will use it (derivation and check plans, hints, the contract for every
+    predicate group); any problem refuses the approval. The facts recorded are what `load` checks from then on.
     """
     config = registry.config(commit, approved=False)
     directory = config.snapshot_dir
@@ -430,9 +430,11 @@ def approve(
 
 
 def schema_problems(snapshot: Snapshot) -> list[str]:
-    """Opening the release as Loom will: the plans resolve and hints name only
-    what the schema has. Imported here: the adapter itself loads snapshots."""
-    from apps.warp.core import warp_adapter
+    """Opening the release as Loom will: the plans resolve, hints name only
+    what the schema has, and every predicate group meets the contract
+    (contract.py, without WARP's scripts). Imported here: the adapter itself
+    loads snapshots."""
+    from apps.warp.core import contract, warp_adapter
 
     try:
         schema = warp_adapter.open_schema(snapshot)
@@ -440,7 +442,12 @@ def schema_problems(snapshot: Snapshot) -> list[str]:
         schema.check_plan  # noqa: B018
     except Exception as exc:  # any failure here is a reason not to approve
         return [f"the schema does not open as Loom uses it: {exc}"]
-    return warp_adapter.hint_problems(schema)
+    problems = warp_adapter.hint_problems(schema)
+    for group in contract.check(schema)["groups"]:
+        problems += [
+            f"contract, {group['group']}: {line}" for line in group["breaches"]
+        ]
+    return problems
 
 
 # --- reading a commit --------------------------------------------------------

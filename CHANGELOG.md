@@ -283,6 +283,14 @@ the default one.
   processes run at once, least recently used closed first. A worker asked for
   by path no longer collapses every path onto one worker.
 
+### Approving a WARP release runs the contract
+
+`manage.py warp approve` now refuses a release on which any predicate group
+breaks the contract (its form builds, a minimal statement binds through it
+and passes its check), as well as on unresolved script plans or stale hints
+as before. `warp contract --scripts` remains the slower check with WARP's
+own scripts.
+
 ### Hand annotations move with their project's WARP release
 
 Moving a project to another approved release now takes its manual

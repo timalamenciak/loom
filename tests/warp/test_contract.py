@@ -288,3 +288,12 @@ def test_a_minimal_annotation_round_trips_through_a_workbook(warp_schema, group)
     assert rebound.record == record
     nodes = [i for i in found.items if i.kind == "nodes"]
     assert [n.handle for n in nodes] == [n["id"] for n in made["nodes"]]
+
+
+def test_approval_runs_the_contract(warp_release, monkeypatch):
+    from apps.warp.core import warp_snapshot
+
+    assert warp_snapshot.schema_problems(warp_release) == []
+    breached = {"groups": [{"group": "g", "breaches": ["no form"], "notes": []}]}
+    monkeypatch.setattr(contract, "check", lambda schema, **kw: breached)
+    assert warp_snapshot.schema_problems(warp_release) == ["contract, g: no form"]
