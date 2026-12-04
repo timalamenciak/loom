@@ -13,7 +13,6 @@ from django.http import (
     JsonResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
-from django.template.loader import render_to_string
 from django.utils.decorators import method_decorator
 from django.utils.safestring import mark_safe
 from django.views import View
@@ -36,21 +35,13 @@ from .services import (
 
 
 def _user_spans(document, user):
-    return (
-        TextSpan.objects.filter(document=document, created_by=user)
-        .prefetch_related("nodes", "edges")
-        .order_by("start_char", "created_at")
+    return TextSpan.objects.filter(document=document, created_by=user).order_by(
+        "start_char", "created_at"
     )
 
 
 def _spans_partial_response(request, document, spans):
-    """Re-render the surface that issued a span create/update/delete request."""
-    if request.GET.get("surface") == "excerpt-bin":
-        return render(
-            request,
-            "annotation/partials/excerpt_bin.html",
-            {"spans": spans, "document": document, "can_edit_spans": True},
-        )
+    """Re-render the span list after a span create/update/delete request."""
     return render(
         request,
         "documents/partials/span_list.html",
@@ -80,11 +71,9 @@ class DocumentReaderView(LoginRequiredMixin, View):
 
         assignment = document.assignments.filter(annotator=request.user).first()
         can_edit_spans = bool(assignment and assignment_is_editable(assignment))
-        spans = (
-            TextSpan.objects.filter(document=document, created_by=request.user)
-            .prefetch_related("nodes", "edges")
-            .order_by("start_char", "created_at")
-        )
+        spans = TextSpan.objects.filter(
+            document=document, created_by=request.user
+        ).order_by("start_char", "created_at")
         text_spans = spans.filter(text_source="canonical_text")
         highlighted = render_highlighted_text(document.canonical_text or "", text_spans)
 
@@ -267,24 +256,11 @@ class SpanCreateView(LoginRequiredMixin, View):
         spans = _user_spans(document, request.user)
 
         if request.headers.get("HX-Request"):
-            # The span-select flow wants JSON so it can refresh its excerpt bin
-            # and mark the new range client-side.
+            # The span-select flow wants JSON so it can mark the new range
+            # client-side.
             if request.headers.get("X-Span-Select") == "true":
                 return JsonResponse(
-                    {
-                        "span_pk": span.pk,
-                        "start_char": start,
-                        "end_char": end,
-                        "excerpt_bin_html": render_to_string(
-                            "annotation/partials/excerpt_bin.html",
-                            {
-                                "spans": spans,
-                                "document": document,
-                                "can_edit_spans": True,
-                            },
-                            request=request,
-                        ),
-                    }
+                    {"span_pk": span.pk, "start_char": start, "end_char": end}
                 )
             return _spans_partial_response(request, document, spans)
 

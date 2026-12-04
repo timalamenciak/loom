@@ -10,7 +10,7 @@ from apps.interstitial import prune
 from apps.interstitial.models import InterstitialPaper
 
 migration = importlib.import_module(
-    "apps.interstitial.migrations.0004_drop_camo_era_papers"
+    "apps.interstitial.migrations.0002_drop_camo_era_papers"
 )
 
 

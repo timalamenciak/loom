@@ -80,10 +80,10 @@ def project(people):
         interstitial_settings={"predicate_group": "causal"},
     )
     for name, role, workflow in (
-        ("owner", ProjectMembership.ROLE_ADMIN, Workflow.GRAPH),
+        ("owner", ProjectMembership.ROLE_ADMIN, Workflow.MANUAL),
         ("writer", ProjectMembership.ROLE_ANNOTATOR, Workflow.INTERSTITIAL),
-        ("grapher", ProjectMembership.ROLE_ANNOTATOR, Workflow.GRAPH),
-        ("checker", ProjectMembership.ROLE_REVIEWER, Workflow.GRAPH),
+        ("grapher", ProjectMembership.ROLE_ANNOTATOR, Workflow.MANUAL),
+        ("checker", ProjectMembership.ROLE_REVIEWER, Workflow.MANUAL),
     ):
         ProjectMembership.objects.create(
             project=project, user=people[name], role=role, workflow=workflow
@@ -144,7 +144,7 @@ def verify_all(client, assignment, paper, state):
 
 def test_assignment_takes_the_members_workflow_unless_overridden(project, document, people):
     assert assign_document(project, document, people["writer"], people["owner"]).workflow == "interstitial"
-    assert assign_document(project, document, people["grapher"], people["owner"]).workflow == "graph"
+    assert assign_document(project, document, people["grapher"], people["owner"]).workflow == "manual"
     overridden = assign_document(project, document, people["grapher"], people["owner"],
                                  workflow=Workflow.INTERSTITIAL)
     assert overridden.workflow == "interstitial"

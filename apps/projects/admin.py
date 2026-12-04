@@ -14,13 +14,12 @@ class ProjectAdmin(admin.ModelAdmin):
     list_display = [
         "name",
         "created_by",
-        "active_schema",
-        "ontology_snapshot",
+        "interstitial_enabled",
         "created_at",
     ]
     search_fields = ["name"]
     inlines = [MembershipInline]
-    raw_id_fields = ["created_by", "active_schema", "ontology_snapshot"]
+    raw_id_fields = ["created_by"]
 
 
 @admin.register(Document)

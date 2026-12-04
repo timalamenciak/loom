@@ -16,7 +16,8 @@ schema version, and every legacy CAMO interstitial paper with its working
 files, plus a SHA-256 manifest. Nothing is validated, so graphs that no longer
 fit their schema are archived too. Run it on this release before upgrading to
 WARP-only Loom, which drops CAMO-era data; the procedure is in
-`docs/upgrade-to-warp.md`.
+`docs/upgrade-to-warp.md`. The command ships only in the `camo-final` release:
+the removal of the CAMO apps below takes it away again.
 
 ### WARP core moved to `apps/warp`
 
@@ -58,12 +59,42 @@ the WARP path uses. The WARP vocabulary tool is now
 Papers saved in the CAMO era (no review-state format) are refused with a
 pointer to `docs/upgrade-to-warp.md` (HTTP 410 on the review API), and an
 annotation in the old shape reads as stale. Migration
-`interstitial.0004_drop_camo_era_papers` deletes those rows; it refuses to run
+`interstitial.0002_drop_camo_era_papers` deletes those rows; it refuses to run
 while any exist unless `LOOM_CAMO_DATA_ARCHIVED=1` is set, so archive them
 first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
 [--delete]` then removes paper directories no row owns. The source-document
 lookup no longer asks a model for study-level fields
 (`source-document/2`).
+
+### CAMO apps removed
+
+**Upgrading drops data.** Archive first on `camo-final`; see
+`docs/upgrade-to-warp.md`.
+
+- **Apps:** `schemas`, `ontology`, `export` and `llm` are gone, with the CAMO
+  graph editor, its models (`CausalGraph`, `Node`, `Edge`), IRR export, the
+  schema update banner, the form builder, hidden slots, the ontology status
+  page and the LLM proposal seam. `config/schema/`, `config/loom_ui.yaml`,
+  `config/ontologies.yaml`, the `ontology-worker` service and the `pronto`
+  dependency go with them.
+- **Settings removed:** `LLM_PROPOSALS_ENABLED`, `CAMO_SCHEMA_GITHUB_REPO`,
+  `GEONAMES_USERNAME`, `LOOM_IMPORT_PLAN_TTL_SECONDS` and the schema,
+  ontology and graph-import upload limits.
+- **Projects:** a project no longer pins a schema or an ontology snapshot.
+  Its settings page holds only its name and description.
+- **Workflows:** the `graph` workflow is now `manual` (manual WARP
+  annotation). Until the WARP editor lands, a manual assignment opens a
+  "being rebuilt" page.
+- **Spans:** text spans no longer link to nodes or edges.
+- **Migrations:** each kept app's migrations are squashed into
+  `0001_squashed_warp`. A database must have applied all the old ones first;
+  check `projects.E001` names any that are missing.
+  - `projects.0002_drop_camo_data` drops the removed apps' tables and columns
+    and every text span. It refuses to run while graphs, nodes, edges or spans
+    exist, unless `LOOM_CAMO_DATA_ARCHIVED=1` is set.
+  - `projects.0003_workflow_manual` moves graph assignments to `manual`,
+    resets them to *assigned*, keeps their work sessions, and writes each
+    previous status to the audit log.
 
 ## [1.1.0] — 2026-08-28
 

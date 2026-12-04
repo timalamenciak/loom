@@ -6,7 +6,7 @@ class Workflow(models.TextChoices):
     """How an annotator works a document. Set per membership by an admin and
     copied to each assignment, where the admin can override it per document."""
 
-    GRAPH = "graph", "Graph annotation"
+    MANUAL = "manual", "Manual WARP annotation"
     INTERSTITIAL = "interstitial", "Interstitial sentences"
 
 
@@ -18,26 +18,8 @@ class Project(models.Model):
         on_delete=models.PROTECT,
         related_name="owned_projects",
     )
-    active_schema = models.ForeignKey(
-        "schemas.SchemaVersion",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="projects",
-    )
-    ontology_snapshot = models.ForeignKey(
-        "ontology.OntologySnapshot",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="projects",
-    )
-    ontology_names = models.JSONField(default=list, blank=True)
-    auto_infer_ontologies = models.BooleanField(default=True)
-    hidden_slots = models.JSONField(default=list, blank=True)
     # The interstitial workflow's own switch (CLAUDE.md, principle 5): it is
-    # model-assisted by design, so it is off until the owner turns it on, and
-    # independent of LLM_PROPOSALS_ENABLED.
+    # model-assisted by design, so it is off until the owner turns it on.
     interstitial_enabled = models.BooleanField(
         default=False,
         help_text="Allow assignments in the model-assisted interstitial "
@@ -85,7 +67,7 @@ class ProjectMembership(models.Model):
     # The workflow this member's new assignments use. Separate from the role:
     # it says how they annotate, not what they may do.
     workflow = models.CharField(
-        max_length=20, choices=Workflow.choices, default=Workflow.GRAPH
+        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
     )
     added_at = models.DateTimeField(auto_now_add=True)
 
@@ -187,14 +169,6 @@ class Assignment(models.Model):
         (STATUS_REVIEWED, "Reviewed"),
         (STATUS_RETURNED, "Returned"),
     ]
-    graph = models.ForeignKey(
-        "annotation.CausalGraph",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="assignments",
-    )
-
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="assignments"
     )
@@ -220,7 +194,7 @@ class Assignment(models.Model):
     # Copied from the annotator's membership when assigned; an admin may
     # override it for this document. Each workflow's views refuse the other's.
     workflow = models.CharField(
-        max_length=20, choices=Workflow.choices, default=Workflow.GRAPH
+        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
     )
     updated_at = models.DateTimeField(auto_now=True)
 

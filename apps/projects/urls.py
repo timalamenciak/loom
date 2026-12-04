@@ -1,10 +1,5 @@
 from django.urls import path
 
-from apps.ontology.views import (
-    ProjectOntologySearchView,
-    ProjectOntologyTermSuggestionView,
-)
-
 from . import views
 
 urlpatterns = [
@@ -21,11 +16,6 @@ urlpatterns = [
         views.TimeReportView.as_view(),
         name="project-time-report",
     ),
-    path(
-        "<int:pk>/irr-export.csv",
-        views.IRRExportView.as_view(),
-        name="project-irr-export",
-    ),
     # Projects
     path("", views.ProjectListView.as_view(), name="project-list"),
     path("new/", views.ProjectCreateView.as_view(), name="project-create"),
@@ -40,32 +30,7 @@ urlpatterns = [
         views.ProjectInterstitialSettingsView.as_view(),
         name="project-interstitial-settings",
     ),
-    path(
-        "<int:pk>/settings/ontology-status/",
-        views.ProjectOntologyStatusView.as_view(),
-        name="project-ontology-status",
-    ),
-    path(
-        "<int:pk>/settings/register-ontology/",
-        views.RegisterOntologySourceView.as_view(),
-        name="project-register-ontology",
-    ),
     path("<int:pk>/delete/", views.ProjectDeleteView.as_view(), name="project-delete"),
-    path(
-        "<int:pk>/settings/hidden-slots/",
-        views.ProjectHiddenSlotsView.as_view(),
-        name="project-hidden-slots",
-    ),
-    path(
-        "<int:pk>/ontology/search/",
-        ProjectOntologySearchView.as_view(),
-        name="project-ontology-search",
-    ),
-    path(
-        "<int:pk>/ontology/suggest/",
-        ProjectOntologyTermSuggestionView.as_view(),
-        name="project-ontology-suggest-term",
-    ),
     path(
         "<int:pk>/members/", views.ProjectMembersView.as_view(), name="project-members"
     ),

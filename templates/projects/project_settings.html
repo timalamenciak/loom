@@ -5,7 +5,7 @@
 <div class="breadcrumb"><a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> / Settings</div>
 <div class="page-header"><h1>Project settings</h1></div>
 
-<form method="post" enctype="multipart/form-data" class="settings-form">
+<form method="post" class="settings-form">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="message message-error">{{ form.non_field_errors }}</div>{% endif %}
 
@@ -19,118 +19,11 @@
     {% endif %}{% endfor %}
   </section>
 
-  <section class="settings-card">
-    <h2>LinkML schema</h2>
-    <p class="muted">New graphs use this schema. Existing graphs remain pinned to their original schema.</p>
-    <div class="field">
-      <label for="{{ form.active_schema.id_for_label }}">Loaded schema</label>
-      {{ form.active_schema }}
-      {% if form.active_schema.errors %}<div class="field-error">{{ form.active_schema.errors }}</div>{% endif %}
-    </div>
-    <div class="field">
-      <label for="{{ form.schema_file.id_for_label }}">{{ form.schema_file.label }}</label>
-      {{ form.schema_file }}
-      <div class="help">{{ form.schema_file.help_text }}</div>
-      {% if form.schema_file.errors %}<div class="field-error">{{ form.schema_file.errors }}</div>{% endif %}
-    </div>
-  </section>
-
-  <section class="settings-card">
-    <h2>Ontologies</h2>
-    <div class="field checkbox-field">
-      {{ form.auto_infer_ontologies }}
-      <label for="{{ form.auto_infer_ontologies.id_for_label }}">Automatically include ontologies inferred from the schema</label>
-    </div>
-    {% if inferred.matched %}
-    <div class="inference-box">
-      <strong>Inferred from the selected schema and UI routing</strong>
-      <ul>
-      {% for item in inferred.matched %}
-        <li><code>{{ item.prefix }}</code> — {{ item.description }} <span class="muted">({{ item.reasons|join:", " }})</span></li>
-      {% endfor %}
-      </ul>
-    </div>
-    {% endif %}
-    <div class="field ontology-checklist">
-      <label>{{ form.ontology_names.label }}</label>
-      {{ form.ontology_names }}
-      {% if form.ontology_names.errors %}<div class="field-error">{{ form.ontology_names.errors }}</div>{% endif %}
-    </div>
-    <div class="field">
-      <label for="{{ form.other_ontologies.id_for_label }}">Other configured ontologies</label>
-      {{ form.other_ontologies }}
-      <div class="help">{{ form.other_ontologies.help_text }}</div>
-      {% if form.other_ontologies.errors %}<div class="field-error">{{ form.other_ontologies.errors }}</div>{% endif %}
-    </div>
-    {% include "projects/partials/ontology_status.html" %}
-  </section>
-
   <div class="form-actions">
     <button type="submit" class="btn btn-primary">Save settings</button>
     <a href="{% url 'project-detail' project.pk %}" class="btn btn-secondary">Cancel</a>
   </div>
 </form>
-
-{% if inferred.unresolved %}
-<section class="settings-card unresolved-prefix-list">
-  <h2>Register missing ontology sources</h2>
-  <p class="message message-warning" style="margin-bottom:0.5rem">
-    The following prefixes appear in the schema but have no registered ontology source.
-    Expand each one to provide an OWL or OBO file URL.
-  </p>
-  {% for item in inferred.unresolved %}
-  <details class="unresolved-prefix-detail">
-    <summary>
-      <code>{{ item.prefix }}</code>
-      <span class="muted">({{ item.reasons|join:", " }})</span>
-      — register an OWL/OBO source
-    </summary>
-    <form method="post" action="{% url 'project-register-ontology' project.pk %}" class="register-ontology-form">
-      {% csrf_token %}
-      <input type="hidden" name="prefix" value="{{ item.prefix }}">
-      <div class="field">
-        <label>Name <span class="muted">(slug used internally, e.g. my_ontology)</span></label>
-        <input type="text" name="name" value="{{ item.prefix|lower }}" pattern="[a-z][a-z0-9_\-]*" required>
-      </div>
-      <div class="field">
-        <label>OWL or OBO file URL</label>
-        <input type="url" name="url" placeholder="https://example.org/my_ontology.obo" required style="width:100%">
-      </div>
-      <div class="field">
-        <label>Description <span class="muted">(optional)</span></label>
-        <input type="text" name="description" placeholder="Brief description of this ontology">
-      </div>
-      <div class="field">
-        <button type="submit" class="btn btn-sm btn-primary">Register &amp; load</button>
-        <span class="muted" style="margin-left:0.5rem">Downloading and indexing may take up to a minute for large files.</span>
-      </div>
-    </form>
-  </details>
-  {% endfor %}
-</section>
-{% endif %}
-
-<section class="settings-card">
-  <h2>Annotation form</h2>
-  <p class="muted">Hide specific schema slots from annotation forms for all annotators in this project.
-  This lets you streamline the form for workflows that don't need every feature.</p>
-  <a href="{% url 'project-hidden-slots' project.pk %}" class="btn btn-secondary">
-    Manage hidden slots{% if project.hidden_slots %} ({{ project.hidden_slots|length }} hidden){% endif %}
-  </a>
-
-  {% if user.is_staff %}
-  <p class="muted" style="margin-top:1rem">Form builder controls layer grouping, widget overrides,
-  and ontology routing for the schema's fields. Changes apply to every project using this
-  schema version, not just this one.</p>
-  {% if project.active_schema %}
-  <a href="{% url 'schema-form-builder' project.active_schema.pk %}" class="btn btn-secondary">
-    Open form builder
-  </a>
-  {% else %}
-  <p class="muted">Load a LinkML schema above to enable the form builder.</p>
-  {% endif %}
-  {% endif %}
-</section>
 
 <section class="settings-card danger-zone">
   <h2>Danger zone</h2>

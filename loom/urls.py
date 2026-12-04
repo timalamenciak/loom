@@ -13,12 +13,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("django.contrib.auth.urls")),
     path("projects/", include("apps.projects.urls")),
-    path("schemas/", include("apps.schemas.urls")),
     path("annotation/", include("apps.annotation.urls")),
     path("reader/", include("apps.documents.urls")),
-    path("ontology/", include("apps.ontology.urls")),
-    path("export/", include("apps.export.urls")),
-    path("", include("apps.llm.urls")),
     path("interstitial/", include("apps.interstitial.urls")),
     path(
         "docs/",

@@ -14,7 +14,6 @@ class TextSpanAdmin(admin.ModelAdmin):
     ]
     search_fields = ["text", "document__title"]
     raw_id_fields = ["document", "created_by"]
-    filter_horizontal = ["nodes", "edges"]
     readonly_fields = ["created_at"]
 
     @admin.display(description="Text")

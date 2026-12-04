@@ -76,29 +76,6 @@ services:
       retries: 3
     restart: unless-stopped
 
-  ontology-worker:
-    build: .
-    command: python manage.py process_ontology_loads --watch
-    volumes:
-      - loom_media:/opt/loom/media
-    environment:
-      DJANGO_SETTINGS_MODULE: loom.settings.prod
-      PYSTOW_HOME: /tmp/pystow
-      APP_DIR: /opt/loom
-    env_file:
-      - .env
-    depends_on:
-      db:
-        condition: service_healthy
-      cache:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      disable: true
-    restart: unless-stopped
-
-volumes:
   postgres_data:
   redis_data:
   loom_media:

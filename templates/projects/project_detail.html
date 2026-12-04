@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load annotation_extras %}
+{% load project_extras %}
 {% block title %}{{ project.name }} — Loom{% endblock %}
 
 {% block extra_head %}
@@ -137,19 +137,16 @@
       </button>
       <div class="menu-panel" x-show="open" x-cloak>
         <a href="{% url 'project-time-report' project.pk %}">Time on task (CSV)<span class="menu-hint">Active minutes per annotator and document</span></a>
-        <a href="{% url 'project-irr-export' project.pk %}">Inter-rater claims (CSV)<span class="menu-hint">Every annotator's edges, for agreement analysis</span></a>
       </div>
     </div>
-    {% if is_owner or llm_enabled %}
+    {% if is_owner %}
     <div class="menu" x-data="{ open: false }" @keydown.escape="open = false" @click.outside="open = false">
       <button type="button" class="btn btn-secondary" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
         Settings<span class="menu-caret" aria-hidden="true">▼</span>
       </button>
       <div class="menu-panel" x-show="open" x-cloak>
-        {% if is_owner %}<a href="{% url 'project-settings' project.pk %}">Schema and ontologies</a>{% endif %}
-        {% if is_owner %}<a href="{% url 'project-interstitial-settings' project.pk %}">Interstitial sentences</a>{% endif %}
-        {% if is_owner %}<a href="{% url 'llm-config' project.pk %}">LLM proposals</a>{% endif %}
-        {% if llm_enabled %}<a href="{% url 'proposal-review' project.pk %}">Review LLM proposals</a>{% endif %}
+        <a href="{% url 'project-settings' project.pk %}">Project</a>
+        <a href="{% url 'project-interstitial-settings' project.pk %}">Interstitial sentences</a>
       </div>
     </div>
     {% endif %}
@@ -251,7 +248,7 @@
         <td class="muted num nowrap">{{ doc.active_seconds|duration|default:"—" }}</td>
         <td class="muted nowrap">{% if doc.last_activity %}{{ doc.last_activity|timesince }} ago{% else %}—{% endif %}</td>
         <td class="col-actions">
-          {% if doc.has_graph_work %}
+          {% if doc.has_manual_work %}
           <a href="{% url 'review-document' project.pk doc.pk %}">Review</a>
           {% endif %}
           <a href="{% url 'document-assign' project.pk doc.pk %}">Assign</a>

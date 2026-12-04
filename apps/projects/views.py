@@ -2,7 +2,6 @@ import csv
 import json
 import re
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -17,14 +16,6 @@ from django.views import View
 from django.views.generic import ListView
 
 from apps.audit.models import AuditEvent
-from apps.ontology.models import OntologySnapshot
-from apps.ontology.project_service import (
-    project_ontology_status,
-    request_project_ontologies,
-)
-from apps.schemas.models import SchemaVersion
-from apps.schemas.ontology_inference import infer_ontologies
-from apps.schemas.services import get_or_create_schema_version
 
 from .forms import (
     AddMemberForm,
@@ -152,13 +143,6 @@ class ProjectCreateView(LoginRequiredMixin, View):
         if form.is_valid():
             project = form.save(commit=False)
             project.created_by = request.user
-            project.active_schema = SchemaVersion.get_active()
-            project.ontology_snapshot = OntologySnapshot.get_active()
-            if project.ontology_snapshot:
-                project.ontology_names = sorted(
-                    meta.get("name", prefix.lower())
-                    for prefix, meta in project.ontology_snapshot.source_versions.items()
-                )
             project.save()
             ProjectMembership.objects.create(
                 project=project,
@@ -198,7 +182,7 @@ def _document_stage(assignments) -> str:
 def _review_url(project, document, assignment) -> str:
     """Where a reviewer looks at this assignment's work ("" before it starts).
 
-    Graph work is compared across annotators on one page; interstitial work
+    Manual work is compared across annotators on one page; interstitial work
     has its own per-assignment reviewer page.
     """
     if assignment.status == Assignment.STATUS_ASSIGNED:
@@ -220,7 +204,6 @@ class ProjectDetailView(LoginRequiredMixin, View):
             "membership": membership,
             "is_admin": admin,
             "is_owner": owner,
-            "llm_enabled": getattr(settings, "LLM_PROPOSALS_ENABLED", False),
             "interstitial_enabled": project.interstitial_enabled,
             "workflows": Workflow.choices,
         }
@@ -236,9 +219,9 @@ class ProjectDetailView(LoginRequiredMixin, View):
             .prefetch_related(
                 Prefetch(
                     "assignments",
-                    queryset=Assignment.objects.select_related(
-                        "annotator", "graph"
-                    ).order_by("assigned_at"),
+                    queryset=Assignment.objects.select_related("annotator").order_by(
+                        "assigned_at"
+                    ),
                     to_attr="assignment_list",
                 )
             )
@@ -261,8 +244,8 @@ class ProjectDetailView(LoginRequiredMixin, View):
             )
             for a in doc.assignment_list:
                 a.review_url = _review_url(project, doc, a)
-            doc.has_graph_work = any(
-                a.review_url and a.workflow == Workflow.GRAPH
+            doc.has_manual_work = any(
+                a.review_url and a.workflow == Workflow.MANUAL
                 for a in doc.assignment_list
             )
             doc.annotator_names = " ".join(
@@ -296,62 +279,20 @@ class ProjectSettingsView(LoginRequiredMixin, View):
         return _require_owner(request, get_object_or_404(Project, pk=pk))
 
     def _context(self, project, form):
-        schema = form["active_schema"].value()
-        schema_obj = None
-        if schema:
-            schema_obj = SchemaVersion.objects.filter(pk=schema).first()
-        schema_obj = schema_obj or project.active_schema
-        inferred = (
-            infer_ontologies(schema_obj)
-            if schema_obj
-            else {"matched": [], "unresolved": []}
-        )
-        latest_load = project.ontology_load_requests.first()
-        return {
-            "project": project,
-            "form": form,
-            "inferred": inferred,
-            "latest_load": latest_load,
-            "ontology_statuses": project_ontology_status(project),
-        }
+        return {"project": project, "form": form}
 
     def get(self, request, pk):
         project = self._project(request, pk)
-        form = ProjectSettingsForm(instance=project, project=project)
+        form = ProjectSettingsForm(instance=project)
         return render(request, self.template_name, self._context(project, form))
 
     def post(self, request, pk):
         project = self._project(request, pk)
-        form = ProjectSettingsForm(
-            request.POST,
-            request.FILES,
-            instance=project,
-            project=project,
-        )
+        old = {"name": project.name, "description": project.description}
+        form = ProjectSettingsForm(request.POST, instance=project)
         if not form.is_valid():
             return render(request, self.template_name, self._context(project, form))
-
-        old = {
-            "name": project.name,
-            "description": project.description,
-            "active_schema_id": project.active_schema_id,
-            "ontology_names": list(project.ontology_names or []),
-            "auto_infer_ontologies": project.auto_infer_ontologies,
-        }
-        configured = form.save(commit=False)
-        if form.cleaned_data.get("schema_file"):
-            configured.active_schema, _ = get_or_create_schema_version(
-                form.schema_content,
-                fallback_name=form.cleaned_data["schema_file"].name,
-            )
-
-        names = set(form.cleaned_data["ontology_names"])
-        if configured.auto_infer_ontologies and configured.active_schema:
-            inferred = infer_ontologies(configured.active_schema)
-            names.update(item["name"] for item in inferred["matched"])
-        configured.ontology_names = sorted(names)
-        configured.save()
-
+        configured = form.save()
         AuditEvent.objects.create(
             actor=request.user,
             action="project.settings.update",
@@ -362,21 +303,10 @@ class ProjectSettingsView(LoginRequiredMixin, View):
                 "after": {
                     "name": configured.name,
                     "description": configured.description,
-                    "active_schema_id": configured.active_schema_id,
-                    "ontology_names": configured.ontology_names,
-                    "auto_infer_ontologies": configured.auto_infer_ontologies,
                 },
             },
         )
-        load_request = request_project_ontologies(
-            configured, request.user, configured.ontology_names
-        )
-        if load_request.status == load_request.STATUS_COMPLETE:
-            messages.success(request, "Project settings and ontology snapshot updated.")
-        else:
-            messages.success(
-                request, "Project settings saved; ontology loading is queued."
-            )
+        messages.success(request, "Project settings saved.")
         return redirect("project-settings", pk=project.pk)
 
 
@@ -421,22 +351,6 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
         )
         messages.success(request, "Interstitial sentences settings saved.")
         return redirect("project-interstitial-settings", pk=project.pk)
-
-
-class ProjectOntologyStatusView(LoginRequiredMixin, View):
-    """HTMX fragment showing per-source ontology loading progress."""
-
-    def get(self, request, pk):
-        project = _require_owner(request, get_object_or_404(Project, pk=pk))
-        return render(
-            request,
-            "projects/partials/ontology_status.html",
-            {
-                "project": project,
-                "latest_load": project.ontology_load_requests.first(),
-                "ontology_statuses": project_ontology_status(project),
-            },
-        )
 
 
 class ProjectDeleteView(LoginRequiredMixin, View):
@@ -723,8 +637,8 @@ class DocumentDetailView(LoginRequiredMixin, View):
                 ),
                 "is_admin": _is_admin(request, membership),
                 "can_review": request.user.is_superuser or is_reviewer,
-                "has_graph_work": any(
-                    a.review_url and a.workflow == Workflow.GRAPH for a in assignments
+                "has_manual_work": any(
+                    a.review_url and a.workflow == Workflow.MANUAL for a in assignments
                 ),
             },
         )
@@ -908,107 +822,6 @@ _VALID_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 _VALID_URL_SCHEMES = ("http://", "https://")
 
 
-class RegisterOntologySourceView(LoginRequiredMixin, View):
-    """POST-only: register an OBO/OWL URL for an unresolved ontology prefix
-    and immediately load it into the project's ontology snapshot."""
-
-    def _project(self, request, pk):
-        return _require_owner(request, get_object_or_404(Project, pk=pk))
-
-    def post(self, request, pk):
-        project = self._project(request, pk)
-
-        prefix = request.POST.get("prefix", "").strip()
-        name = request.POST.get("name", "").strip()
-        url = request.POST.get("url", "").strip()
-        description = request.POST.get("description", "").strip()
-
-        # --- validate inputs ---
-        if not prefix:
-            messages.error(request, "Prefix is required.")
-            return redirect("project-settings", pk=project.pk)
-        if not name or not _VALID_NAME.match(name):
-            messages.error(
-                request,
-                "Name must start with a letter and contain only lowercase "
-                "letters, digits, underscores, or hyphens.",
-            )
-            return redirect("project-settings", pk=project.pk)
-        if not url or not any(url.startswith(s) for s in _VALID_URL_SCHEMES):
-            messages.error(request, "A valid http:// or https:// URL is required.")
-            return redirect("project-settings", pk=project.pk)
-
-        # Don't let the GUI shadow a curated YAML entry
-        from apps.ontology.loaders import _load_config
-
-        yaml_names = {e["name"].lower() for e in _load_config().get("ontologies", [])}
-        yaml_prefixes = {
-            e["prefix"].lower() for e in _load_config().get("ontologies", [])
-        }
-        if name.lower() in yaml_names or prefix.lower() in yaml_prefixes:
-            messages.error(
-                request,
-                f'"{name}" / "{prefix}" is already defined in config/ontologies.yaml '
-                "and cannot be overridden here.",
-            )
-            return redirect("project-settings", pk=project.pk)
-
-        # --- register in DB ---
-        from apps.ontology.models import AdHocOntologySource
-
-        # Guard against the `name` unique constraint being violated by a
-        # different prefix that already uses this name.
-        name_taken = (
-            AdHocOntologySource.objects.filter(name=name).exclude(prefix=prefix).first()
-        )
-        if name_taken:
-            messages.error(
-                request,
-                f'Name "{name}" is already used for prefix "{name_taken.prefix}". '
-                "Choose a different name.",
-            )
-            return redirect("project-settings", pk=project.pk)
-
-        source_obj, created = AdHocOntologySource.objects.update_or_create(
-            prefix=prefix,
-            defaults={
-                "name": name,
-                "url": url,
-                "description": description,
-                "created_by": request.user,
-            },
-        )
-
-        # Add to the project and let the ontology worker download/index it.
-        # Large sources must never block the settings request.
-        names = set(project.ontology_names or [])
-        names.add(name)
-        project.ontology_names = sorted(names)
-        project.save(update_fields=["ontology_names", "updated_at"])
-
-        request_project_ontologies(project, request.user, project.ontology_names)
-
-        AuditEvent.objects.create(
-            actor=request.user,
-            action="ontology.source.registered",
-            target_type="Project",
-            target_id=str(project.pk),
-            diff={
-                "prefix": prefix,
-                "name": name,
-                "url": url,
-                "term_count": 0,
-                "created": created,
-            },
-        )
-
-        messages.success(
-            request,
-            f'Registered "{name}" ({prefix}); download and indexing are queued.',
-        )
-        return redirect("project-settings", pk=project.pk)
-
-
 # ---------------------------------------------------------------------------
 # Phase 7 exports
 # ---------------------------------------------------------------------------
@@ -1074,66 +887,6 @@ class TimeReportView(LoginRequiredMixin, View):
         return resp
 
 
-class IRRExportView(LoginRequiredMixin, View):
-    """CSV: per-annotator edge values for inter-rater reliability analysis."""
-
-    def get(self, request, pk):
-        project = get_object_or_404(Project, pk=pk)
-        _require_admin(request, project)
-
-        from apps.annotation.models import Edge
-
-        edges = (
-            Edge.objects.filter(graph__document__project=project)
-            .select_related("graph__annotator", "graph__document", "subject", "object")
-            .order_by(
-                "graph__document__title", "graph__annotator__username", "-created_at"
-            )
-        )
-
-        edges = list(edges)
-        slot_columns = _irr_slot_columns(project, edges)
-
-        resp = HttpResponse(content_type="text/csv; charset=utf-8")
-        resp["Content-Disposition"] = (
-            f'attachment; filename="irr-export-project-{pk}.csv"'
-        )
-        w = csv.writer(resp)
-        w.writerow(
-            [
-                "document_id",
-                "document_title",
-                "graph_id",
-                "annotator",
-                "edge_id",
-                "edge_status",
-                "subject_name",
-                "object_name",
-                "predicate",
-                "claim_strength",
-                *slot_columns,
-            ]
-        )
-        for edge in edges:
-            data = edge.data or {}
-            w.writerow(
-                [
-                    edge.graph.document.pk,
-                    edge.graph.document.title,
-                    edge.graph.pk,
-                    edge.graph.annotator.username,
-                    edge.edge_id,
-                    edge.status,
-                    edge.subject.name,
-                    edge.object.name,
-                    edge.predicate,
-                    edge.claim_strength,
-                    *(_irr_cell(data.get(slot)) for slot in slot_columns),
-                ]
-            )
-        return resp
-
-
 # Columns the IRR CSV already carries, or that identify rather than describe
 # an edge; every other CausalEdge slot becomes a column.
 _IRR_FIXED_SLOTS = frozenset(
@@ -1149,77 +902,6 @@ _IRR_FIXED_SLOTS = frozenset(
         "annotator",
     }
 )
-
-
-def _irr_slot_columns(project, edges) -> list[str]:
-    """CausalEdge slots in the project schema's declaration order, then any
-    other key found in the edges' data (graphs pinned to other versions)."""
-    columns: list[str] = []
-    schema = project.active_schema
-    if schema:
-        from apps.schemas.schema_engine import get_schema_view
-
-        columns = get_schema_view(schema).slot_names("CausalEdge")
-    seen = set(columns)
-    extra = sorted(
-        {key for edge in edges for key in (edge.data or {})} - seen - _IRR_FIXED_SLOTS
-    )
-    return [c for c in columns if c not in _IRR_FIXED_SLOTS] + extra
-
-
-def _irr_cell(value):
-    if value is None:
-        return ""
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, sort_keys=True, ensure_ascii=False)
-    return value
-
-
-class ProjectHiddenSlotsView(LoginRequiredMixin, View):
-    """GET/POST: configure which annotation slots are hidden for this project."""
-
-    template_name = "projects/project_hidden_slots.html"
-
-    def _project(self, request, pk):
-        return _require_owner(request, get_object_or_404(Project, pk=pk))
-
-    def _all_slots(self, project):
-        sv = project.active_schema
-        if not sv:
-            return [], []
-        try:
-            from apps.schemas.schema_engine import get_schema_view
-
-            lsv = get_schema_view(sv)
-            node_slots = [s.name for s in lsv._sv.class_induced_slots("CausalNode")]
-            edge_slots = [s.name for s in lsv._sv.class_induced_slots("CausalEdge")]
-            return node_slots, edge_slots
-        except Exception:
-            return [], []
-
-    def get(self, request, pk):
-        project = self._project(request, pk)
-        node_slots, edge_slots = self._all_slots(project)
-        return render(
-            request,
-            self.template_name,
-            {
-                "project": project,
-                "node_slots": node_slots,
-                "edge_slots": edge_slots,
-                "hidden": set(project.hidden_slots or []),
-            },
-        )
-
-    def post(self, request, pk):
-        project = self._project(request, pk)
-        node_slots, edge_slots = self._all_slots(project)
-        all_slots = set(node_slots + edge_slots)
-        selected = set(request.POST.getlist("hidden_slots"))
-        project.hidden_slots = sorted(selected & all_slots)
-        project.save(update_fields=["hidden_slots"])
-        messages.success(request, "Hidden slots saved.")
-        return redirect("project-hidden-slots", pk=project.pk)
 
 
 # ── Work-session heartbeat (every workflow) ──────────────────────────────────

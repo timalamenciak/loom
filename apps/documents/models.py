@@ -12,16 +12,6 @@ class TextSpan(models.Model):
     end_char = models.IntegerField()
     text = models.TextField(blank=True)
     text_source = models.CharField(max_length=20, default="canonical_text")
-    nodes = models.ManyToManyField(
-        "annotation.Node",
-        blank=True,
-        related_name="spans",
-    )
-    edges = models.ManyToManyField(
-        "annotation.Edge",
-        blank=True,
-        related_name="spans",
-    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

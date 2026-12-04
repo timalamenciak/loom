@@ -35,13 +35,9 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.projects",  # Phase 1
     "apps.warp",  # WARP, Loom's schema: snapshots, schema reading, validation
-    "apps.schemas",  # Phase 2
-    "apps.annotation",  # Phase 2 (models) — full UI in Phase 5
+    "apps.annotation",  # the manual WARP workflow (being rebuilt)
     "apps.documents",  # Phase 3
-    "apps.ontology",  # Phase 4
-    "apps.export",  # Phase 6
     "apps.interstitial",  # interstitial sentences workflow
-    "apps.llm",  # Phase 12 (seam + ProposerConfig; LLM_PROPOSALS_ENABLED gates it off)
     "apps.audit",  # Phase 5
 ]
 
@@ -69,7 +65,6 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "apps.schemas.context_processors.pending_updates",
             ],
         },
     },
@@ -126,26 +121,10 @@ MAX_BUNDLE_UNCOMPRESSED_BYTES = (
 )
 MAX_BUNDLE_FILES = _positive_env_int("LOOM_MAX_BUNDLE_FILES", 1000)
 MAX_ZIP_COMPRESSION_RATIO = _positive_env_int("LOOM_MAX_ZIP_COMPRESSION_RATIO", 200)
-MAX_SCHEMA_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_SCHEMA_UPLOAD_MB", 1024) * 1024 * 1024
-)
-MAX_ONTOLOGY_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_ONTOLOGY_UPLOAD_MB", 1024) * 1024 * 1024
-)
-MAX_GRAPH_IMPORT_UPLOAD_BYTES = (
-    _positive_env_int("LOOM_MAX_GRAPH_IMPORT_UPLOAD_MB", 25) * 1024 * 1024
-)
-
-# TTL for a stashed bulk-import preview plan (apps/export/import_store.py) —
-# the window between previewing an Excel/YAML import and clicking Apply.
-LOOM_IMPORT_PLAN_TTL_SECONDS = _positive_env_int("LOOM_IMPORT_PLAN_TTL_MIN", 15) * 60
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
-
-# LLM proposal seam — off by default; see apps/llm/
-LLM_PROPOSALS_ENABLED = False
 
 # ---------------------------------------------------------------------------
 # Marker PDF-to-Markdown (optional; falls back to pdfplumber when disabled)
@@ -163,17 +142,6 @@ LLM_PROPOSALS_ENABLED = False
 # MARKER_LLM_API_KEY = os.environ.get("LOOM_MARKER_LLM_API_KEY", "nokey")
 MARKER_ENABLED = False
 
-# GeoNames API (optional; for geographic lookups from StudyCoordinates)
-GEONAMES_USERNAME = os.environ.get("LOOM_GEONAMES_USERNAME", "")
-
-# CAMO schema upstream (causalmosaic) GitHub repo, "owner/name" form. Used by
-# the check_schema_updates / update_schema management commands only — never
-# on a request-serving path, since Loom targets network-restricted
-# deployments (see apps/schemas/upstream.py).
-CAMO_SCHEMA_GITHUB_REPO = os.environ.get(
-    "LOOM_CAMO_SCHEMA_GITHUB_REPO", "timalamenciak/causalmosaic"
-)
-
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -188,7 +156,7 @@ LOGGING = {
             "level": "ERROR",
             "propagate": False,
         },
-        "apps.annotation": {
+        "apps": {
             "handlers": ["console"],
             "level": "ERROR",
             "propagate": False,

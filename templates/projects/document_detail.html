@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load annotation_extras %}
+{% load project_extras %}
 {% block title %}{{ document.title|truncatechars:60 }} — Loom{% endblock %}
 
 {% block content %}
@@ -20,7 +20,7 @@
       {% if my_assignment.status == "assigned" %}Start annotating{% else %}Open my annotation{% endif %}
     </a>
     {% endif %}
-    {% if can_review and has_graph_work %}
+    {% if can_review and has_manual_work %}
     <a href="{% url 'review-document' project.pk document.pk %}" class="btn {% if my_assignment %}btn-secondary{% else %}btn-primary{% endif %}">Review annotations</a>
     {% endif %}
     {% if is_admin %}

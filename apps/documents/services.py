@@ -214,7 +214,7 @@ def update_span(span: TextSpan, text: str, actor) -> TextSpan:
     highlight doesn't move; that only stays consistent if the edit preserves
     the highlighted length, so a length-changing edit is rejected rather than
     silently letting offsets and text drift apart (offsets are exported
-    verbatim as the span's position — see CAMO's ``TextSpan`` slots).
+    verbatim as the span's position — see WARP's ``TextSpan`` slots).
     """
     if span.text_source == "free_text":
         span.end_char = span.start_char + len(text)

@@ -3,7 +3,6 @@
 import hashlib
 import io
 import re
-import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,9 +10,8 @@ from pathlib import Path
 import rispy
 from django.conf import settings
 from django.core.files.base import File
-from django.db import connections, transaction
+from django.db import transaction
 
-from apps.annotation.models import Edge, Node
 from apps.audit.models import AuditEvent
 
 from .models import Assignment, Document, Project, ProjectMembership, Workflow
@@ -378,7 +376,7 @@ def assign_document(
         membership = ProjectMembership.objects.filter(
             project=project, user=annotator
         ).first()
-        workflow = membership.workflow if membership else Workflow.GRAPH
+        workflow = membership.workflow if membership else Workflow.MANUAL
     if workflow == Workflow.INTERSTITIAL:
         if not project.interstitial_enabled:
             raise ValueError(
@@ -399,9 +397,6 @@ def assign_document(
             "workflow": workflow,
         },
     )
-    llm_config = getattr(project, "llm_config", None)
-    if llm_config and llm_config.is_enabled and llm_config.trigger == "on_assignment":
-        _trigger_llm_proposals_in_background(document, project)
     return assignment
 
 
@@ -446,30 +441,11 @@ def assign_documents(
 
 def can_unassign(assignment: Assignment) -> bool:
     """An assignment can be withdrawn only before any work exists on it:
-    no graph and no interstitial paper (deleting would cascade to it)."""
+    no interstitial paper (deleting would cascade to it)."""
     return (
         assignment.status == Assignment.STATUS_ASSIGNED
-        and not assignment.graph_id
         and getattr(assignment, "interstitial_paper", None) is None
     )
-
-
-def _trigger_llm_proposals_in_background(document: Document, project: Project) -> None:
-    """Fire-and-forget the LLM proposal trigger on a daemon thread.
-
-    Django's per-thread DB connection is normally closed by the
-    request_finished signal, which a thread spawned off a view never gets —
-    without this, each background trigger leaks a connection.
-    """
-    from apps.llm.triggers import propose_for_document
-
-    def _run():
-        try:
-            propose_for_document(document, project)
-        finally:
-            connections.close_all()
-
-    threading.Thread(target=_run, daemon=True).start()
 
 
 def delete_project(project: Project, actor) -> dict:
@@ -486,17 +462,6 @@ def delete_project(project: Project, actor) -> dict:
             "documents": project.documents.count(),
             "members": project.memberships.count(),
             "assignments": project.assignments.count(),
-            "graphs": sum(
-                document.graphs.count() for document in project.documents.all()
-            ),
-            "schema_sha256": (
-                project.active_schema.sha256 if project.active_schema else None
-            ),
-            "ontology_manifest": (
-                project.ontology_snapshot.manifest_sha256
-                if project.ontology_snapshot
-                else None
-            ),
         }
         AuditEvent.objects.create(
             actor=actor,
@@ -505,9 +470,6 @@ def delete_project(project: Project, actor) -> dict:
             target_id=str(project.pk),
             diff=summary,
         )
-        # Edges protect endpoint nodes, so remove them before graph/node cascades.
-        Edge.objects.filter(graph__document__project=project).delete()
-        Node.objects.filter(graph__document__project=project).delete()
         project.delete()
 
         # Delete files immediately after project deletion

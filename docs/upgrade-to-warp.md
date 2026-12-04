@@ -70,7 +70,8 @@ regenerated from the ontology sources.
 
 ### 1.4 Write the readable archive
 
-`dump_camo_archive` writes every graph as CAMO YAML, every schema version, and
+`dump_camo_archive` exists only on `camo-final`: the WARP-only release removed
+it with the rest of CAMO. It writes every graph as CAMO YAML, every schema version, and
 every legacy interstitial paper with its working files. It does not validate:
 a graph that no longer fits its schema is archived as it is. `export_graph`
 can't be used for this, because it refuses invalid graphs.
@@ -118,6 +119,10 @@ docker compose cp web:/tmp/camo-graphs ./camo-graphs
 
 ## 2. Deploy the WARP-only release
 
+The release replaces each app's old migrations with one squashed migration.
+If the database stopped partway through the old ones, `migrate` stops with
+error `projects.E001`, naming the migrations it lacks: go back to step 1.1.
+
 The migrations that drop CAMO data refuse to run while CAMO tables still hold
 rows, unless you confirm that the data is archived:
 
@@ -133,6 +138,11 @@ Then:
 2. Check that `/health/ready/` succeeds.
 3. Check that a WARP interstitial paper still opens.
 4. Check that former graph assignments now show as *manual* and *assigned*.
+   Until the WARP editor ships, opening one shows a "being rebuilt" page.
+
+The Compose files no longer define the `ontology-worker` service. A container
+left from the old deployment is removed by
+`docker compose up -d --remove-orphans`.
 
 ## Rolling back
 

@@ -1,66 +1,44 @@
 """Project administration: dashboard, bulk assignment, unassignment, and the
-side-by-side comparison of several annotators' work on one document."""
+links from the dashboard to each workflow's review."""
 
 import pytest
 from django.urls import reverse
 
-from tests import test_review
-
-# Reuse the review-test fixtures (a project with roles and one submitted graph).
-project_with_roles = test_review.project_with_roles
-schema_version = test_review.schema_version
-submitted_graph = test_review.submitted_graph
-
 
 @pytest.fixture
-def second_annotation(submitted_graph, schema_version):
-    """A second annotator on the same document: one shared claim, one of their own."""
+def submitted_work(db):
+    """A project with an admin, an annotator and a reviewer, and one document
+    whose manual assignment has been submitted."""
     from django.contrib.auth import get_user_model
 
-    from apps.annotation.models import CausalGraph, Edge, Node
-    from apps.projects.models import Assignment, ProjectMembership
+    from apps.projects.models import Assignment, Document, Project, ProjectMembership
 
-    project, admin, annotator, reviewer, doc, assignment, graph, edge = submitted_graph
-    other = get_user_model().objects.create_user("second_u", password="pw")
-    ProjectMembership.objects.create(project=project, user=other, role="annotator")
-    graph2 = CausalGraph.objects.create(
-        document=doc, annotator=other, schema_version=schema_version
+    User = get_user_model()
+    admin = User.objects.create_user("admin_u", password="pw")
+    annotator = User.objects.create_user("annotator_u", password="pw")
+    reviewer = User.objects.create_user("reviewer_u", password="pw")
+    project = Project.objects.create(name="Review Test Project", created_by=admin)
+    ProjectMembership.objects.create(project=project, user=admin, role="admin")
+    ProjectMembership.objects.create(project=project, user=annotator, role="annotator")
+    ProjectMembership.objects.create(project=project, user=reviewer, role="reviewer")
+    doc = Document.objects.create(
+        project=project,
+        source="manual",
+        title="Buckthorn paper",
+        canonical_text="Rhamnus cathartica increases soil N.",
     )
-    Assignment.objects.create(
+    assignment = Assignment.objects.create(
         project=project,
         document=doc,
-        annotator=other,
+        annotator=annotator,
         assigned_by=admin,
         status=Assignment.STATUS_SUBMITTED,
-        graph=graph2,
     )
-    # Same claim, different capitalisation and spacing: must still line up.
-    a = Node.objects.create(
-        graph=graph2, name="buckthorn ", schema_version=schema_version
-    )
-    b = Node.objects.create(graph=graph2, name="soil  n", schema_version=schema_version)
-    c = Node.objects.create(graph=graph2, name="Shade", schema_version=schema_version)
-    Edge.objects.create(
-        graph=graph2,
-        subject=a,
-        object=b,
-        predicate="positively_regulates",
-        status=Edge.STATUS_COMPLETE,
-        schema_version=schema_version,
-    )
-    Edge.objects.create(
-        graph=graph2,
-        subject=a,
-        object=c,
-        predicate="negatively_regulates",
-        status=Edge.STATUS_COMPLETE,
-        schema_version=schema_version,
-    )
-    return other
+    return project, admin, annotator, reviewer, doc, assignment
 
 
 def test_duration_filter():
-    from apps.annotation.templatetags.annotation_extras import duration
+    from apps.projects.templatetags.project_extras import duration
 
     assert duration(0) == ""
     assert duration(30) == "< 1 min"
@@ -68,21 +46,21 @@ def test_duration_filter():
     assert duration(3900) == "1 h 05 min"
 
 
-def test_dashboard_lists_every_annotator(client, submitted_graph, second_annotation):
-    project, admin, *_ = submitted_graph
+def test_dashboard_lists_every_annotator(client, submitted_work):
+    project, admin, *_ = submitted_work
     client.force_login(admin)
     resp = client.get(reverse("project-detail", args=[project.pk]))
     assert resp.status_code == 200
     body = resp.content.decode()
-    assert "annotator_u" in body and "second_u" in body
+    assert "annotator_u" in body
     stages = {s["key"]: s["count"] for s in resp.context["stages"]}
     assert stages["needs_review"] == 1
 
 
-def test_bulk_assign_skips_existing_work(client, submitted_graph):
+def test_bulk_assign_skips_existing_work(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
-    project, admin, annotator, reviewer, doc, assignment, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, assignment, *_ = submitted_work
     doc2 = Document.objects.create(project=project, source="manual", title="Second")
     client.force_login(admin)
     resp = client.post(
@@ -96,12 +74,12 @@ def test_bulk_assign_skips_existing_work(client, submitted_graph):
     assert Assignment.objects.filter(document=doc).count() == 2
 
 
-def test_bulk_assign_ignores_non_members(client, submitted_graph):
+def test_bulk_assign_ignores_non_members(client, submitted_work):
     from django.contrib.auth import get_user_model
 
     from apps.projects.models import Assignment
 
-    project, admin, *_rest = submitted_graph
+    project, admin, *_rest = submitted_work
     doc = _rest[3]
     outsider = get_user_model().objects.create_user("outsider", password="pw")
     client.force_login(admin)
@@ -112,8 +90,8 @@ def test_bulk_assign_ignores_non_members(client, submitted_graph):
     assert not Assignment.objects.filter(annotator=outsider).exists()
 
 
-def test_bulk_assign_requires_admin(client, submitted_graph):
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+def test_bulk_assign_requires_admin(client, submitted_work):
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     client.force_login(reviewer)
     resp = client.post(
         reverse("project-bulk-assign", args=[project.pk]),
@@ -122,10 +100,10 @@ def test_bulk_assign_requires_admin(client, submitted_graph):
     assert resp.status_code == 403
 
 
-def test_assign_form_offers_only_unassigned_members(client, submitted_graph):
+def test_assign_form_offers_only_unassigned_members(client, submitted_work):
     from apps.projects.models import Assignment
 
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     client.force_login(admin)
     url = reverse("document-assign", args=[project.pk, doc.pk])
     offered = set(
@@ -140,11 +118,11 @@ def test_assign_form_offers_only_unassigned_members(client, submitted_graph):
     assert Assignment.objects.filter(document=doc).count() == 3
 
 
-def test_unassign_only_before_work_starts(client, submitted_graph):
+def test_unassign_only_before_work_starts(client, submitted_work):
     from apps.audit.models import AuditEvent
     from apps.projects.models import Assignment
 
-    project, admin, annotator, reviewer, doc, assignment, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, assignment, *_ = submitted_work
     fresh = Assignment.objects.create(
         project=project, document=doc, annotator=reviewer, assigned_by=admin
     )
@@ -160,45 +138,8 @@ def test_unassign_only_before_work_starts(client, submitted_graph):
     ).exists()
 
 
-def test_review_lines_up_claims_across_annotators(
-    client, submitted_graph, second_annotation
-):
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
-    client.force_login(reviewer)
-    resp = client.get(reverse("review-document", args=[project.pk, doc.pk]))
-    assert resp.status_code == 200
-    cmp = resp.context["comparison"]
-    assert len(cmp["columns"]) == 2
-    assert len(cmp["claims"]) == 2
-    shared = cmp["claims"][0]
-    assert shared["unanimous"] and shared["agreement"] == 2
-    assert cmp["unanimous_count"] == 1
-    assert cmp["pairs"][0]["percent"] == 50
-    names = {e["name"].strip().lower(): e["agreement"] for e in cmp["entities"]}
-    assert names["shade"] == 1
-    assert b"Compare claims" in resp.content
-
-
-def test_adjudicate_returns_to_the_same_row(client, submitted_graph):
-    project, admin, annotator, reviewer, doc, assignment, graph, edge = submitted_graph
-    client.force_login(admin)
-    url = reverse(
-        "adjudicate-edge",
-        kwargs={
-            "pk": project.pk,
-            "doc_pk": doc.pk,
-            "graph_pk": graph.pk,
-            "edge_pk": edge.pk,
-        },
-    )
-    resp = client.post(url, {"return_to": "claim-3"})
-    assert resp["Location"].endswith("/review/#claim-3")
-    resp = client.post(url, {"return_to": "javascript:alert(1)"})
-    assert resp["Location"].endswith("/review/")
-
-
-def test_document_detail_shows_review_link_for_admin(client, submitted_graph):
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+def test_document_detail_shows_review_link_for_admin(client, submitted_work):
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     client.force_login(admin)
     resp = client.get(reverse("document-detail", args=[project.pk, doc.pk]))
     assert resp.status_code == 200
@@ -206,13 +147,13 @@ def test_document_detail_shows_review_link_for_admin(client, submitted_graph):
     assert resp.context["assignments"][0].can_unassign is False
 
 
-# ── Workflows (graph vs interstitial sentences) ──────────────────────────────
+# ── Workflows (manual vs interstitial sentences) ──────────────────────────────
 
 
-def test_bulk_assign_reports_interstitial_without_pdf(client, submitted_graph):
+def test_bulk_assign_reports_interstitial_without_pdf(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     project.interstitial_enabled = True
     project.save(update_fields=["interstitial_enabled"])
     no_pdf = Document.objects.create(project=project, source="manual", title="No PDF")
@@ -230,23 +171,23 @@ def test_bulk_assign_reports_interstitial_without_pdf(client, submitted_graph):
     assert "attach one first" in resp.content.decode()
 
 
-def test_bulk_assign_ignores_unknown_workflow(client, submitted_graph):
+def test_bulk_assign_ignores_unknown_workflow(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     doc2 = Document.objects.create(project=project, source="manual", title="Second")
     client.force_login(admin)
     client.post(
         reverse("project-bulk-assign", args=[project.pk]),
         {"documents": [doc2.pk], "annotators": [reviewer.pk], "workflow": "bogus"},
     )
-    assert Assignment.objects.get(document=doc2).workflow == "graph"
+    assert Assignment.objects.get(document=doc2).workflow == "manual"
 
 
-def test_assign_view_shows_workflow_error(client, submitted_graph):
+def test_assign_view_shows_workflow_error(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     no_pdf = Document.objects.create(project=project, source="manual", title="No PDF")
     client.force_login(admin)
     resp = client.post(
@@ -258,10 +199,10 @@ def test_assign_view_shows_workflow_error(client, submitted_graph):
     assert not Assignment.objects.filter(document=no_pdf).exists()
 
 
-def test_interstitial_work_is_listed_apart_from_the_comparison(client, submitted_graph):
+def test_each_workflow_links_to_its_own_review(client, submitted_work):
     from apps.projects.models import Assignment
 
-    project, admin, annotator, reviewer, doc, *_ = submitted_graph
+    project, admin, annotator, reviewer, doc, *_ = submitted_work
     other = Assignment.objects.create(
         project=project,
         document=doc,
@@ -271,13 +212,6 @@ def test_interstitial_work_is_listed_apart_from_the_comparison(client, submitted
         workflow="interstitial",
     )
     client.force_login(admin)
-    resp = client.get(reverse("review-document", args=[project.pk, doc.pk]))
-    assert [a.pk for a in resp.context["interstitial_assignments"]] == [other.pk]
-    assert all(
-        row["assignment"].pk != other.pk for row in resp.context["annotator_data"]
-    )
-    assert reverse("interstitial-reviewer", args=[other.pk]).encode() in resp.content
-
     dash = client.get(reverse("project-detail", args=[project.pk]))
     doc_row = next(d for d in dash.context["documents"] if d.pk == doc.pk)
     urls = {a.annotator.username: a.review_url for a in doc_row.assignment_list}
@@ -285,10 +219,10 @@ def test_interstitial_work_is_listed_apart_from_the_comparison(client, submitted
     assert urls["annotator_u"].endswith(f"/documents/{doc.pk}/review/")
 
 
-def test_member_row_updates_role_and_workflow(client, submitted_graph):
+def test_member_row_updates_role_and_workflow(client, submitted_work):
     from apps.projects.models import ProjectMembership
 
-    project, admin, annotator, *_ = submitted_graph
+    project, admin, annotator, *_ = submitted_work
     client.force_login(admin)
     client.post(
         reverse("project-members", args=[project.pk]),
