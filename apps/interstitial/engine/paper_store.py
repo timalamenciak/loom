@@ -110,8 +110,7 @@ class FileStore:
         path = self.directory(identifier) / "state.json"
         if not path.is_file():
             raise PaperNotFound(identifier)
-        # Format-2 papers get their defaults filled (idempotent); a legacy CAMO
-        # paper comes back exactly as it was saved and is never migrated here.
+        # Defaults are filled (idempotent); a CAMO-era paper raises ValueError.
         return review_state.upgrade(json.loads(path.read_text(encoding="utf-8")))
 
     def save(self, state):

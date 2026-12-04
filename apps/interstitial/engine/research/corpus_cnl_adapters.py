@@ -1,6 +1,6 @@
 """Adapters from a controlled sentence's record into downstream schemas.
 
-`corpus_cnl.py` knows nothing about CAMO, WARP or any other knowledge graph,
+`corpus_cnl.py` knows nothing about WARP or any other knowledge graph,
 which is the point: the controlled language is meant to outlive a schema
 version. This module is the one place where a `corpus_cnl.Statement` meets a
 schema, behind one small interface:
@@ -20,36 +20,27 @@ is not usable evidence:
 | `lossy` | whether a distinction the controlled language draws is not representable |
 | `notes` | what was decided and on what grounds, in the schema's words |
 
-Both schemas here were read before anything was mapped. Two findings shaped
-this module:
+The schema was read before anything was mapped. Two findings shaped this
+module:
 
-1. **CAMO 0.10.0 and the pinned WARP release share one predicate vocabulary**
-   (`CausalPredicateEnum`: causes, contributes_to, associated_with, prevents,
-   enables, disrupts, regulates, mediates, moderates, precedes,
-   correlated_with). So one predicate table serves both; what differs is the
-   record shape - CAMO's `CausalEdge` against WARP's `CausalStatement` - and
-   what each requires.
-2. **Neither schema has a slot for the sign of an influence or an
-   association.** CAMO carries direction on a node's
-   `state_or_change_qualifier`, and `direction` on the edge is about which way
-   the arrow points, not whether the effect was up or down. So `INCREASES` and
-   `DECREASES` cannot both be mapped faithfully onto one predicate: the table
-   below uses `causes` and `disrupts` where their definitions fit, and reports
-   the sign as unmapped where they do not. That is a real limitation of the
-   target schemas, and it is reported rather than smoothed over - which is the
-   whole reason the controlled language keeps the distinction in the first
-   place.
-
-A node needs an `entity_term` in CAMO, and that is the ontology grounding. A
-filler whose grounding is unresolved therefore makes the conversion
-`incomplete` rather than producing a node with an invented term: the brief's
-rule, enforced by the schema's own required slot.
+1. **WARP's causal predicates are `CausalPredicateEnum`** (causes,
+   contributes_to, associated_with, prevents, enables, disrupts, regulates,
+   mediates, moderates, precedes, correlated_with), so one predicate table
+   maps the controlled language onto them.
+2. **There is no slot for the sign of an influence or an association.**
+   Direction sits on a node's `state_or_change_qualifier`, and `direction` on
+   a statement is about which way the arrow points, not whether the effect
+   was up or down. So `INCREASES` and `DECREASES` cannot both be mapped
+   faithfully onto one predicate: the table below uses `causes` and `disrupts`
+   where their definitions fit, and reports the sign as unmapped where they do
+   not. That is a real limitation of the target schema, and it is reported
+   rather than smoothed over - which is the whole reason the controlled
+   language keeps the distinction in the first place.
 """
 from __future__ import annotations
 
 import re
-from pathlib import Path
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
 
 from apps.interstitial.engine import corpus_cnl as cnl
 
@@ -195,170 +186,6 @@ def _conversion(adapter: Adapter, statement: cnl.Statement, **fields: Any) -> di
             "derived_by": "adapter", "validated": False, **fields}
 
 
-# --- CAMO --------------------------------------------------------------------------------------
-
-class CamoAdapter:
-    """A CAMO `CausalEdge` and its nodes, from one controlled sentence.
-
-    Read off the real schema (`causalmosaic.yaml`): `CausalEdge` requires `id`,
-    `subject`, `predicate`, `object`, `causal_language` and
-    `philosophical_accounts`; `CausalNode` requires `id`, `name` and
-    `entity_term`. The controlled language carries the first five and neither of
-    the last two, so a conversion is `incomplete` unless the caller supplies
-    `philosophical_accounts` and the fillers are grounded. Nothing is invented
-    to make it complete.
-    """
-
-    name = "camo"
-    target = "CAMO CausalGraph"
-
-    def __init__(self, schema_path: Path | str | None = None, version: str = "0.10.0") -> None:
-        self.schema_path = Path(schema_path) if schema_path else None
-        self.version = version
-
-    def provenance(self) -> dict[str, Any]:
-        return {"adapter": self.name, "adapter_version": ADAPTER_VERSION,
-                "target": self.target, "schema": "causalmosaic", "schema_version": self.version,
-                "predicate_enum": "CausalPredicateEnum",
-                "schema_path": str(self.schema_path) if self.schema_path else None,
-                "cnl_registry": cnl.REGISTRY_VERSION, "cnl_grammar": cnl.GRAMMAR_VERSION}
-
-    def convert(self, statement: cnl.Statement, *, edge_id: str = "edge_1",
-                subject_id: str = "node_0", object_id: str = "node_1",
-                philosophical_accounts: Sequence[str] | None = None,
-                original_sentence: str | None = None, **_: Any) -> dict[str, Any]:
-        mapped = PREDICATE_MAP[statement.predicate]
-        predicate, extras, notes = predicate_for(statement)
-        language, language_notes = causal_language_for(statement, mapped)
-        notes += language_notes
-        unmapped = direction_note(statement, mapped)
-        missing: list[dict[str, Any]] = []
-
-        nodes, node_missing = self._nodes(statement, subject_id, object_id)
-        missing += node_missing
-        edge: dict[str, Any] = {"id": edge_id, "subject": subject_id, "object": object_id,
-                                "predicate": predicate, "causal_language": language}
-        if statement.negated or statement.entry.null_result:
-            edge["negated"] = True
-        for key, value in extras.items():
-            edge[key] = value
-        if original_sentence:
-            edge["original_sentence"] = original_sentence
-        if philosophical_accounts:
-            edge["philosophical_accounts"] = list(philosophical_accounts)
-        else:
-            missing.append({"slot": "philosophical_accounts", "class": "CausalEdge",
-                            "reason": "the schema requires at least one account of causation "
-                                      "and the controlled language does not carry one; pass "
-                                      "philosophical_accounts to supply it"})
-
-        self._contexts(statement, edge, unmapped, notes)
-        if statement.modality:
-            notes.append(f"the modality {statement.modality} is recorded only through "
-                         f"causal_language ({language}); CAMO's edge has no epistemic slot, so "
-                         "the distinction between OBSERVED, REPORTED and INFERRED is not kept")
-            if not statement.hedged:
-                unmapped.append({"part": "modality", "value": statement.modality,
-                                 "reason": "no edge slot for an unhedged epistemic status"})
-        status = "complete" if not missing else "incomplete"
-        return _conversion(self, statement, status=status, records={"edge": edge, "nodes": nodes},
-                           missing=missing, unmapped=unmapped,
-                           lossy=bool(unmapped), notes=notes,
-                           provenance=self.provenance())
-
-    def _nodes(self, statement: cnl.Statement, subject_id: str,
-               object_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Two nodes, each needing the grounding the schema calls `entity_term`."""
-        nodes, missing = [], []
-        for identifier, role, filler in ((subject_id, "source", statement.source),
-                                         (object_id, "target", statement.target)):
-            node: dict[str, Any] = {"id": identifier, "name": filler.text}
-            grounding = filler.grounding
-            if grounding.identifier:
-                node["entity_term"] = grounding.identifier
-            else:
-                missing.append({"slot": "entity_term", "class": "CausalNode", "node": identifier,
-                                "role": role, "grounding_status": grounding.status,
-                                "reason": "the schema requires an ontology term for every node "
-                                          "and this filler's grounding is "
-                                          f"{grounding.status}; no identifier was invented"})
-            nodes.append(node)
-        return nodes, missing
-
-    def _contexts(self, statement: cnl.Statement, edge: dict[str, Any],
-                  unmapped: list[dict[str, Any]], notes: list[str]) -> None:
-        """Every context key onto the slot the schema actually has for it."""
-        context: dict[str, Any] = {}
-        for filler in statement.context("IF"):
-            edge["scope"] = "contingent"
-            context.setdefault("scope_conditions", []).append(filler.text)
-            notes.append("IF set scope to contingent and was kept in "
-                         "context_dependence.scope_conditions")
-        for filler in statement.context("UNDER"):
-            context.setdefault("scope_conditions", []).append(filler.text)
-        for filler in statement.context("WHERE"):
-            context["geographic_scope"] = "; ".join(
-                [context["geographic_scope"], filler.text] if context.get("geographic_scope")
-                else [filler.text])
-        if context:
-            context.setdefault("status", "explicitly_asserted")
-            edge["context_dependence"] = context
-        when = statement.context("WHEN")
-        if when:
-            edge["temporal_extent"] = {"time_since_intervention_text": "; ".join(
-                filler.text for filler in when)}
-            notes.append("WHEN was written to temporal_extent.time_since_intervention_text, "
-                         "which is the schema's free-text temporal slot for an effect window")
-        amount = statement.context("AMOUNT")
-        if amount:
-            edge["strength"] = {"status": "explicitly_asserted",
-                                "quantitative_value": "; ".join(filler.text
-                                                                for filler in amount)}
-            notes.append("AMOUNT was kept verbatim in strength.quantitative_value; it was not "
-                         "parsed into numeric_value, interval bounds or a p-value, because "
-                         "that would be interpretation rather than conversion")
-        versus = statement.context("VERSUS")
-        if versus:
-            # comparator is multivalued in the schema, so each VERSUS is its
-            # own comparator rather than a joined string.
-            edge["comparator"] = [{"status": "explicitly_asserted",
-                                   "comparator_description": filler.text}
-                                  for filler in versus]
-            notes.append("each VERSUS became one comparator.comparator_description; the slot "
-                         "is multivalued, and comparator_type is an enum that was not guessed")
-        notes_text = [filler.text for filler in statement.context("NOTE")]
-        if notes_text:
-            edge["annotation_notes"] = "; ".join(notes_text)
-        for key in ("POPULATION", "ATTRIBUTION"):
-            for filler in statement.context(key):
-                unmapped.append({
-                    "part": key, "value": filler.text,
-                    "reason": ("CAMO carries taxa and life stage on the node, not the edge; "
-                               "this adapter writes two bare nodes"
-                               if key == "POPULATION" else
-                               "CAMO's edge has no attribution slot; whose finding it is lives "
-                               "on the graph's source_document and annotator")})
-
-    def graph(self, conversion: dict[str, Any], *, graph_id: str = "camo:graph/cnl-1",
-              schema_version: str | None = None) -> dict[str, Any]:
-        """The conversion wrapped as a `CausalGraph`, for validation.
-
-        Wrapping an `incomplete` conversion is allowed and will fail
-        validation, which is the honest result: the graph really is invalid
-        until the missing slots are supplied.
-        """
-        records = conversion["records"]
-        # GraphProvenance has no slot for a tool or a method, so what this
-        # conversion was made by goes in the slots it does have, and nothing is
-        # invented to fill the rest.
-        return {"graph_id": graph_id, "schema_version": schema_version or self.version,
-                "provenance": {"causal_mosaic_version": schema_version or self.version,
-                               "exporter_version": f"{ADAPTER_VERSION} "
-                                                   f"({cnl.GRAMMAR_VERSION}, "
-                                                   f"{cnl.REGISTRY_VERSION})"},
-                "nodes": records["nodes"], "edges": [records["edge"]]}
-
-
 # --- WARP ----------------------------------------------------------------------------------------
 
 class WarpAdapter:
@@ -455,17 +282,16 @@ class WarpAdapter:
 
 # --- the registry of adapters ---------------------------------------------------------------------
 
-def adapters(*, camo_schema: Path | str | None = None, warp_schema: Any = None) -> dict[str, Any]:
+def adapters(*, warp_schema: Any = None) -> dict[str, Any]:
     """Every adapter this build offers, by name."""
-    return {"camo": CamoAdapter(camo_schema), "warp": WarpAdapter(warp_schema)}
+    return {"warp": WarpAdapter(warp_schema)}
 
 
-def convert_all(statement: cnl.Statement, *, camo_schema: Path | str | None = None,
-                warp_schema: Any = None, **options: Any) -> dict[str, Any]:
+def convert_all(statement: cnl.Statement, *, warp_schema: Any = None,
+                **options: Any) -> dict[str, Any]:
     """Convert one record with every adapter, for inspection and for the export."""
     return {name: adapter.convert(statement, **options)
-            for name, adapter in adapters(camo_schema=camo_schema,
-                                          warp_schema=warp_schema).items()}
+            for name, adapter in adapters(warp_schema=warp_schema).items()}
 
 
 def mapping_table() -> list[dict[str, Any]]:

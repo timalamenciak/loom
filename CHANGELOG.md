@@ -44,6 +44,27 @@ Fits are unchanged except the wording of two refusals (a criteria set missing
 a required slot, a criteria statement without an established criteria set).
 An assembled StatementSet now lists its collections in the schema's order.
 
+### Interstitial workflow is WARP-only
+
+The CAMO side of the interstitial workflow is gone: the CAMO annotation mode
+and its prompts, `schema_test`, `camo_digest`, the EcoSKOS `vocab_helper`,
+`migrate_camo`, the CAMO controlled-language adapter, evaluation track A
+(`warp_eval freeze|fit|compare|subset|camo-run`, `warp_cli fit-run`) and the
+CAMO result and round-trip views on the review page. `extract_findings` is no
+longer a command; what remains of it is the PDF conversion and section helpers
+the WARP path uses. The WARP vocabulary tool is now
+`manage.py interstitial warp_vocab` (was `vocab_helper warp`).
+
+Papers saved in the CAMO era (no review-state format) are refused with a
+pointer to `docs/upgrade-to-warp.md` (HTTP 410 on the review API), and an
+annotation in the old shape reads as stale. Migration
+`interstitial.0004_drop_camo_era_papers` deletes those rows; it refuses to run
+while any exist unless `LOOM_CAMO_DATA_ARCHIVED=1` is set, so archive them
+first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
+[--delete]` then removes paper directories no row owns. The source-document
+lookup no longer asks a model for study-level fields
+(`source-document/2`).
+
 ## [1.1.0] — 2026-08-28
 
 ### Submission never blocked by validation errors

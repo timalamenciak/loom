@@ -82,7 +82,7 @@ def test_caller_gets_the_current_key(monkeypatch):
         seen["key"] = api_key
         return "caller"
 
-    monkeypatch.setattr("apps.interstitial.engine.web_pipeline.make_caller", fake)
+    monkeypatch.setattr("apps.interstitial.engine.pipeline.make_caller", fake)
     row = endpoint("beta", api_key="old")
     profile = row.profile()
     row.api_key = "rotated"

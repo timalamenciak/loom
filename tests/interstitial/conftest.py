@@ -56,10 +56,6 @@ SLOW_TESTS = {
     "test_warp_validate.py::test_criteria_verdict_is_required",
     "test_warp_validate.py::test_source_fidelity",
     "test_warp_validate.py::test_full_validation_of_a_fragment",
-    "test_warp_eval.py::test_track_a_freeze_fit_compare",
-    "test_migrate_camo.py::test_full_validation_and_paper_closure",
-    "test_migrate_camo.py::test_targeted_refit_keeps_the_migrated_annotation_as_history",
-    "test_vocab_helper.py::WorkflowTests::test_pdf_adapter_uses_real_span_verification",
 }
 
 

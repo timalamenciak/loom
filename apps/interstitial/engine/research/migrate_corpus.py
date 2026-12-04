@@ -8,7 +8,7 @@ The corpus (`corpus.py`) is additive: it adds a `corpus` block to a paper's
 `state.json`, a `run_id` and `passage_ids` to each finding, and an empty
 `revisions` list, and writes the canonical text to `corpus/canonical.txt` beside
 the article. Nothing existing is changed or removed, so a migrated paper is read
-by this tool, by `warp_cli.py` and by `migrate_camo.py` exactly as before, and a
+by this tool and by `warp_cli.py` exactly as before, and a
 paper that has not been migrated still works - the corpus is simply absent, and
 `warp_cli.py corpus` backfills it in memory to export it.
 

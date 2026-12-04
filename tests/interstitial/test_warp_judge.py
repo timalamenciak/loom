@@ -103,7 +103,7 @@ def test_the_judge_module_cannot_reach_the_pipeline_or_the_app():
             # module as an alias, so both halves count.
             imported.add(node.module.rsplit(".", 1)[-1])
             imported |= {alias.name for alias in node.names}
-    assert not imported & {"warp_pipeline", "web_app", "web_pipeline", "warp_assemble",
+    assert not imported & {"warp_pipeline", "web_app", "pipeline", "warp_assemble",
                            "warp_validate"}
 
 

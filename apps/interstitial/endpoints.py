@@ -59,7 +59,7 @@ def file_config() -> dict:
 
 def make_caller(profile, step):
     """The engine's caller, with the endpoint's current key."""
-    from apps.interstitial.engine.web_pipeline import make_caller as engine_caller
+    from apps.interstitial.engine.pipeline import make_caller as engine_caller
 
     key = None
     if profile.get("endpoint"):

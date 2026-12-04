@@ -1,9 +1,8 @@
 """Read `warp_mode_prompts.md`: named stages, each a system prompt, a user
 template and an output schema, plus the file's prompt version.
 
-The file is the single source of truth for what the WARP stages ask, as
-`schema_test_mode_prompts.md` is for the CAMO stages. A missing stage, block or
-version stops the run with a message naming what is wrong.
+The file is the single source of truth for what the WARP stages ask. A missing
+stage, block or version stops the run with a message naming what is wrong.
 """
 from __future__ import annotations
 

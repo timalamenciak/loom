@@ -160,12 +160,12 @@ def test_unknown_group_fails_before_calling_model(warp_schema):
 
 
 def test_web_extraction_passes_selected_group_to_prompt(tmp_path, monkeypatch, warp_schema):
-    from apps.interstitial.engine import web_pipeline
+    from apps.interstitial.engine import pipeline
     seen = []
-    monkeypatch.setattr(web_pipeline, "convert_pdf", lambda *args, **kwargs: ARTICLE)
-    monkeypatch.setattr(web_pipeline, "make_caller", lambda *args: mock([], seen))
-    monkeypatch.setattr(web_pipeline, "lookup_source", lambda *args: {"record": {}})
-    result = web_pipeline.Pipeline().extract_warp(
+    monkeypatch.setattr(pipeline, "convert_pdf", lambda *args, **kwargs: ARTICLE)
+    monkeypatch.setattr(pipeline, "make_caller", lambda *args: mock([], seen))
+    monkeypatch.setattr(pipeline, "lookup_source", lambda *args: {"record": {}})
+    result = pipeline.Pipeline().extract_warp(
         tmp_path, {"model": "fixture"}, lambda _: None,
         predicate_group="recommendation", schema=warp_schema)
     assert "Selected sentence type: recommendation" in seen[0]
@@ -282,11 +282,12 @@ def test_postprocess_is_idempotent_and_free():
     assert json.dumps(findings, sort_keys=True) == before
 
 
-def test_saved_findings_are_not_regenerated(tmp_path):
+def test_saved_findings_are_not_regenerated(tmp_path, warp_release):
     """The web app refuses a second extraction for a paper with sentences."""
     import io
     import re
 
+    from apps.interstitial.engine import warp_pipeline
     from tests.interstitial.harness import create_app
 
     class Pipeline:
@@ -297,8 +298,7 @@ def test_saved_findings_are_not_regenerated(tmp_path):
                                   "words": 2, "depth": 1, "include": True}]}
 
     app = create_app(data_dir=tmp_path, pipeline=Pipeline(),
-                     camo={"version": "t", "revision": "r", "snapshot": str(tmp_path),
-                           "vocabulary_terms": 0})
+                     warp=warp_pipeline.WarpPipeline(warp_release))
     client = app.test_client()
     token = re.search('name="csrf-token" content="([^"]+)"', client.get("/").get_data(as_text=True))[1]
     state = client.post("/api/documents", headers={"X-CSRF-Token": token},

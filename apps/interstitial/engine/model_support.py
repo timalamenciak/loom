@@ -1,10 +1,8 @@
-"""Model and validation utilities with no CAMO or WARP assumptions.
+"""Model utilities with no schema assumptions.
 
-Split out of schema_test_support.py for the WARP migration (Step 2): prompt
-parsing, output-schema handling, the Anthropic and OpenAI-compatible callers,
-usage accounting and text normalisation. The LinkML validator wrapper is
-`apps.warp.core.linkml_check.LinkmlChecker`. schema_test_support re-exports every name here, so
-existing imports keep working unchanged.
+Prompt parsing, output-schema handling, the Anthropic and OpenAI-compatible
+callers, usage accounting and text normalisation. The LinkML validator wrapper
+is `apps.warp.core.linkml_check.LinkmlChecker`.
 """
 
 from __future__ import annotations

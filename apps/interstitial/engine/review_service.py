@@ -40,12 +40,9 @@ from apps.interstitial.engine import (
     warp_judge,
 )
 from apps.interstitial.engine.paper_store import PaperNotFound, now
-from apps.interstitial.engine.schema_test_support import mint_identifiers
-from apps.interstitial.engine.web_grounding import VERSION as GROUNDING_VERSION
-from apps.interstitial.engine.web_pipeline import (
+from apps.interstitial.engine.pipeline import (
     CONVERSIONS,
     DEFAULT_CONVERSION,
-    backfill_rosetta,
     make_caller,
 )
 
@@ -108,17 +105,12 @@ def load_models(path):
 
 def current_annotation(finding, state=None, context=None):
     """Whether a finding's annotation may be exported: review_state decides."""
-    return review_state.freshness(state or {}, finding, context,
-                                  legacy_grounding_version=GROUNDING_VERSION)["exportable"]
+    return review_state.freshness(state or {}, finding, context)["exportable"]
 
 
 def reply(state, context=None):
     """A paper as the browser sees it: with the server's freshness on every finding."""
-    return review_state.with_freshness(state, context, legacy_grounding_version=GROUNDING_VERSION)
-
-
-def is_warp(state):
-    return review_state.annotation_kind(state) == "warp"
+    return review_state.with_freshness(state, context)
 
 
 def selected_sections(state):
@@ -142,17 +134,16 @@ def finding_or_404(state, finding_id):
 
 
 class ReviewService:
-    """`warp` (a warp_pipeline.WarpPipeline) makes WARP the default for new
-    papers; `camo` (the synced CAMO assets) is then needed only to annotate
-    legacy CAMO papers again. Without `warp`, new papers are CAMO papers, as
-    before. `caller_factory(profile, step)`, `gateway_factory(directory)` and
+    """`warp` (a warp_pipeline.WarpPipeline) is the pinned WARP release every
+    paper is annotated against; without it papers stay readable but nothing new
+    can be uploaded, converted, annotated or assembled. `caller_factory(profile, step)`, `gateway_factory(directory)` and
     `parser_factory()` replace the model caller, the terminology gateway and
     the dependency parser (tests). `reviewer` is the name recorded when a
     request gives no `by=`. `switches(identifier)` returns which of
     OPTIONAL_PARTS are on for a paper (a part it leaves out is on); without
     it every part is on."""
 
-    def __init__(self, *, config, store, engine, submit, warp=None, camo=None,
+    def __init__(self, *, config, store, engine, submit, warp=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
                  reviewer=None, logger=None, switches=None):
         self.config = config
@@ -160,7 +151,6 @@ class ReviewService:
         self.engine = engine
         self.submit = submit
         self.warp = warp
-        self.camo = camo
         self.caller_for = caller_factory or make_caller
         self.gateway_factory = gateway_factory
         # The dependency parser, injectable like the model caller and the
@@ -181,6 +171,8 @@ class ReviewService:
             return self.store.read(identifier)
         except PaperNotFound:
             raise ServiceError(404)
+        except ValueError as exc:  # a CAMO-era paper, or a format this build does not read
+            raise ServiceError(410, str(exc))
 
     def directory(self, identifier):
         try:
@@ -204,7 +196,7 @@ class ReviewService:
 
     def judge_prompts(self):
         """The judging prompts: the WARP pipeline's, so there is one copy, and
-        the file's own on a CAMO-only server that has no pipeline."""
+        the file's own when no WARP release is loaded."""
         return self.warp.judge_prompts if self.warp is not None else warp_judge.load_prompts()
 
     def judge_profile_of(self, state):
@@ -220,7 +212,7 @@ class ReviewService:
         return copy.deepcopy(self.config["models"].get(key))
 
     def context_of(self, state):
-        if self.warp is not None and is_warp(state):
+        if self.warp is not None:
             return self.warp.context(state, self.profile_of(state))
         return None
 
@@ -242,7 +234,7 @@ class ReviewService:
         warp, config = self.warp, self.config
         return dict(
             models={key: p.get("label", p["model"]) for key, p in config["models"].items()},
-            defaults=config["defaults"], camo=self.camo, grounding_version=GROUNDING_VERSION,
+            defaults=config["defaults"],
             conversions=CONVERSIONS, default_conversion=DEFAULT_CONVERSION,
             corpus={"format": corpus.CORPUS_FORMAT, "text": corpus_text.TEXT_VERSION,
                     "export": corpus_export.EXPORT_FORMAT,
@@ -278,7 +270,7 @@ class ReviewService:
 
     def require_schema(self):
         """Refuse new papers when there is nothing to annotate them against."""
-        if self.warp is None and not self.camo:
+        if self.warp is None:
             raise ServiceError(503, "No schema is loaded. Run `python manage.py warp acquire`, "
                                     "then restart.")
 
@@ -292,30 +284,20 @@ class ReviewService:
         directory = store.create(identifier)
         (directory / "article.pdf").write_bytes(content)
         filename = filename or "article.pdf"
-        if warp is not None:
-            # New papers are WARP papers, against the pinned snapshot.
-            state = review_state.new_state(identifier, filename,
-                                           schema={"kind": "warp", "dependency": warp.provenance()},
-                                           models=self.config["defaults"],
-                                           conversion=DEFAULT_CONVERSION)
-            state.update(busy=False, message="Choose a predicate group, then convert the PDF.")
-        else:
-            state = dict(id=identifier, filename=filename,
-                         created=now(), updated=now(), version=0, busy=True, error=None,
-                         message="Queued for convert.", findings=[], sections=None, camo=self.camo,
-                         conversion=DEFAULT_CONVERSION, converted_with=None, source_document=None,
-                         models=copy.deepcopy(self.config["defaults"]))
+        # Papers are WARP papers, against the pinned snapshot.
+        state = review_state.new_state(identifier, filename,
+                                       schema={"kind": "warp", "dependency": warp.provenance()},
+                                       models=self.config["defaults"],
+                                       conversion=DEFAULT_CONVERSION)
+        state.update(busy=False, message="Choose a predicate group, then convert the PDF.")
         with store.lock:
             store.save(state)
-            # New WARP papers start with the predicate choice, then explicit conversion.
-            if not is_warp(state):
-                self.submit(identifier, "convert", None)
         return self.show(state)
 
     def document(self, identifier):
         with self.store.lock:
             state = self.read(identifier)
-            return self.show(state if is_warp(state) else backfill_rosetta(state))
+            return self.show(state)
 
     def update(self, identifier, body, *, by=None):
         """Sentence edits and review decisions, and the paper's settings."""
@@ -380,8 +362,8 @@ class ReviewService:
                 for entry in state["sections"]:
                     entry["include"] = entry["index"] in set(chosen)
             if "predicate_group" in body:
-                if not is_warp(state) or warp is None:
-                    raise ServiceError(400, "Predicate groups apply to WARP papers.")
+                if warp is None:
+                    raise ServiceError(503, "WARP is not loaded.")
                 if state.get("predicate_group_locked") or "extraction" in state \
                         or state["findings"]:
                     raise ServiceError(409, "The predicate group is fixed once sentence "
@@ -409,8 +391,8 @@ class ReviewService:
 
     def editable_annotation(self, identifier, finding_id, body):
         state = self.read(identifier)
-        if not is_warp(state) or self.warp is None:
-            raise ServiceError(400, "Annotation review applies to WARP papers.")
+        if self.warp is None:
+            raise ServiceError(503, "WARP is not loaded.")
         if state["busy"]:
             raise ServiceError(409, BUSY)
         if body.get("version") != state["version"]:
@@ -593,7 +575,7 @@ class ReviewService:
             if step in ("convert", "extract") and "extraction" in state:
                 raise ServiceError(409, "Sentences already exist. Upload the PDF again for a "
                                         "fresh extraction.")
-            if step == "convert" and is_warp(state):
+            if step == "convert":
                 if warp is None or state.get("predicate_group") not in self.group_names():
                     raise ServiceError(400, "Choose a predicate group before converting the PDF.")
             if step == "extract":
@@ -604,11 +586,10 @@ class ReviewService:
                     raise ServiceError(409, "Convert the PDF first.")
                 if not selected_sections(state):
                     raise ServiceError(400, "Select at least one section to synthesize.")
-                if is_warp(state):
-                    if warp is None or state.get("predicate_group") not in self.group_names():
-                        raise ServiceError(400, "Choose a predicate group before generating "
-                                                "sentences.")
-                    state["predicate_group_locked"] = True
+                if warp is None or state.get("predicate_group") not in self.group_names():
+                    raise ServiceError(400, "Choose a predicate group before generating "
+                                            "sentences.")
+                state["predicate_group_locked"] = True
             if step == "annotate" and not any(f["review"] == "verified" for f in state["findings"]):
                 raise ServiceError(400, "Verify at least one sentence first.")
             if step == "align":
@@ -630,11 +611,8 @@ class ReviewService:
                 chosen = (state.get("models") or {}).get("judge", config["defaults"].get("judge"))
                 if chosen in (None, NO_JUDGE):
                     raise ServiceError(400, "Choose a judge model first.")
-            if step == "assemble" and (not is_warp(state) or warp is None):
-                raise ServiceError(400, "Assembly applies to WARP papers.")
-            if step == "annotate" and not is_warp(state) and not self.camo:
-                raise ServiceError(503, "This is a legacy CAMO paper. Restart with --camo to "
-                                        "annotate it again; it stays readable without.")
+            if step in ("annotate", "assemble") and warp is None:
+                raise ServiceError(503, "WARP is not loaded.")
             profile = None
             if step not in ("convert", "assemble", "judge"):
                 # Alignment reads the article and the sentence, which is the
@@ -668,7 +646,7 @@ class ReviewService:
         if variant == "corpus":
             # The parallel corpus for this one paper, as JSONL: the manifest on
             # the first line, then one record per line, each saying its type.
-            # Both annotation kinds export, and so does a paper with nothing
+            # So does a paper with nothing
             # annotated yet: the prose, the sentences and the coverage are the
             # dataset whether or not a graph was fitted.
             if (state.get("corpus") or {}).get("document") is None:
@@ -679,9 +657,7 @@ class ReviewService:
                 note=f"one paper exported from the local annotation interface: {state['filename']}")
             return Download(data, "application/x-ndjson",
                             Path(state["filename"]).stem + corpus_export.STREAM_SUFFIX)
-        if is_warp(state):
-            return self.download_warp(state, variant)
-        return self.download_camo(state, variant)
+        return self.download_warp(state, variant)
 
     def download_warp(self, state, variant):
         """`schema`: the WARP StatementSet of accepted annotations, validated as
@@ -706,56 +682,6 @@ class ReviewService:
                                            reviewer=self.reviewer, export=export,
                                            export_error=str(error) if error else None)
         return Download(warp_export.dump(bundle), "application/yaml", bundle_name)
-
-    def download_camo(self, state, variant):
-        state = backfill_rosetta(state)
-        records = []
-        for finding in state["findings"]:
-            if not current_annotation(finding):
-                continue
-            annotation = finding["annotation"]
-            # Minting is idempotent, so this is a no-op for anything annotated
-            # since wrap_graph started doing it, and brings older stored graphs
-            # up to mosaic-wide identifiers without reannotating them.
-            result = dict(annotation["result"])
-            if result.get("graph"):
-                result["graph"] = mint_identifiers(result["graph"])
-            if variant == "schema":
-                # The Rosetta sentence rides along: it is the one line that says
-                # what the graph claims, which is what reading by hand is for.
-                records.append(dict(finding_id=finding["finding_id"], sentence=finding["sentence"],
-                                    rosetta=(result.get("rosetta") or {}).get("sentence"),
-                                    fit=result.get("fit"), graph=result.get("graph")))
-                continue
-            records.append(dict(finding_id=finding["finding_id"], sentence=finding["sentence"],
-                                original_sentence=finding["original_sentence"],
-                                source_span=finding["source_span"],
-                                model=annotation["model"], annotated_at=annotation["created"],
-                                **{k: v for k, v in result.items()
-                                   if k not in ("finding_id", "sentence")}))
-        if not records:
-            raise ServiceError(400, "No current, verified annotations to download.")
-        source = state.get("source_document") or {}
-        header = dict(article=state["filename"], citation=state.get("citation", ""),
-                      source_document=source.get("record") or None, exported_at=now(),
-                      camo={k: v for k, v in state["camo"].items() if k != "snapshot"})
-        if variant == "schema":
-            payload = dict(format="interstitial-camo-graphs/1", **header, graphs=records)
-        else:
-            payload = dict(
-                format="interstitial-camo-review/1", **header,
-                source_document_provenance=source.get("provenance") or None,
-                source_document_lookup={k: v for k, v in source.items()
-                                        if k in ("version", "crossref", "warnings", "study")}
-                or None,
-                extraction=state.get("extraction"), annotations=records,
-                omitted=[dict(finding_id=f["finding_id"], review=f["review"],
-                              reason="Not verified, not annotated, failed, or edited since "
-                                     "annotation.")
-                         for f in state["findings"] if not current_annotation(f)])
-        data = yaml.safe_dump(payload, allow_unicode=True, sort_keys=False).encode("utf-8")
-        suffix = ".camo.yaml" if variant == "full" else ".camo.schema.yaml"
-        return Download(data, "application/yaml", Path(state["filename"]).stem + suffix)
 
     # -- jobs ----------------------------------------------------------------
 
@@ -1033,14 +959,10 @@ class ReviewService:
                     # What the sections on screen were actually read from, which
                     # is not the dropdown if it was changed without converting.
                     conversion = saved.get("converted_with") or "flat"
-                if is_warp(saved):
-                    result = engine.extract_warp(directory, profile, self.reporter(identifier),
-                                                 include, conversion,
-                                                 predicate_group=saved["predicate_group"],
-                                                 schema=warp.schema, prompts=warp.prompts)
-                else:
-                    result = engine.extract(directory, profile, self.reporter(identifier), include,
-                                            conversion, (saved.get("camo") or {}).get("snapshot"))
+                result = engine.extract_warp(directory, profile, self.reporter(identifier),
+                                             include, conversion,
+                                             predicate_group=saved["predicate_group"],
+                                             schema=warp.schema, prompts=warp.prompts)
                 with store.lock:
                     state = store.read(identifier)
                     state.update(result)
@@ -1080,8 +1002,7 @@ class ReviewService:
                 with store.lock:
                     judge = self.judge_profile_of(store.read(identifier))
                 message = self.judge_sentences(identifier, judge, refresh=True)
-                if is_warp(store.read(identifier)):
-                    message += " " + self.judge_annotations(identifier, judge, refresh=True)
+                message += " " + self.judge_annotations(identifier, judge, refresh=True)
             elif step == "align":
                 message = self.align_sentences(identifier, directory, profile, refresh=True)
                 message += " " + self.parse_sentences(identifier, directory)
@@ -1089,10 +1010,8 @@ class ReviewService:
                                                                  refresh=True)
             elif step == "assemble":
                 message = self.assemble_paper(identifier)
-            elif is_warp(store.read(identifier)):
-                message = self.annotate_warp(identifier, directory, profile)
             else:
-                message = self.annotate_camo(identifier, directory, profile)
+                message = self.annotate_warp(identifier, directory, profile)
             with store.lock:
                 state = store.read(identifier)
                 state.update(busy=False, message=message, version=state["version"] + 1)
@@ -1104,59 +1023,6 @@ class ReviewService:
                 state.update(busy=False, error=str(exc), message="The job failed. You can retry.",
                              version=state["version"] + 1)
                 store.save(state)
-
-    def annotate_camo(self, identifier, directory, profile):
-        """Annotate a legacy CAMO paper's verified sentences again."""
-        store, engine = self.store, self.engine
-        with store.lock:
-            state = store.read(identifier)
-        selected = []
-        for finding in state["findings"]:
-            if finding["review"] != "verified":
-                continue
-            if current_annotation(finding) and finding["annotation"].get("model") == profile:
-                grounding = finding["annotation"]["result"]["grounding"]
-                if grounding.get("status") == "complete":
-                    continue
-                # Repeat the lookups for a reviewable result, but keep the
-                # annotation we have unless they actually answer differently.
-                selected.append((finding, grounding))
-            else:
-                selected.append((finding, None))
-        engine.progress = self.reporter(identifier)
-        annotate = engine.prepare_annotation(directory, state, profile) if selected else None
-        errors = 0
-        for index, (finding, previous) in enumerate(selected, 1):
-            self.progress(identifier, f"{'Rechecking' if previous else 'Annotating'} "
-                                      f"{index} of {len(selected)} verified sentences.")
-            annotation = dict(revision=finding["revision"], model=profile, created=now())
-            try:
-                result = annotate(finding, previous)
-                if result is None:
-                    continue
-                annotation["result"] = result
-            except Exception as exc:
-                errors += 1
-                if previous is not None:
-                    # A failed recheck must not destroy the result we had.
-                    continue
-                annotation["error"] = str(exc)
-            with store.lock:
-                saved = store.read(identifier)
-                target = next(f for f in saved["findings"]
-                              if f["finding_id"] == finding["finding_id"])
-                target["annotation"] = annotation
-                store.save(saved)
-        with store.lock:
-            completed = store.read(identifier)
-        needs_review = sum(1 for f in completed["findings"] if current_annotation(f) and
-                           f["annotation"]["result"]["grounding"].get("status") != "complete")
-        if errors:
-            return f"Annotation complete. {errors} failed; click Annotate to retry failures."
-        if needs_review:
-            return (f"Annotation complete. {needs_review} need ontology review; see the result "
-                    "warnings. Annotate again repeats the lookups and only refits if they change.")
-        return "Annotation complete. Your YAML is ready to download."
 
     def assemble_paper(self, identifier):
         """The paper's draft StatementSet from current annotations; no model."""

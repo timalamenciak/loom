@@ -50,7 +50,7 @@
       <p class="muted">The PDF is this document's, attached in Loom.</p>
       {# The stand-alone tool's upload control; the paper comes from the document here. #}
       <label id="drop" for="pdf" hidden><input id="pdf" type="file" accept=".pdf,application/pdf"></label>
-      <div id="predicate-group-panel" hidden>
+      <div id="predicate-group-panel">
         <label for="predicate-group">Predicate group</label>
         <select id="predicate-group"><option value="" disabled selected>Choose a sentence type…</option></select>
         <p id="predicate-group-note" class="muted"></p>
@@ -58,7 +58,7 @@
     </div>
     <div class="resume" hidden><label for="documents">Paper</label>
       <select id="documents"><option value="">Choose a paper…</option></select>
-      <p id="camo" class="muted"></p>
+      <p id="schema-version" class="muted"></p>
     </div>
   </section>
   <section id="document" hidden>
@@ -103,19 +103,19 @@
     <section id="annotation-panel" class="panel">
       <h2><span class="step">5</span> Annotate verified statements</h2>
       <p class="muted">Verify the sentences above, then annotate them using the selected predicate group.</p>
-      <label id="annotate-label" for="annotate-model">Annotation model</label><select id="annotate-model"></select>
+      <label id="annotate-label" for="annotate-model">WARP annotation model</label><select id="annotate-model"></select>
       <button id="annotate" class="primary">Annotate verified statements</button>
     </section>
     <div id="annotation-results"></div>
-    <section id="assembly" class="panel assembly" hidden></section>
+    <section id="assembly" class="panel assembly"></section>
     <section id="download-panel" class="panel">
       <h2><span class="step">6</span> Download results</h2>
-      <p id="download-note" class="muted">Download the review bundle after annotation. Accept valid annotations to include them in the WARP statement set.</p>
+      <p id="download-note" class="muted">Download the review bundle after annotation. Accept valid annotations to include them in the WARP statement set. The parallel corpus is ready as soon as the PDF is converted.</p>
       <div class="actions">
-        <button id="download-schema" class="primary">Download WARP statement set</button>
+        <button id="download-schema" class="primary" title="Accepted, valid annotations only, as one WARP StatementSet">Download WARP statement set</button>
         <button id="download">Download review bundle</button>
         <button id="download-corpus" title="The parallel corpus as JSONL: the canonical text, the source passages with character offsets, the sentences, their revision history and the paragraphs that produced nothing">Download parallel corpus</button>
-        <button id="assemble" hidden>Rebuild paper</button>
+        <button id="assemble">Rebuild paper</button>
       </div>
     </section>
   </section>

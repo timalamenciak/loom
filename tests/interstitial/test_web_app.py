@@ -2,16 +2,12 @@ import copy
 import io
 import re
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import yaml
-
-from apps.interstitial.engine import camo_digest, paths, web_source
-from apps.interstitial.engine import schema_test_support as support
+from apps.interstitial.engine import source_lookup
 from apps.interstitial.engine.extract_findings import (
     build_article_text,
     conversion_path,
@@ -23,20 +19,13 @@ from apps.interstitial.engine.extract_findings import (
     split_sections,
     title_index,
 )
-from apps.interstitial.engine.web_grounding import VERSION as GROUNDING_VERSION
-from apps.interstitial.engine.web_pipeline import (
+from apps.interstitial.engine.pipeline import (
     CONVERSIONS,
     DEFAULT_CONVERSION,
-    Pipeline,
-    Vocabulary,
-    backfill_rosetta,
     conversion_cache,
-    rosetta_labels,
 )
 from tests.interstitial import warp_fixtures
 from tests.interstitial.harness import ROOT, create_app
-
-TSV_HEADER = chr(9).join(('id', 'label', 'definition', 'status', 'synonyms')) + chr(10)
 
 
 def fake_section(index, heading, section, role, words=40, include=None, depth=1):
@@ -46,19 +35,15 @@ def fake_section(index, heading, section, role, words=40, include=None, depth=1)
 
 
 FAKE_SOURCE = {
-    'version': 'camo-source-document/1',
+    'version': source_lookup.VERSION,
     'record': {'doi': '10.1111/test.0001', 'document_id': '10.1111/test.0001',
                'title': 'A test paper', 'authors': ['A. Tester'], 'year': 2005,
-               'journal': 'Journal of Tests', 'study_country': 'Canada',
-               'study_design': 'randomized_experiment', 'is_sampling_effort_reported': True},
+               'journal': 'Journal of Tests'},
     'provenance': {'doi': {'source': 'crossref', 'status': 'agreed'},
                    'title': {'source': 'crossref', 'status': 'corrected',
                              'article_said': 'A tset paper'},
                    'authors': {'source': 'crossref'}, 'year': {'source': 'crossref'},
-                   'journal': {'source': 'crossref'},
-                   'study_country': {'source': 'article'},
-                   'study_design': {'source': 'article'},
-                   'is_sampling_effort_reported': {'source': 'article'}},
+                   'journal': {'source': 'crossref'}},
     'article': {'doi': '10.1111/test.0001', 'title': 'A tset paper'},
     'crossref': {'matched_on': 'doi', 'record': {}, 'retrievals': []},
     'warnings': [],
@@ -87,81 +72,58 @@ def no_caller(profile, step):
     return None
 
 
-class FakePipeline:
+class FakePipeline(warp_fixtures.FakeWebPipeline):
+    """The fixture WARP pipeline, recording what each job was asked to do."""
+
     def __init__(self):
-        self.calls = []
+        super().__init__()
         self.includes = []
         self.conversions = []
         self.extract_conversions = []
-        self.snapshots = []
         self.converted = 0
-        self.rechecks = []
-        self.fail = set()
-        self.changed = set()
-        self.status = 'complete'
-        self.started = threading.Event()
-        self.release = threading.Event()
-        self.release.set()
 
     def convert(self, directory, progress, conversion=DEFAULT_CONVERSION):
-        progress('Converting')
+        result = super().convert(directory, progress, conversion)
         self.converted += 1
         self.conversions.append(conversion)
-        return {'citation': 'Test paper', 'converted_with': conversion,
-                'sections': copy.deepcopy(FAKE_SECTIONS),
+        return {**result, 'citation': 'Test paper', 'sections': copy.deepcopy(FAKE_SECTIONS),
                 'source_document': copy.deepcopy(FAKE_SOURCE)}
 
-    def extract(self, directory, profile, progress, include=None, conversion='flat',
-                snapshot=None):
-        progress('Extracting')
+    def extract_warp(self, directory, profile, progress, include=None, conversion='flat', **kwargs):
         self.includes.append(include)
         self.extract_conversions.append(conversion)
-        self.snapshots.append(snapshot)
+        result = super().extract_warp(directory, profile, progress, include, conversion, **kwargs)
         chosen = None if include is None else set(include)
-        return {'citation': 'Test paper', 'source_document': copy.deepcopy(FAKE_SOURCE),
-                'extraction': {'model': profile,
-                    'conversion': conversion,
-                    'sections_synthesized': [
-                        dict(index=entry['index'], heading=entry['heading'], section=entry['section'])
-                        for entry in FAKE_SECTIONS if chosen is None or entry['index'] in chosen]},
-                'findings': [
-            dict(finding_id=f'f{i}', sentence=f'Sentence {i}', original_sentence=f'Sentence {i}',
-                 kind='causal', source_span={'section': 'results', 'text': f'Source {i}'},
-                 checks={'span_status': 'exact'}, review='pending', revision=0, annotation=None)
-            for i in (1, 2, 3)]}
-
-    def prepare_annotation(self, directory, state, profile):
-        def annotate(finding, previous=None):
-            if previous is not None:
-                self.rechecks.append(finding['finding_id'])
-                if finding['finding_id'] not in self.changed:
-                    return None
-            self.calls.append(copy.deepcopy(finding))
-            self.started.set()
-            self.release.wait(5)
-            if finding['finding_id'] in self.fail:
-                raise RuntimeError('Simulated model failure')
-            return {'fit': 'full', 'graph': {'nodes': [], 'edges': []}, 'checks': {'flags': []},
-                    'rosetta': {'sentence': 'Increased woody debris causes increased soil nitrogen.',
-                                'flags': [],
-                                'statements': [[{'text': 'Increased woody debris', 'curie': ''},
-                                                {'text': ' ', 'curie': ''},
-                                                {'text': 'causes', 'curie': ''}]]},
-                    'grounding': {'version': GROUNDING_VERSION, 'status': self.status}}
-        return annotate
+        result['extraction']['sections_synthesized'] = [
+            dict(index=entry['index'], heading=entry['heading'], section=entry['section'])
+            for entry in FAKE_SECTIONS if chosen is None or entry['index'] in chosen]
+        return result
 
 
 class WebTests(unittest.TestCase):
+    """Section choice and conversion, through the review service, on a WARP paper."""
+
+    @classmethod
+    def setUpClass(cls):
+        from apps.interstitial.engine import warp_pipeline
+        from apps.warp.core import warp_snapshot
+        try:
+            cls.warp = warp_pipeline.WarpPipeline(warp_snapshot.load())
+        except warp_snapshot.SnapshotError as exc:
+            raise unittest.SkipTest(f'WARP snapshot unavailable ({exc}); '
+                                    'run `python manage.py warp acquire`')
+
+    def make_app(self):
+        # The fixture parser, not spaCy: loading a real language model inside
+        # the job costs more than the five seconds `wait` allows. The real
+        # parser is tested in test_corpus_parse.py.
+        return create_app(data_dir=Path(self.temp.name), pipeline=self.fake, warp=self.warp,
+                          parser_factory=warp_fixtures.FixtureParser, caller_factory=no_caller)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.fake = FakePipeline()
-        # The fixture parser, not spaCy: these tests are about the CAMO app's own
-        # job, and loading a real language model inside it costs more than the
-        # five seconds `wait` allows. The real parser is tested in
-        # test_corpus_parse.py.
-        self.app = create_app(data_dir=Path(self.temp.name), pipeline=self.fake,
-            parser_factory=warp_fixtures.FixtureParser, caller_factory=no_caller,
-            camo={'version': 'test', 'revision': 'abc', 'snapshot': self.temp.name, 'vocabulary_terms': 6})
+        self.app = self.make_app()
         self.client = self.app.test_client()
         page = self.client.get('/').get_data(as_text=True)
         self.headers = {'X-CSRF-Token': re.search('name="csrf-token" content="([^"]+)"', page)[1]}
@@ -170,12 +132,13 @@ class WebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.state = response.json
         self.url = '/api/documents/' + self.state['id']
-        # Upload queues conversion, so the section list is ready before a test
-        # reaches the steps that need it.
+        # A WARP paper is converted once its predicate group is chosen, so the
+        # section list is ready before a test reaches the steps that need it.
         self.wait()
+        self.edit([], predicate_group='causal')
+        self.start('convert')
 
     def tearDown(self):
-        self.fake.release.set()
         self.app.extensions['review_executor'].shutdown(wait=True)
         self.temp.cleanup()
 
@@ -195,184 +158,11 @@ class WebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 202, response.json)
         self.wait()
 
-    def minimal_snapshot(self, name):
-        snapshot = Path(self.temp.name) / name
-        (snapshot / 'vocab').mkdir(parents=True)
-        (snapshot / 'docs/ecoskos').mkdir(parents=True)
-        (snapshot / 'causalmosaic.yaml').write_text(yaml.safe_dump(
-            {'id': 'https://example.org/camo', 'name': 'test', 'version': 'test',
-             'classes': {'CausalNode': {'attributes': {}}, 'CausalEdge': {'attributes': {}},
-                         'CausalGraph': {'attributes': {}}}}), encoding='utf-8')
-        (snapshot / 'vocab/ecoskos_terms.tsv').write_text(TSV_HEADER, encoding='utf-8')
-        (snapshot / 'docs/ecoskos/ecoskos.ttl').write_text('', encoding='utf-8')
-        return snapshot
-
     def edit(self, edits, **extra):
         response = self.client.patch(self.url, headers=self.headers,
             json={'version': self.state['version'], 'findings': edits, **extra})
         self.assertEqual(response.status_code, 200, response.json)
         self.state = response.json
-
-    def test_review_edits_and_yaml_exclude_ignored_and_stale(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'sentence': 'Human edited claim', 'review': 'verified'},
-                   {'finding_id': 'f2', 'review': 'ignored'}])
-        self.assertEqual(self.state['findings'][0]['review'], 'pending')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        self.assertEqual([f['sentence'] for f in self.fake.calls], ['Human edited claim'])
-        result = self.client.get(self.url + '/download')
-        self.assertEqual(result.status_code, 200)
-        exported = yaml.safe_load(result.data)
-        self.assertEqual(len(exported['annotations']), 1)
-        self.assertEqual(exported['annotations'][0]['original_sentence'], 'Sentence 1')
-        self.assertEqual(len(exported['omitted']), 2)
-        self.edit([{'finding_id': 'f1', 'sentence': 'Another edit'}])
-        self.assertEqual(self.client.get(self.url + '/download').status_code, 400)
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.assertEqual(self.client.get(self.url + '/download').status_code, 400)
-        self.start('annotate')
-        self.assertEqual(self.fake.calls[-1]['sentence'], 'Another edit')
-
-    def test_schema_variant_carries_only_the_graphs(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}, {'finding_id': 'f2', 'review': 'ignored'}])
-        self.start('annotate')
-        result = self.client.get(self.url + '/download?variant=schema')
-        self.assertEqual(result.status_code, 200)
-        self.assertIn('.camo.schema.yaml', result.headers['Content-Disposition'])
-        exported = yaml.safe_load(result.data)
-        self.assertEqual(exported['format'], 'interstitial-camo-graphs/1')
-        # rosetta is the one line saying what the graph claims; the point of the
-        # schema variant is that it can be read through by hand.
-        self.assertEqual(list(exported['graphs'][0]),
-                         ['finding_id', 'sentence', 'rosetta', 'fit', 'graph'])
-        self.assertEqual(exported['graphs'][0]['graph'], {'nodes': [], 'edges': []})
-        self.assertNotIn('extraction', exported)
-        self.assertLess(len(result.data), len(self.client.get(self.url + '/download').data))
-        self.assertEqual(self.client.get(self.url + '/download?variant=nope').status_code, 400)
-
-    def test_download_mints_identifiers_on_stored_graphs(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        store = self.app.extensions['review_store']
-        saved = store.read(self.state['id'])
-        saved['findings'][0]['annotation']['result']['graph'] = {
-            'graph_id': 'g1', 'nodes': [{'id': 'node_0', 'name': 'plant cover'}],
-            'edges': [{'id': 'edge_0', 'subject': 'node_0', 'object': 'node_0'}]}
-        store.save(saved)
-        exported = yaml.safe_load(self.client.get(self.url + '/download?variant=schema').data)
-        graph = exported['graphs'][0]['graph']
-        self.assertRegex(graph['nodes'][0]['id'], r'^causal_mosaic:plant_cover_[0-9a-f]{4}$')
-        self.assertEqual(graph['edges'][0]['subject'], graph['nodes'][0]['id'])
-
-    def test_retry_preserves_success_and_model_changes_refit(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}, {'finding_id': 'f2', 'review': 'verified'}])
-        self.fake.fail = {'f2'}
-        self.start('annotate')
-        self.fake.fail.clear()
-        self.start('annotate')
-        self.assertEqual([f['finding_id'] for f in self.fake.calls], ['f1', 'f2', 'f2'])
-        self.start('annotate')
-        self.assertEqual(len(self.fake.calls), 3)
-        self.edit([], models={'annotate': 'spark-qwen36'})
-        self.start('annotate')
-        self.assertEqual(len(self.fake.calls), 5)
-
-    def test_unchanged_lookups_settle_instead_of_refitting(self):
-        """A needs-review result must not be refitted on every click.
-
-        The lookups are repeated, but the stored annotation stands unless they
-        answer differently, so a permanent no-match stops costing a full fit.
-        """
-        self.fake.status = 'needs_review'
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        self.assertEqual(len(self.fake.calls), 1)
-        self.assertIn('need ontology review', self.state['message'])
-        stored = self.client.get(self.url).json['findings'][0]['annotation']
-        self.start('annotate')
-        self.assertEqual(self.fake.rechecks, ['f1'])
-        self.assertEqual(len(self.fake.calls), 1)
-        self.assertEqual(self.client.get(self.url).json['findings'][0]['annotation'], stored)
-        self.fake.changed.add('f1')
-        self.start('annotate')
-        self.assertEqual(len(self.fake.calls), 2)
-
-    def test_failed_recheck_keeps_the_existing_annotation(self):
-        self.fake.status = 'needs_review'
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        stored = self.client.get(self.url).json['findings'][0]['annotation']
-        self.fake.changed.add('f1')
-        self.fake.fail.add('f1')
-        self.start('annotate')
-        self.assertIn('failed', self.state['message'])
-        self.assertEqual(self.client.get(self.url).json['findings'][0]['annotation'], stored)
-
-    def test_real_annotate_skips_the_fit_when_grounding_is_unchanged(self):
-        """The live adapter, not just the stub, must skip an unchanged recheck.
-
-        Only the volatile parts of a grounding result differ between runs, so
-        comparing whole dictionaries would refit every time.
-        """
-        snapshot = self.minimal_snapshot('recheck')
-        state = {'camo': {'snapshot': str(snapshot)}, 'citation': 'Synthetic source'}
-        finding = {'finding_id': 'f1', 'sentence': 'A finding.', 'kind': 'causal',
-                   'source_span': {'text': 'A finding.', 'section': 'results'}}
-        stored = {'version': GROUNDING_VERSION, 'status': 'needs_review', 'selected_terms': [],
-                  'warnings': ['No active record for X'], 'concepts': [],
-                  'retrievals': [{'at': 'first'}], 'extraction_call': {'output_tokens': 10}}
-        calls = []
-
-        class Caller:
-            def call(self, step, system, user, schema, identifier):
-                calls.append(step)
-                return {'fit': 'none', 'no_fit_reason': 'Test fixture', 'camo_record': {}, 'residue': []}, {}
-
-        repeated = {**stored, 'retrievals': [{'at': 'second'}], 'extraction_call': {'output_tokens': 99}}
-        with patch('apps.interstitial.engine.web_pipeline.make_caller', return_value=Caller()),              patch('apps.interstitial.engine.web_pipeline.Grounder.ground', return_value=repeated):
-            annotate = Pipeline().prepare_annotation(snapshot, state, {})
-            self.assertIsNone(annotate(finding, stored))
-        self.assertEqual(calls, [])
-        resolved = {**stored, 'status': 'complete', 'warnings': []}
-        with patch('apps.interstitial.engine.web_pipeline.make_caller', return_value=Caller()),              patch('apps.interstitial.engine.web_pipeline.Grounder.ground', return_value=resolved):
-            annotate = Pipeline().prepare_annotation(snapshot, state, {})
-            self.assertIsNotNone(annotate(finding, stored))
-        self.assertEqual(calls, ['fit'])
-
-    def test_busy_conflict_and_duplicate_job(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.fake.release.clear()
-        response = self.client.post(self.url + '/annotate', headers=self.headers,
-                                    json={'version': self.state['version']})
-        self.assertEqual(response.status_code, 202)
-        self.assertTrue(self.fake.started.wait(2))
-        self.assertEqual(self.client.patch(self.url, headers=self.headers,
-            json={'version': self.state['version']}).status_code, 409)
-        self.assertEqual(self.client.post(self.url + '/annotate', headers=self.headers,
-            json={'version': self.state['version']}).status_code, 409)
-        self.fake.release.set()
-        self.wait()
-
-    def test_legacy_annotations_are_regenerated_and_not_exported(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        store = self.app.extensions['review_store']
-        saved = store.read(self.state['id'])
-        saved['findings'][0]['annotation']['result'].pop('grounding')
-        store.save(saved)
-        self.assertEqual(self.client.get(self.url + '/download').status_code, 400)
-        self.start('annotate')
-        self.assertEqual(len(self.fake.calls), 2)
-        exported = yaml.safe_load(self.client.get(self.url + '/download').data)
-        self.assertEqual(exported['annotations'][0]['grounding']['version'], GROUNDING_VERSION)
 
     def test_persistence_and_restart_recovery(self):
         self.start('extract')
@@ -380,9 +170,7 @@ class WebTests(unittest.TestCase):
         store = self.app.extensions['review_store']
         self.state['busy'] = True
         store.save(self.state)
-        other = create_app(data_dir=Path(self.temp.name), pipeline=self.fake,
-                           parser_factory=warp_fixtures.FixtureParser,
-                           caller_factory=no_caller)
+        other = self.make_app()
         try:
             saved = other.test_client().get(self.url).json
             self.assertFalse(saved['busy'])
@@ -413,11 +201,7 @@ class WebTests(unittest.TestCase):
         recorded = self.state['extraction']['sections_synthesized']
         self.assertEqual([entry['heading'] for entry in recorded],
                          ['A test paper', 'Results', 'Discussion'])
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        exported = yaml.safe_load(self.client.get(self.url + '/download').data)
-        self.assertEqual([entry['section'] for entry in exported['extraction']['sections_synthesized']],
-                         [None, 'results', 'discussion'])
+        self.assertEqual([entry['section'] for entry in recorded], [None, 'results', 'discussion'])
 
     def test_section_choice_is_refused_when_empty_unknown_or_settled(self):
         # An empty choice saves, because it is a half-finished edit, but it is
@@ -507,89 +291,6 @@ class WebTests(unittest.TestCase):
                          [conversion_path(directory / 'article.docling.md', mode).name
                           for mode in CONVERSIONS])
 
-    def test_the_round_trip_is_exported_with_the_graphs(self):
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        schema = yaml.safe_load(self.client.get(self.url + '/download?variant=schema').data)
-        self.assertEqual(schema['graphs'][0]['rosetta'],
-                         'Increased woody debris causes increased soil nitrogen.')
-        full = yaml.safe_load(self.client.get(self.url + '/download').data)
-        self.assertEqual(full['annotations'][0]['rosetta']['statements'][0][0]['text'],
-                         'Increased woody debris')
-
-    def _annotation_without_a_round_trip(self, snapshot):
-        """An annotation as it was stored before the round trip existed."""
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        store = self.app.extensions['review_store']
-        saved = store.read(self.state['id'])
-        saved['camo']['snapshot'] = str(snapshot)
-        result = saved['findings'][0]['annotation']['result']
-        result.pop('rosetta')
-        result['camo_record'] = {
-            'nodes': [{'id': 'node_0', 'entity_term': 'ecoskos:woody_debris'},
-                      {'id': 'node_1', 'entity_term': 'soil nitrogen'}],
-            'edges': [{'subject': 'node_0', 'object': 'node_1', 'predicate': 'causes'}]}
-        result['grounding']['selected_terms'] = [
-            {'id': 'ecoskos:woody_debris', 'label': 'woody debris'}]
-        store.save(saved)
-        return store
-
-    def test_an_older_annotation_gets_its_round_trip_on_read(self):
-        """Rendered on read, so nothing has to be re-annotated to see it."""
-        snapshot = self.minimal_snapshot('backfill')
-        self._annotation_without_a_round_trip(snapshot)
-        rosetta = self.client.get(self.url).json['findings'][0]['annotation']['result']['rosetta']
-        self.assertIn('woody debris', rosetta['sentence'])
-        self.assertIn('soil nitrogen', rosetta['sentence'])
-        self.assertEqual([(s['text'], s['curie']) for st in rosetta['statements']
-                          for s in st if s['curie']],
-                         [('woody debris', 'ecoskos:woody_debris')])
-
-    def test_the_backfill_reaches_the_downloads_too(self):
-        snapshot = self.minimal_snapshot('backfill-download')
-        self._annotation_without_a_round_trip(snapshot)
-        schema = yaml.safe_load(self.client.get(self.url + '/download?variant=schema').data)
-        self.assertIn('woody debris', schema['graphs'][0]['rosetta'])
-        full = yaml.safe_load(self.client.get(self.url + '/download').data)
-        self.assertIn('woody debris', full['annotations'][0]['rosetta']['sentence'])
-
-    def test_the_backfill_never_writes_to_the_stored_document(self):
-        """Reading must not rewrite a document a job may be part way through."""
-        snapshot = self.minimal_snapshot('backfill-readonly')
-        store = self._annotation_without_a_round_trip(snapshot)
-        self.client.get(self.url)
-        stored = store.read(self.state['id'])
-        self.assertNotIn('rosetta', stored['findings'][0]['annotation']['result'])
-
-    def test_a_document_whose_snapshot_is_gone_still_reads(self):
-        self._annotation_without_a_round_trip(Path(self.temp.name) / 'not-a-snapshot')
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn('rosetta', response.json['findings'][0]['annotation']['result'])
-
-    def test_a_graph_with_no_edges_gets_no_round_trip(self):
-        """Nothing to state is not the same as a rendering that failed."""
-        state = {'camo': {'snapshot': str(self.minimal_snapshot('backfill-empty'))},
-                 'findings': [{'annotation': {'result': {'camo_record': {'nodes': [], 'edges': []}}}}]}
-        backfill_rosetta(state)
-        self.assertNotIn('rosetta', state['findings'][0]['annotation']['result'])
-
-    def test_the_source_document_reaches_the_state_and_the_downloads(self):
-        self.assertEqual(self.state['source_document']['record']['doi'], '10.1111/test.0001')
-        self.start('extract')
-        self.edit([{'finding_id': 'f1', 'review': 'verified'}])
-        self.start('annotate')
-        for variant in ('', '?variant=schema'):
-            exported = yaml.safe_load(self.client.get(self.url + '/download' + variant).data)
-            self.assertEqual(exported['source_document']['title'], 'A test paper')
-            self.assertEqual(exported['source_document']['study_design'], 'randomized_experiment')
-        full = yaml.safe_load(self.client.get(self.url + '/download').data)
-        self.assertEqual(full['source_document_provenance']['title']['status'], 'corrected')
-        self.assertEqual(full['source_document_lookup']['crossref']['matched_on'], 'doi')
-
     def test_bad_upload_and_stale_review(self):
         # The Flask app's own CSRF token and localhost check went with it; in
         # Loom, Django's CSRF middleware and login guard these requests.
@@ -599,113 +300,7 @@ class WebTests(unittest.TestCase):
             json={'version': -1}).status_code, 409)
         self.assertEqual(self.client.get('/api/documents/../../web_models.yaml').status_code, 404)
 
-    def test_vocab_reads_tsv_and_skos_and_flags_invented_ids(self):
-        snapshot = Path(self.temp.name) / 'vocabulary'
-        (snapshot / 'vocab').mkdir(parents=True)
-        (snapshot / 'docs/ecoskos').mkdir(parents=True)
-        (snapshot / 'vocab/ecoskos_terms.tsv').write_text(
-            'id\tlabel\tdefinition\tstatus\tsynonyms\n'
-            'ecoskos:0000001\tresource availability\tAccessible resources\tproposed\tresource supply\n', encoding='utf-8')
-        (snapshot / 'docs/ecoskos/ecoskos.ttl').write_text(
-            '@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n'
-            '<https://w3id.org/ecoskos/0000002> a skos:Concept; skos:prefLabel "Plant cover"; skos:definition "Ground covered by plants" .', encoding='utf-8')
-        vocab = Vocabulary(snapshot)
-        self.assertIn('resource supply', vocab.prompt())
-        self.assertIn('Plant cover', vocab.prompt())
-        self.assertEqual(vocab.unknown_ids({'a': 'ecoskos:0000001', 'b': 'ecoskos:9999999'}), ['ecoskos:9999999'])
 
-    def test_annotation_adapter_passes_reviewed_text_and_vocabulary(self):
-        snapshot = Path(self.temp.name) / 'adapter'
-        (snapshot / 'vocab').mkdir(parents=True)
-        (snapshot / 'docs/ecoskos').mkdir(parents=True)
-        schema = {'id': 'https://example.org/camo', 'name': 'test', 'version': 'test',
-                  'classes': {'CausalNode': {'attributes': {}}, 'CausalEdge': {'attributes': {}},
-                              'CausalGraph': {'attributes': {}}}}
-        (snapshot / 'causalmosaic.yaml').write_text(yaml.safe_dump(schema), encoding='utf-8')
-        (snapshot / 'vocab/ecoskos_terms.tsv').write_text(
-            'id\tlabel\tdefinition\tstatus\tsynonyms\n'
-            'ecoskos:0000001\tresource availability\tAccessible resources\tproposed\tresource supply\n', encoding='utf-8')
-        (snapshot / 'docs/ecoskos/ecoskos.ttl').write_text('', encoding='utf-8')
-        captured = {}
-
-        class Caller:
-            def call(self, step, system, user, schema, identifier):
-                captured.update(system=system, user=user)
-                return {'fit': 'none', 'no_fit_reason': 'Test fixture', 'camo_record': {}, 'residue': []}, {}
-
-        grounded = {'version': GROUNDING_VERSION, 'status': 'complete', 'warnings': [], 'concepts': [],
-                    'selected_terms': [{'id': 'ecoskos:0000001', 'label': 'resource availability',
-                                        'synonyms': ['resource supply']}]}
-        with patch('apps.interstitial.engine.web_pipeline.make_caller', return_value=Caller()), \
-             patch('apps.interstitial.engine.web_pipeline.Grounder.ground', return_value=grounded):
-            annotate = Pipeline().prepare_annotation(snapshot,
-                {'camo': {'snapshot': str(snapshot)}, 'citation': 'Synthetic source'}, {})
-            result = annotate({'finding_id': 'f1', 'sentence': 'The reviewed finding.', 'kind': 'causal',
-                               'source_span': {'text': 'The original quote.', 'section': 'results'},
-                               'depends_on': ['Removed condition']})
-        self.assertIn('resource supply', captured['system'])
-        self.assertIn('ecoskos:0000001', captured['system'])
-        self.assertIn('The reviewed finding.', captured['user'])
-        self.assertNotIn('Removed condition', captured['user'])
-        self.assertEqual(result['sentence'], 'The reviewed finding.')
-
-    def test_held_concepts_do_not_leak_identifiers_into_the_fit_prompt(self):
-        """A refused record must not reach the fitting model.
-
-        A held decision used to arrive complete with its target_id, and with the
-        model's own reason and the retrieval warnings naming the record, so the
-        fit reused the identifier and check_identifiers failed the whole
-        annotation instead of letting it fall back to free text.
-        """
-        snapshot = self.minimal_snapshot('leak')
-        captured = {}
-
-        class Caller:
-            def call(self, step, system, user, schema, identifier):
-                captured.update(system=system)
-                return {'fit': 'none', 'no_fit_reason': 'Test fixture', 'camo_record': {}, 'residue': []}, {}
-
-        grounded = {'version': GROUNDING_VERSION, 'status': 'needs_review', 'selected_terms': [],
-                    'warnings': ['Unresolved concept: bloodroot',
-                                 'No active TS4NFDI detail record for http://purl.obolibrary.org/obo/PATO_0000063'],
-                    'concepts': [{'concept': {'label': 'bloodroot', 'kind': 'taxon'},
-                                  'decision': {'action': 'hold', 'target_id': 'NCBITaxon:3472', 'broader': '',
-                                               'definition': '', 'synonyms': [],
-                                               'reason': 'NCBITaxon:3472 is the exact scientific name match'},
-                                  'problems': ['Suggested synonym not present in extracted labels']}]}
-        with patch('apps.interstitial.engine.web_pipeline.make_caller', return_value=Caller()), \
-             patch('apps.interstitial.engine.web_pipeline.Grounder.ground', return_value=grounded):
-            annotate = Pipeline().prepare_annotation(snapshot,
-                {'camo': {'snapshot': str(snapshot)}, 'citation': 'Synthetic source'}, {})
-            annotate({'finding_id': 'f1', 'sentence': 'Bloodroot cover increased.', 'kind': 'causal',
-                      'source_span': {'text': 'Bloodroot cover increased.', 'section': 'results'}})
-        self.assertNotIn('NCBITaxon:3472', captured['system'])
-        self.assertNotIn('PATO_0000063', captured['system'])
-        self.assertIn('hold', captured['system'])
-
-    def test_latest_schema_inherited_attributes_reach_prompt_and_checks(self):
-        schema = {'name': 'inheritance-test', 'classes': {
-            'CausalGraph': {}, 'CausalEdge': {},
-            'CausalNode': {'attributes': {'applied_to': {'range': 'AppliedToEntity'}}},
-            'EntityReference': {'attributes': {'entity_term': {'range': 'string', 'required': True}}},
-            'AppliedToEntity': {'is_a': 'EntityReference', 'attributes': {'role': {'range': 'string'}}}}}
-        path = Path(self.temp.name) / 'inherited.yaml'
-        path.write_text(yaml.safe_dump(schema), encoding='utf-8')
-        digest = camo_digest.build_digest(path)
-        self.assertIn('entity_term: string [required, free text]', digest)
-        camo = support.CamoSchema(path)
-        self.assertTrue(camo.slot('AppliedToEntity', 'entity_term')['required'])
-        observations = camo.walk({'nodes': [{'applied_to': {'entity_term': 'plant'}}]})
-        self.assertFalse([p for o in observations for p in o.problems])
-
-
-if __name__ == '__main__':
-    unittest.main()
-
-
-# A paper shaped like the ones this tool converts: every heading flattened to
-# `##` by docling's PDF pipeline, results subsections that map to nothing of
-# their own, and a table header row the layout model mislabelled as a heading.
 ARTICLE = """## Concurrent Management of an Exotic Species
 
 ## Abstract
@@ -766,7 +361,7 @@ class SectionChoiceTests(unittest.TestCase):
     def by_heading(self, heading):
         return next(entry for entry in self.overview if entry['heading'] == heading)
 
-    def test_overview_lists_every_heading_with_its_camo_section(self):
+    def test_overview_lists_every_heading_with_its_section(self):
         self.assertEqual([entry['heading'] for entry in self.overview],
                          [heading for heading, _ in self.sections])
         self.assertEqual(self.by_heading('Results')['section'], 'results')
@@ -836,7 +431,7 @@ class SectionChoiceTests(unittest.TestCase):
 
 
 class SourceDocumentTests(unittest.TestCase):
-    """Reading a paper's own bibliographic and study metadata."""
+    """Reading a paper's own bibliographic metadata."""
 
     ARTICLE = (
         "## A Study of Bloodroot" + chr(10) * 2 +
@@ -858,18 +453,18 @@ class SourceDocumentTests(unittest.TestCase):
 
     def test_the_doi_is_the_one_the_article_repeats(self):
         """A reference list is full of other papers' DOIs."""
-        self.assertEqual(web_source.find_doi(self.ARTICLE, self.sections()),
+        self.assertEqual(source_lookup.find_doi(self.ARTICLE, self.sections()),
                          '10.1111/j.1526-100X.2005.00075.x')
 
     def test_a_cited_doi_is_not_taken_for_the_articles_own(self):
-        self.assertNotIn('cited', web_source.find_doi(self.ARTICLE, self.sections()) or '')
+        self.assertNotIn('cited', source_lookup.find_doi(self.ARTICLE, self.sections()) or '')
         # with the reference list excluded there is nothing else to find
-        body = web_source.article_body(self.ARTICLE, self.sections())
+        body = source_lookup.article_body(self.ARTICLE, self.sections())
         self.assertNotIn('cited.one', body)
 
     def test_no_doi_at_all_is_reported_rather_than_guessed(self):
         plain = "## A paper" + chr(10) * 2 + "No identifier here." + chr(10)
-        self.assertIsNone(web_source.find_doi(plain, split_sections(plain)))
+        self.assertIsNone(source_lookup.find_doi(plain, split_sections(plain)))
 
     def test_the_title_falls_back_past_front_matter(self):
         """document_title is strict; a Crossref search needs something."""
@@ -877,10 +472,10 @@ class SourceDocumentTests(unittest.TestCase):
         sections = split_sections(leading)
         self.assertEqual(sections[0][0], 'Front matter')
         self.assertIsNone(document_title(sections))
-        self.assertEqual(web_source.printed_title(sections), 'A Study of Bloodroot')
+        self.assertEqual(source_lookup.printed_title(sections), 'A Study of Bloodroot')
 
-    def test_crossref_is_mapped_onto_the_camo_slots(self):
-        record = web_source.from_crossref(self.WORK)
+    def test_crossref_is_mapped_onto_the_source_record(self):
+        record = source_lookup.from_crossref(self.WORK)
         self.assertEqual(record, {
             'doi': '10.1111/j.1526-100x.2005.00075.x',
             'title': 'Concurrent Management of an Exotic Species',  # whitespace collapsed
@@ -890,8 +485,8 @@ class SourceDocumentTests(unittest.TestCase):
     def test_crossref_wins_but_the_article_is_kept_beside_it(self):
         article = {'doi': '10.1111/j.1526-100X.2005.00075.x', 'title': 'A Study of Bloodroot',
                    'study_country': 'Canada'}
-        record, provenance, _ = web_source.reconcile(
-            article, web_source.from_crossref(self.WORK), 'doi')
+        record, provenance, _ = source_lookup.reconcile(
+            article, source_lookup.from_crossref(self.WORK), 'doi')
         self.assertEqual(record['title'], 'Concurrent Management of an Exotic Species')
         self.assertEqual(provenance['title'],
                          {'source': 'crossref', 'status': 'corrected',
@@ -904,61 +499,37 @@ class SourceDocumentTests(unittest.TestCase):
         self.assertEqual(record['document_id'], record['doi'])
 
     def test_titles_agree_on_their_words_not_their_punctuation(self):
-        self.assertTrue(web_source.agrees('title', 'Woody debris, and soil',
+        self.assertTrue(source_lookup.agrees('title', 'Woody debris, and soil',
                                           'Woody Debris and Soil'))
-        self.assertFalse(web_source.agrees('title', 'Woody debris and soil',
+        self.assertFalse(source_lookup.agrees('title', 'Woody debris and soil',
                                            'Fire regimes of the boreal forest'))
-        self.assertTrue(web_source.agrees('authors', ['S. Murphy'], ['Stephen D. Murphy']))
-        self.assertTrue(web_source.agrees('doi', '10.1/A.', '10.1/a'))
-
-    def test_a_study_design_outside_the_enum_is_dropped(self):
-        kept = web_source.study_fields(
-            {'study_design': 'randomized_experiment', 'study_country': 'Canada',
-             'is_sampling_effort_reported': True, 'sample_size_value': 40},
-            {'randomized_experiment'})
-        self.assertEqual(sorted(kept), ['is_sampling_effort_reported', 'sample_size_value',
-                                        'study_country', 'study_design'])
-        dropped = web_source.study_fields(
-            {'study_design': 'vibes', 'is_sampling_effort_reported': 'maybe'},
-            {'randomized_experiment'})
-        self.assertEqual(dropped, {})
-
-    def test_a_reported_absence_of_sampling_effort_survives(self):
-        """False is informative; it must not be dropped as an empty value."""
-        kept = web_source.study_fields({'is_sampling_effort_reported': False}, set())
-        self.assertEqual(kept, {'is_sampling_effort_reported': False})
+        self.assertTrue(source_lookup.agrees('authors', ['S. Murphy'], ['Stephen D. Murphy']))
+        self.assertTrue(source_lookup.agrees('doi', '10.1/A.', '10.1/a'))
 
     def test_the_citation_line_reads_as_a_citation(self):
         self.assertEqual(
-            web_source.citation({'authors': ['Stephen D. Murphy'], 'year': 2005,
+            source_lookup.citation({'authors': ['Stephen D. Murphy'], 'year': 2005,
                                  'title': 'A Study', 'journal': 'Restoration Ecology'}),
             'Stephen D. Murphy. (2005). A Study. Restoration Ecology')
-        self.assertIn('et al.', web_source.citation(
+        self.assertIn('et al.', source_lookup.citation(
             {'authors': ['A One', 'B Two'], 'title': 'A Study'}))
-        self.assertIsNone(web_source.citation({}))
+        self.assertIsNone(source_lookup.citation({}))
 
     def test_a_doi_resolving_to_another_title_is_called_out(self):
         """A DOI picked out of the body may be one the article cites."""
         other = dict(self.WORK, title=['Fire regimes of the boreal forest'])
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(web_source, 'Crossref', _FakeCrossref(other)):
-                out = web_source.bibliographic(directory, self.ARTICLE, self.sections())
+            with patch.object(source_lookup, 'Crossref', _FakeCrossref(other)):
+                out = source_lookup.bibliographic(directory, self.ARTICLE, self.sections())
         self.assertTrue(any('different title' in warning for warning in out['warnings']))
 
     def test_crossref_being_unreachable_is_a_warning_not_a_failure(self):
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(web_source, 'Crossref', _FakeCrossref(None, fail=True)):
-                out = web_source.bibliographic(directory, self.ARTICLE, self.sections())
+            with patch.object(source_lookup, 'Crossref', _FakeCrossref(None, fail=True)):
+                out = source_lookup.bibliographic(directory, self.ARTICLE, self.sections())
         self.assertEqual(out['record']['doi'], '10.1111/j.1526-100X.2005.00075.x')
         self.assertEqual(out['provenance']['doi'], {'source': 'article'})
         self.assertTrue(any('failed' in warning for warning in out['warnings']))
-
-    def test_the_study_pass_is_sent_the_front_matter_and_methods_only(self):
-        sections = self.sections()
-        text = web_source.study_text(sections, section_depths(self.ARTICLE))
-        self.assertIn('A Study of Bloodroot', text)
-        self.assertIn('Forty plots', text)
-        self.assertNotIn('cited.one', text)
 
 
 def _FakeCrossref(work, fail=False):
@@ -970,92 +541,15 @@ def _FakeCrossref(work, fail=False):
 
         def by_doi(self, doi):
             if fail:
-                raise web_source.LookupError('offline')
+                raise source_lookup.LookupError('offline')
             return work
 
         def by_title(self, title, year=None):
             if fail:
-                raise web_source.LookupError('offline')
+                raise source_lookup.LookupError('offline')
             return (work, 1.0) if work else (None, 0.0)
 
     return Fake
-
-
-class RosettaRoundTripTests(unittest.TestCase):
-    """The fitted graph said back in CAMO's own words."""
-
-    SCHEMA = paths.default_cache_dir() / 'camo' / 'causalmosaic.yaml'
-    RECORD = {
-        'nodes': [
-            {'id': 'n0', 'entity_term': 'ecoskos:woody_debris',
-             'state_or_change_qualifier': 'increased'},
-            {'id': 'n1', 'entity_term': 'ENVO:00001998',
-             'measured_attribute': 'nitrogen concentration',
-             'state_or_change_qualifier': 'increased'}],
-        'edges': [{'subject': 'n0', 'object': 'n1', 'predicate': 'causes',
-                   'context_dependence': {'geographic_scope': 'northern Alberta'}}]}
-    LABELS = {'ecoskos:woody_debris': 'woody debris', 'ENVO:00001998': 'soil'}
-
-    def setUp(self):
-        if not self.SCHEMA.is_file():
-            self.skipTest('no CAMO checkout; start the app once to fetch it')
-        self.camo = support.CamoSchema(self.SCHEMA)
-
-    def test_identifiers_render_as_their_labels(self):
-        rendering = support.render_rosetta(self.RECORD, self.camo, self.LABELS)
-        self.assertEqual(rendering.sentence,
-                         'Increased woody debris causes increased soil nitrogen '
-                         'concentration, in northern Alberta.')
-        self.assertEqual(rendering.flags, [])
-
-    def test_a_segment_carries_the_identifier_it_was_rendered_from(self):
-        """What lets a reader check the grounding behind a word."""
-        rendering = support.render_rosetta(self.RECORD, self.camo, self.LABELS)
-        marked = [(segment.text, segment.curie)
-                  for statement in rendering.segments for segment in statement
-                  if segment.curie]
-        self.assertEqual(marked, [('woody debris', 'ecoskos:woody_debris'),
-                                  ('soil', 'ENVO:00001998')])
-
-    def test_a_marked_segment_holds_only_the_terms_own_words(self):
-        """No stray space or full stop inside a segment a display will mark up."""
-        for labels in (self.LABELS, {'ENVO:00001998': 'soil'}):
-            rendering = support.render_rosetta(self.RECORD, self.camo, labels)
-            for statement in rendering.segments:
-                for segment in statement:
-                    if segment.curie:
-                        self.assertEqual(segment.text, segment.text.strip())
-                        self.assertFalse(segment.text.endswith('.'), segment.text)
-                # concatenating the segments must give back the sentence
-                self.assertIn(''.join(s.text for s in statement), rendering.sentence)
-
-    def test_without_labels_an_identifier_is_dropped_and_flagged(self):
-        """The command line has no lookups, so it must behave as it always did."""
-        rendering = support.render_rosetta(self.RECORD, self.camo)
-        self.assertNotIn('woody debris', rendering.sentence)
-        self.assertIn('unresolved_curie:entity_term=ecoskos:woody_debris', rendering.flags)
-        self.assertEqual([s.curie for st in rendering.segments for s in st if s.curie], [])
-
-    def test_an_unknown_identifier_is_still_flagged_when_others_resolve(self):
-        rendering = support.render_rosetta(self.RECORD, self.camo,
-                                           {'ecoskos:woody_debris': 'woody debris'})
-        self.assertIn('woody debris', rendering.sentence)
-        self.assertIn('unresolved_curie:entity_term=ENVO:00001998', rendering.flags)
-
-    def test_labels_come_from_this_fits_own_lookups_first(self):
-        """A retrieved record outranks the local vocabulary for the same id."""
-
-        class FakeVocab:
-            terms = {'ecoskos:woody_debris': {'label': 'coarse woody debris'}}
-
-        labels = rosetta_labels({'selected_terms': []}, FakeVocab())
-        self.assertEqual(labels['ecoskos:woody_debris'], 'coarse woody debris')
-        labels = rosetta_labels(
-            {'selected_terms': [{'id': 'ecoskos:woody_debris', 'label': 'woody debris',
-                                 'iri': 'https://w3id.org/ecoskos/woody_debris'}]}, FakeVocab())
-        self.assertEqual(labels['ecoskos:woody_debris'], 'woody debris')
-        # an IRI reaches the same label, because a record may carry either
-        self.assertEqual(labels['https://w3id.org/ecoskos/woody_debris'], 'woody debris')
 
 
 class TitlePositionTests(unittest.TestCase):

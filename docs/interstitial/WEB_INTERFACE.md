@@ -580,7 +580,7 @@ pointed at different cache directories will not see each other -- give them
 different data directories too.
 
 ```powershell
-python -m unittest test_web_app test_web_grounding -v
+pytest tests/interstitial/test_web_app.py tests/warp/test_terms_gateway.py -v
 ```
 
 These offline tests check review gating, edits and stale results, failure-only

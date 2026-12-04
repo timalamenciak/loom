@@ -183,22 +183,5 @@ def test_cli_refuses_a_legacy_paper(tmp_path):
     paper = tmp_path / LEGACY["id"]
     paper.mkdir()
     (paper / "state.json").write_text(json.dumps(LEGACY), encoding="utf-8")
-    with pytest.raises(SystemExit, match="legacy CAMO paper"):
+    with pytest.raises(SystemExit, match="CAMO era"):
         warp_cli.main(["report", str(paper)])
-
-
-def test_fit_run_on_a_schema_test_run_directory(tmp_path, warp_release, capsys):
-    run = tmp_path / "run"
-    (run / "papers").mkdir(parents=True)
-    findings = [{"finding_id": "f1", "sentence": fx.NULL, "kind": "null_result",
-                 "source_span": {"section": "results", "text": fx.NULL}, "checks": {"excluded": None}},
-                {"finding_id": "f2", "sentence": "Out of scope.", "kind": "result",
-                 "source_span": {"section": "abstract", "text": "Out of scope."},
-                 "checks": {"excluded": "section_not_in_scope (abstract)"}}]
-    (run / "papers" / "paper1.findings.json").write_text(json.dumps({"citation": "Fixture", "findings": findings}),
-                                                         encoding="utf-8")
-    assert warp_cli.main(["fit-run", str(run), "--mock"]) == 0
-    fits = json.loads((run / "papers" / "paper1.warp_fits.json").read_text(encoding="utf-8"))
-    assert list(fits["fits"]) == ["f1"] and fits["fits"]["f1"]["sentence_status"] == "unreviewed"
-    report = json.loads((run / "warp_report.json").read_text(encoding="utf-8"))
-    assert report["summary"]["findings"] == 1 and "causal" in report["summary"]["by_group"]

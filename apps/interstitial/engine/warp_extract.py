@@ -1,6 +1,6 @@
 """Extraction for the WARP path: atomic claims of the selected predicate group.
 
-Shared by the web app (`web_pipeline.Pipeline.extract_warp`) and the command
+Shared by the web app (`pipeline.Pipeline.extract_warp`) and the command
 line (`warp_cli.py extract`), so a finding means the same thing in both. The
 model call uses the `extract` stage of `warp_mode_prompts.md`; everything after
 it is code and costs nothing to re-run (`postprocess`).

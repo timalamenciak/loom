@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from apps.interstitial.engine import vocab_helper
 from apps.interstitial.engine import warp_vocab as wv
 
 
@@ -159,10 +158,3 @@ def test_lookup_completes_incomplete_searches_only(warp_schema, sources, tmp_pat
     saved = yaml.safe_load((workspace / "proposals.yaml").read_text(encoding="utf-8"))
     burial = next(p for p in saved["proposals"] if p.get("label") == "sand burial")
     assert burial["action"] == "lookup_complete" and burial["lookup"]["candidates"][0]["id"] == "ENVO:9000010"
-
-
-def test_vocab_helper_routes_warp_and_keeps_ecoskos(warp_schema, sources, tmp_path, capsys):
-    assert vocab_helper.main(["warp", "collect", *map(str, sources), "--workspace", str(tmp_path / "w")]) == 0
-    assert "Nothing was published" in capsys.readouterr().out
-    with pytest.raises(SystemExit):
-        vocab_helper.parse_args(["run"])  # the EcoSKOS mode still validates its own arguments

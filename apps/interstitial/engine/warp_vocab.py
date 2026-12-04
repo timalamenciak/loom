@@ -1,8 +1,8 @@
 """WARP vocabulary proposals: collect, review, apply (Step 11).
 
-    python manage.py interstitial vocab_helper warp collect web_data/<id> papers/<id> x.warp.review.yaml --workspace vocab_review
-    python manage.py interstitial vocab_helper warp lookup --workspace vocab_review [--offline]
-    python manage.py interstitial vocab_helper warp apply --workspace vocab_review --destination C:/path/to/warp-curation [--write]
+    python manage.py interstitial warp_vocab collect web_data/<id> papers/<id> x.warp.review.yaml --workspace vocab_review
+    python manage.py interstitial warp_vocab lookup --workspace vocab_review [--offline]
+    python manage.py interstitial warp_vocab apply --workspace vocab_review --destination C:/path/to/warp-curation [--write]
 
 Three things are kept apart, each named explicitly:
 
@@ -359,8 +359,8 @@ def lookup(schema: warp_adapter.WarpSchema, workspace: Path, gateway: Any = None
     """Search again for incomplete lookups (cached responses are reused)."""
     payload = yaml.safe_load((workspace / "proposals.yaml").read_text(encoding="utf-8")) or {}
     if gateway is None:
-        from apps.interstitial.engine.web_grounding import Gateway
-        gateway = Gateway(workspace / "http_cache", warp_identifiers.PrefixMap(schema).map, {})
+        from apps.warp.core.warp_terms import Gateway
+        gateway = Gateway(workspace / "http_cache", warp_identifiers.PrefixMap(schema).map)
         gateway.http.offline = offline
     changed = 0
     for entry in payload.get("proposals") or []:
@@ -381,7 +381,7 @@ def lookup(schema: warp_adapter.WarpSchema, workspace: Path, gateway: Any = None
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="vocab_helper.py warp", description=__doc__,
+    parser = argparse.ArgumentParser(prog="warp_vocab", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--warp-config", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)

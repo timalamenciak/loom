@@ -1,20 +1,16 @@
 """Review state: the storage format, the annotation envelope and freshness.
 
-One paper is one `state.json`. Two formats are read:
-
-- **legacy CAMO** (no `format` key): every paper saved before the WARP
-  migration. Read exactly as it was saved, never rewritten on read; its
-  annotations keep the old `{revision, model, created, result|error}` shape.
-- **`interstitial-review-state/2`**: new papers. The same paper-level fields
-  (id, filename, version, busy, sections, source_document, extraction,
-  findings, models, ...) plus `format`, `schema` (which kind of annotation the
-  paper holds and the dependency it was made against), `assembly` (the
+One paper is one `state.json`, in format `interstitial-review-state/2`: the
+paper-level fields (id, filename, version, busy, sections, source_document,
+extraction, findings, models, ...) plus `format`, `schema` (which kind of
+annotation the paper holds and the dependency it was made against), `assembly` (the
   paper-level StatementSet, kept apart from the per-finding fragments) and
-  `corpus` (the parallel corpus: the document's identity and canonical text,
-  the extraction runs, the source passages and the reviewer's passage-level
-  decisions - see `corpus.py`).
+`corpus` (the parallel corpus: the document's identity and canonical text,
+the extraction runs, the source passages and the reviewer's passage-level
+decisions - see `corpus.py`). Papers saved in the CAMO era without a `format`
+are refused (docs/upgrade-to-warp.md).
 
-A finding (both formats) carries:
+A finding carries:
 
 | field | meaning |
 |---|---|
@@ -30,7 +26,7 @@ A finding (both formats) carries:
 | `passage_ids` | the source passages it quotes, by character range |
 | `alignments` | the semantic alignment envelope: which source characters became which sentence characters, role by role |
 | `cnl` | the controlled sentence, its deterministic parse and its typed record |
-| `annotation` | the annotation envelope (below), or the legacy shape |
+| `annotation` | the annotation envelope (below) |
 
 The annotation envelope (`interstitial-annotation/1`) is schema-neutral: the
 schema-specific part is `fragment`, whatever the annotation kind defines (for
@@ -62,7 +58,6 @@ from typing import Any
 STATE_FORMAT = "interstitial-review-state/2"
 ANNOTATION_FORMAT = "interstitial-annotation/1"
 FRESHNESS_RULE = "interstitial-freshness/1"
-LEGACY = "camo-legacy"
 
 # Source-document fields that reach an annotation (authorship, the document
 # record). Study fields the reviewer has not confirmed do not, and lookup logs
@@ -87,18 +82,8 @@ def digest(value: Any) -> str:
 
 # --- formats ---------------------------------------------------------------------
 
-def state_format(state: dict[str, Any]) -> str:
-    return state.get("format") or LEGACY
-
-
-def is_legacy(state: dict[str, Any]) -> bool:
-    return state_format(state) == LEGACY
-
-
 def annotation_kind(state: dict[str, Any]) -> str:
-    """Which annotation the paper holds: 'camo' for legacy papers, else schema.kind."""
-    if is_legacy(state):
-        return "camo"
+    """Which annotation the paper holds (schema.kind)."""
     return (state.get("schema") or {}).get("kind", "warp")
 
 
@@ -115,17 +100,18 @@ def new_state(identifier: str, filename: str, *, schema: dict[str, Any],
 
 
 def upgrade(state: dict[str, Any]) -> dict[str, Any]:
-    """Fill format-2 defaults; idempotent. A legacy paper is returned untouched.
+    """Fill format-2 defaults; idempotent.
 
     Upgrading never changes a value that is already there, so running it on a
     saved paper twice, or on one saved by a later version of this function,
     gives the same result.
     """
-    if is_legacy(state):
-        return state
+    if not state.get("format"):
+        raise ValueError("This paper was saved in the CAMO era, before review states had a "
+                         "format; Loom no longer reads it (see docs/upgrade-to-warp.md).")
     if state.get("format") != STATE_FORMAT:
         raise ValueError(f"Unknown review state format {state.get('format')!r}; "
-                         f"this tool reads {STATE_FORMAT} and legacy CAMO papers.")
+                         f"this tool reads {STATE_FORMAT}.")
     state.setdefault("schema", {"kind": "warp"})
     state.setdefault("assembly", None)
     state.setdefault("history", [])
@@ -302,8 +288,7 @@ def _applies(result: dict[str, Any] | None, envelope: dict[str, Any]) -> bool:
 
 
 def freshness(state: dict[str, Any], finding: dict[str, Any],
-              context: AnnotationContext | None = None, *,
-              legacy_grounding_version: str | None = None) -> dict[str, Any]:
+              context: AnnotationContext | None = None) -> dict[str, Any]:
     """The one freshness decision. Returns status, reasons and what is reusable.
 
     Statuses, most to least work needed: none, failed, stale (refit),
@@ -318,7 +303,8 @@ def freshness(state: dict[str, Any], finding: dict[str, Any],
     if not annotation:
         return _result("none", ["not annotated"], finding)
     if annotation.get("format") != ANNOTATION_FORMAT:
-        return _legacy(finding, annotation, legacy_grounding_version)
+        return _result("stale", ["the annotation is in a format this tool no longer reads"],
+                       finding)
     if annotation.get("error"):
         return _result("failed", [annotation["error"]], finding, annotation)
     reasons: list[str] = []
@@ -327,10 +313,10 @@ def freshness(state: dict[str, Any], finding: dict[str, Any],
     if context is not None:
         current = annotation_inputs(state, finding, context)
         if annotation.get("origin") == "migration":
-            # Converted from a saved CAMO annotation, not fitted: no prompt,
-            # model or grounding version applies, so only the sentence, its
-            # source and the WARP release can make it stale. Refitting it is
-            # an explicit choice (migrate_camo.py refit), never automatic.
+            # Converted from a CAMO annotation (by the former migrate_camo
+            # tool), not fitted: no prompt, model or grounding version applies,
+            # so only the sentence, its source and the WARP release can make it
+            # stale.
             recorded = annotation.get("inputs") or {}
             for key in ("finding", "source", "dependency", "kind"):
                 if recorded.get(key) != current.get(key):
@@ -370,38 +356,22 @@ def freshness(state: dict[str, Any], finding: dict[str, Any],
     return _result("current", reasons, finding, annotation, rendering_stale)
 
 
-def _legacy(finding: dict[str, Any], annotation: dict[str, Any],
-            grounding_version: str | None) -> dict[str, Any]:
-    """The rule the CAMO interface always used, unchanged, in the shared shape."""
-    if annotation.get("error"):
-        return _result("failed", [annotation["error"]], finding, legacy=True)
-    if annotation.get("revision") != finding.get("revision"):
-        return _result("stale", ["the sentence was edited after this annotation"], finding, legacy=True)
-    found = ((annotation.get("result") or {}).get("grounding") or {}).get("version")
-    if grounding_version is not None and found != grounding_version:
-        return _result("stale", ["the annotation predates the current ontology grounding"],
-                       finding, legacy=True)
-    return _result("current", [], finding, legacy=True)
-
-
 def _result(status: str, reasons: list[str], finding: dict[str, Any],
-            annotation: dict[str, Any] | None = None, rendering_stale: bool = False,
-            legacy: bool = False) -> dict[str, Any]:
-    exportable = status == "accepted" or (legacy and status == "current")
+            annotation: dict[str, Any] | None = None,
+            rendering_stale: bool = False) -> dict[str, Any]:
     return {"rule": FRESHNESS_RULE, "status": status, "reasons": reasons,
-            "exportable": exportable, "legacy": legacy,
-            "rendering_stale": bool(rendering_stale) if not legacy else False,
+            "exportable": status == "accepted",
+            "rendering_stale": bool(rendering_stale),
             "finding_revision": finding.get("revision"),
             "inputs_hash": (annotation or {}).get("inputs_hash")}
 
 
-def with_freshness(state: dict[str, Any], context: AnnotationContext | None = None,
-                   legacy_grounding_version: str | None = None) -> dict[str, Any]:
+def with_freshness(state: dict[str, Any],
+                   context: AnnotationContext | None = None) -> dict[str, Any]:
     """A copy of the state with `freshness` on every finding, for a reply."""
     reply = copy.deepcopy(state)
     for finding in reply.get("findings") or []:
-        finding["freshness"] = freshness(state, finding, context,
-                                         legacy_grounding_version=legacy_grounding_version)
+        finding["freshness"] = freshness(state, finding, context)
     counts: dict[str, int] = {}
     for finding in reply.get("findings") or []:
         counts[finding["freshness"]["status"]] = counts.get(finding["freshness"]["status"], 0) + 1

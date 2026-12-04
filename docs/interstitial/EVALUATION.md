@@ -10,6 +10,8 @@ any model and are labelled `mock: true` in every output.
 
 ## Track A: representation (same sentences, CAMO vs WARP)
 
+*The track A tooling (`warp_eval freeze|fit|compare|subset|camo-run`, `warp_cli fit-run`) was removed with CAMO; what follows is the record of the comparison.*
+
 Prepared sample: `eval/frozen-a-gemma_goldset.json`, 40 sentences drawn
 with seed 20261124 from the `gemma_goldset` run, stratified by finding kind
 (18 associational, 9 causal, 6 null result, 4 mechanism, 2 other,

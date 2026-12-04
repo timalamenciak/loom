@@ -1,4 +1,4 @@
-"""Auditable ontology retrieval for vocab_helper. No model-generated identifiers."""
+"""Auditable ontology retrieval for warp_vocab. No model-generated identifiers."""
 
 from __future__ import annotations
 

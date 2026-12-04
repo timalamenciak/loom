@@ -250,22 +250,17 @@ LEGACY = {
 }
 
 
-def test_legacy_camo_paper_loads_unchanged_and_keeps_its_rule(tmp_path):
-    directory = tmp_path / LEGACY["id"]
-    directory.mkdir()
-    raw = json.dumps(LEGACY, indent=2).encode("utf-8")
-    (directory / "state.json").write_bytes(raw)
-    store = Store(tmp_path)
-    loaded = store.read(LEGACY["id"])
-    assert loaded == LEGACY
-    assert (directory / "state.json").read_bytes() == raw  # not migrated on read
-    assert rs.annotation_kind(loaded) == "camo"
-    first = rs.freshness(loaded, loaded["findings"][0], legacy_grounding_version="camo-ts4nfdi/1")
-    second = rs.freshness(loaded, loaded["findings"][1], legacy_grounding_version="camo-ts4nfdi/1")
-    assert (first["status"], first["exportable"], first["legacy"]) == ("current", True, True)
-    assert second["status"] == "stale"
-    newer = rs.freshness(loaded, loaded["findings"][0], legacy_grounding_version="camo-ts4nfdi/2")
-    assert newer["status"] == "stale"
+def test_a_camo_era_paper_is_refused_with_a_pointer(tmp_path):
+    with pytest.raises(ValueError, match="CAMO era.*upgrade-to-warp"):
+        rs.upgrade(copy.deepcopy(LEGACY))
+
+
+def test_an_annotation_in_the_old_shape_is_stale_not_exportable():
+    state = paper()
+    finding = state["findings"][0]
+    finding["annotation"] = copy.deepcopy(LEGACY["findings"][1]["annotation"])
+    found = rs.freshness(state, finding, context())
+    assert (found["status"], found["exportable"]) == ("stale", False)
 
 
 def test_interrupted_job_keeps_saved_results(tmp_path):

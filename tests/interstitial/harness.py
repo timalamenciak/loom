@@ -20,12 +20,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from apps.interstitial.engine import paths
 from apps.interstitial.engine.paper_store import FileStore as Store  # noqa: F401
+from apps.interstitial.engine.pipeline import Pipeline
 from apps.interstitial.engine.review_service import (  # noqa: F401
     ReviewService,
     ServiceError,
     load_models,
 )
-from apps.interstitial.engine.web_pipeline import Pipeline
 
 ROOT = Path(__file__).resolve().parent
 TOKEN = "harness-token"
@@ -162,7 +162,6 @@ def not_found():
 def create_app(
     data_dir=None,
     model_path=None,
-    camo=None,
     pipeline=None,
     warp=None,
     caller_factory=None,
@@ -178,7 +177,6 @@ def create_app(
         store=store,
         engine=pipeline or Pipeline(),
         warp=warp,
-        camo=camo,
         submit=lambda identifier, step, profile: executor.submit(
             service.work, identifier, step, profile
         ),

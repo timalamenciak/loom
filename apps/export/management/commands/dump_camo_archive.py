@@ -184,14 +184,13 @@ class Command(BaseCommand):
     def _dump_legacy_papers(
         self, out: Path, errors: list[dict], *, copy_media: bool
     ) -> int:
-        from apps.interstitial.engine.review_state import is_legacy
         from apps.interstitial.models import InterstitialPaper
         from apps.interstitial.store import papers_root
 
         written = 0
         root = papers_root()
         for paper in InterstitialPaper.objects.order_by("pk").iterator():
-            if not is_legacy(paper.state or {}):
+            if (paper.state or {}).get("format"):  # a WARP-era paper: kept
                 continue
             target = out / "interstitial-legacy" / paper.identifier
             record = {

@@ -1,15 +1,10 @@
-"""CAMO SourceDocument metadata: read from the article, checked against Crossref.
+"""A paper's bibliographic record: read from the article, checked against Crossref.
 
-Two passes, because they need different things and fail differently.
-
-The bibliographic pass runs at conversion time and needs no model: a paper
-almost always prints its own DOI, and Crossref will then state the title,
-authors, year and journal authoritatively. That is worth having before any model
-call is paid for, if only to confirm the right PDF was uploaded.
-
-The study pass runs with extraction and does need a model, because where and
-when the fieldwork happened, how it was designed and how much was sampled are
-claims in the text that no bibliographic service holds.
+It runs at conversion time and needs no model: a paper almost always prints
+its own DOI, and Crossref will then state the title, authors, year and journal
+authoritatively. That is worth having before any model call is paid for, if
+only to confirm the right PDF was uploaded. The record becomes the paper's
+EcoDocument when it is annotated (apps.warp.core.warp_fragment).
 
 Nothing here invents. A field is either read from the article, stated by
 Crossref, or absent, and the record says which for every field it carries.
@@ -23,91 +18,15 @@ from urllib.parse import quote, urlencode
 
 from apps.warp.core.vocab_sources import HttpCache, LookupError, normalize
 
-VERSION = "camo-source-document/1"
+VERSION = "source-document/2"
 CROSSREF = "https://api.crossref.org/works"
 
 # A DOI as it is printed. The trailing class excludes the full stop and bracket
 # that routinely end the sentence a DOI sits in.
 DOI = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]*[A-Za-z0-9])")
 
-# Fields Crossref is authoritative for. Everything else in SourceDocument is a
-# claim the paper makes about its own study, which only the paper can answer.
+# Fields Crossref is authoritative for.
 BIBLIOGRAPHIC = ("doi", "title", "authors", "year", "journal")
-
-STUDY_SCHEMA = {
-    "type": "object",
-    "required": ["study_design", "is_sampling_effort_reported"],
-    "additionalProperties": False,
-    "properties": {
-        "title": {"type": "string", "description": "Title as printed on the article"},
-        "authors": {"type": "array", "items": {"type": "string"},
-                    "description": "Authors as printed, one per entry"},
-        "year": {"type": "integer", "description": "Publication year as printed"},
-        "journal": {"type": "string", "description": "Journal or venue as printed"},
-        "doi": {"type": "string", "description": "DOI as printed, bare (10.xxxx/...)"},
-        "pmid": {"type": "string", "description": "PubMed ID if the article prints one"},
-        "study_country": {"type": "string",
-                          "description": "Country or countries the fieldwork was done in"},
-        "study_state_or_province": {"type": "string",
-                                    "description": "State, province or comparable region"},
-        "study_coordinates": {
-            "type": "array",
-            "description": "One entry per reported centroid or bounded study area",
-            "items": {
-                "type": "object", "additionalProperties": False,
-                "properties": {
-                    "latitude": {"type": "number"}, "longitude": {"type": "number"},
-                    "elevation_m": {"type": "number"},
-                    "coordinate_uncertainty_m": {"type": "number"},
-                    "bbox_north": {"type": "number"}, "bbox_south": {"type": "number"},
-                    "bbox_east": {"type": "number"}, "bbox_west": {"type": "number"},
-                    "geodetic_datum": {"type": "string"}}}},
-        "study_period_start": {"type": "string",
-                               "description": "When data collection began, ISO 8601, "
-                                              "year-only is fine. Never the publication date"},
-        "study_period_end": {"type": "string", "description": "When data collection ended"},
-        "study_duration_months": {"type": "number",
-                                  "description": "Only if the paper states a duration "
-                                                 "it does not give dates for"},
-        "study_temporal_note": {"type": "string",
-                                "description": "Temporal context that fits no field above"},
-        "study_design": {"type": "string",
-                         "description": "One EvidenceTypeEnum value, or \"\" if unclear"},
-        "sample_size_value": {"type": "number"},
-        "sample_size_unit": {"type": "string",
-                             "description": "Unit of sample_size_value, e.g. plots, individuals"},
-        "sampling_effort_protocol": {"type": "string",
-                                     "description": "How sampling effort was determined"},
-        "is_sampling_effort_reported": {
-            "type": "boolean",
-            "description": "False when the paper never reports its sampling effort. "
-                           "False is informative; do not guess true"},
-    },
-}
-
-STUDY_PROMPT = """You read the front matter and methods of one research article and record what it
-says about itself and about the study it reports.
-
-Record only what the article states. Leave a field out rather than infer it:
-an absent field is a fact about the paper, and a guessed one is a fabrication
-that will be read as the paper's own claim.
-
-Notes on particular fields:
-- study_period_start and study_period_end are when the fieldwork or the
-  measurements happened, never the publication date. A year on its own is fine.
-- study_coordinates: only coordinates the article prints. Convert
-  degrees/minutes/seconds to decimal degrees. One entry per site or bounded
-  area; do not average several sites into one point.
-- study_design must be one of the EvidenceTypeEnum values listed below, or an
-  empty string if none of them fits what the article describes.
-- is_sampling_effort_reported is false when the article never says how much it
-  sampled. Say so rather than leaving it out; a silent gap and a reported
-  absence are different findings.
-
-EvidenceTypeEnum values:
-{evidence_types}
-
-Return JSON only, matching the output schema."""
 
 
 def article_body(markdown, sections=None):
@@ -167,7 +86,7 @@ def names(author):
 
 
 def from_crossref(work):
-    """Crossref's record mapped onto the CAMO SourceDocument slots it answers."""
+    """Crossref's record mapped onto the bibliographic fields it answers."""
     issued = (work.get("issued") or {}).get("date-parts") or [[]]
     year = issued[0][0] if issued and issued[0] else None
     titles = [t for t in (work.get("title") or []) if t]
@@ -323,49 +242,6 @@ def bibliographic(directory, markdown, sections):
             "warnings": warnings}
 
 
-# Sections worth sending to the study pass. A paper says where and when it
-# worked in its front matter and methods; results and discussion only cost
-# tokens and give the model room to infer what was never stated.
-STUDY_SECTIONS = frozenset({None, "title", "abstract", "introduction", "methods"})
-
-
-def study_text(sections, depths, limit=30000):
-    """The front matter and methods, which is where a study describes itself."""
-    from apps.interstitial.engine.extract_findings import (
-        build_article_text,
-        resolve_sections,
-    )
-
-    keys = resolve_sections(sections, depths)
-    wanted = [index for index, key in enumerate(keys) if key in STUDY_SECTIONS]
-    return build_article_text(sections, False, wanted, depths)[:limit]
-
-
-def study(source, caller, camo, sections, depths):
-    """The model pass: what the article says about its own study.
-
-    Runs after the bibliographic pass and merges into it, so Crossref still
-    wins on title, authors, year and journal even when the model reads them off
-    the page too. Everything else the model returns is the article's own claim
-    about itself and has nowhere else to come from.
-    """
-    from apps.interstitial.engine import schema_test_support as support
-
-    values = list((camo.enums.get("EvidenceTypeEnum") or {}).get("permissible_values") or {})
-    system = support.with_output_schema(
-        STUDY_PROMPT.format(evidence_types="\n".join("- " + value for value in values)),
-        STUDY_SCHEMA)
-    payload, info = caller.call("source_document", system, study_text(sections, depths),
-                                STUDY_SCHEMA, "source_document")
-    fields = study_fields(payload, set(values))
-    article = dict(source.get("article") or {})
-    article.update(fields)
-    crossref = (source.get("crossref") or {}).get("record") or {}
-    record, provenance, _ = reconcile(article, crossref, None)
-    return {**source, "record": record, "provenance": provenance, "article": article,
-            "study": {"model": caller.model, "call": info}}
-
-
 def citation(record):
     """A one-line citation, for the places that showed a bare filename before."""
     if not record:
@@ -378,15 +254,3 @@ def citation(record):
     return re.sub(r"\s+", " ", line).strip(" .") or None
 
 
-def study_fields(payload, evidence_types):
-    """Keep what the model returned that CAMO can actually hold."""
-    record = {}
-    for key, value in (payload or {}).items():
-        if value in (None, "", [], {}):
-            continue
-        if key == "study_design" and value not in evidence_types:
-            continue
-        if key == "is_sampling_effort_reported" and not isinstance(value, bool):
-            continue
-        record[key] = value
-    return record

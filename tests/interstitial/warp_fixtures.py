@@ -29,7 +29,7 @@ SECTIONS = [
     dict(index=3, heading="Discussion", section="discussion", inherited=False, role="body", characters=600,
          words=100, depth=1, include=True),
 ]
-SOURCE = {"version": "camo-source-document/1",
+SOURCE = {"version": "source-document/2",
           "record": {"doi": "10.9999/fixture.dune", "title": "Restoring a coastal dune (fixture)",
                      "authors": ["A. Fixture", "B. Fixture"], "year": 2019, "journal": "Journal of Fixtures"},
           "provenance": {"doi": {"source": "crossref"}, "title": {"source": "crossref"},

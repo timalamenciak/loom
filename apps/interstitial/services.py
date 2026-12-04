@@ -58,7 +58,7 @@ def build_service(**overrides) -> ReviewService:
         switches=paper_switches,
     )
     if "engine" not in overrides:
-        from apps.interstitial.engine.web_pipeline import Pipeline
+        from apps.interstitial.engine.pipeline import Pipeline
 
         options["engine"] = Pipeline()
     if "warp" not in overrides:

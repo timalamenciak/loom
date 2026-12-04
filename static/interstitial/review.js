@@ -299,7 +299,7 @@ async function save() {
     .filter(([step, key]) => Object.hasOwn(config.models, key)
                              || (step === 'judge' && key === config.judge?.off)));
   const body = {version: state.version, findings, models};
-  if (isWarp() && !groupLocked() && $('predicate-group').value)
+  if (!groupLocked() && $('predicate-group').value)
     body.predicate_group = $('predicate-group').value;
   if (!state.extraction && Object.hasOwn(config.conversions, $('conversion').value))
     body.conversion = $('conversion').value;
@@ -321,9 +321,9 @@ function updateControls() {
   // No section list means conversion has not finished or has failed; an empty
   // choice means the server would refuse the job anyway.
   const ready = !!state.sections && chosenSections().length > 0 &&
-    (!isWarp() || !!$('predicate-group').value);
+    !!$('predicate-group').value;
   $('predicate-group').disabled = state.busy || groupLocked();
-  $('convert').disabled = state.busy || !!state.extraction || (isWarp() && !$('predicate-group').value);
+  $('convert').disabled = state.busy || !!state.extraction || !$('predicate-group').value;
   $('extract').disabled = state.busy || !!state.extraction || !ready;
   $('extract-model').disabled = state.busy || !!state.extraction;
   $('annotate').disabled = state.busy || !verified;
@@ -339,11 +339,9 @@ function updateControls() {
   $('judge-model').disabled = state.busy;
   $('judge').disabled = state.busy || !state.findings.length
     || $('judge-model').value === config.judge?.off;
-  if (isWarp()) {
-    // The review bundle is always available; the StatementSet needs accepted annotations.
-    $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
-    $('assemble').disabled = state.busy || !state.findings.some(f => f.annotation);
-  }
+  // The review bundle is always available; the StatementSet needs accepted annotations.
+  $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
+  $('assemble').disabled = state.busy || !state.findings.some(f => f.annotation);
   $('activity').hidden = !state.busy; $('message').textContent = state.message;
   $('empty').hidden = state.findings.length > 0;
   for (const el of document.querySelectorAll('.finding button, .finding textarea')) el.disabled = state.busy;
@@ -445,7 +443,7 @@ function renderSections() {
   const frozen = !!state.extraction;
   $('conversion').value = state.conversion || config.default_conversion;
   $('conversion').disabled = state.busy || frozen;
-  $('convert').disabled = state.busy || frozen || (isWarp() && !$('predicate-group').value);
+  $('convert').disabled = state.busy || frozen || !$('predicate-group').value;
   $('convert').textContent = state.sections ? 'Convert again' : 'Convert PDF';
   for (const id of ['sections-default', 'sections-findings', 'sections-all']) {
     $(id).hidden = !state.sections;
@@ -489,55 +487,11 @@ function renderSections() {
     : stale
       ? `These sections came from ${state.converted_with}. Click Convert again to apply ${state.conversion}.`
       : levels > 1
-        ? 'Only the checked sections are sent to the sentence generation model. Subsections are indented under the section they belong to, and each label is the CAMO section that heading maps to.'
+        ? 'Only the checked sections are sent to the sentence generation model. Subsections are indented under the section they belong to, and each label is the kind of section that heading maps to.'
         : 'Only the checked sections are sent to the sentence generation model. This conversion put every heading on one level, so "inherited" means position supplied the label rather than the heading itself.';
   updateSectionCounts();
 }
 
-// The round trip: the fitted graph said back in CAMO's own words, to be read
-// against the sentence that was verified. A term renders as its label with the
-// identifier behind it, so the grounding can be checked without leaving the row.
-function termsByIdentifier(result) {
-  const terms = new Map();
-  for (const term of result.grounding?.selected_terms || [])
-    for (const key of [term.id, term.iri]) if (key) terms.set(key, term);
-  return terms;
-}
-function rosettaView(result) {
-  const box = element('div', undefined, 'rosetta');
-  box.append(element('h3', 'CAMO reads this back as'));
-  const rosetta = result.rosetta;
-  if (!rosetta) {
-    // The server renders this on read, so an older annotation gets one too.
-    // Missing means there was nothing to state, or its CAMO snapshot is gone.
-    box.append(element('p', 'No round trip: this graph has no edges to state, or its CAMO snapshot is missing.', 'muted'));
-    return box;
-  }
-  const terms = termsByIdentifier(result);
-  for (const statement of rosetta.statements) {
-    const line = element('p', undefined, 'rosetta-statement');
-    for (const segment of statement) {
-      if (!segment.curie) { line.append(document.createTextNode(segment.text)); continue; }
-      const term = terms.get(segment.curie);
-      const mark = element('abbr', segment.text, 'term');
-      // title, not a custom tooltip: it reads out to a screen reader and
-      // survives selecting and copying the sentence.
-      mark.title = [segment.curie, term?.label, term?.definition]
-        .filter((part, index) => part && (index !== 1 || part !== segment.text))
-        .join(' — ');
-      line.append(mark);
-    }
-    box.append(line);
-  }
-  if (!rosetta.statements.length)
-    box.append(element('p', 'Nothing in this graph could be stated as a Rosetta sentence.', 'muted'));
-  if (rosetta.flags.length)
-    box.append(element('div', 'Rendered with gaps: ' + rosetta.flags.join(', ') +
-      '. A CAMO record holds more than a Rosetta statement can say, so some of this is expected loss rather than a fault in the fit.', 'warning'));
-  return box;
-}
-
-function isWarp() { return !!state && state.format === 'interstitial-review-state/2'; }
 function groupLocked() {
   return !!state && (!!state.predicate_group_locked || !!state.extraction || !!state.findings.length);
 }
@@ -564,22 +518,12 @@ function renderAlignmentNote() {
 
 function render() {
   $('document').hidden = false; $('filename').textContent = state.filename;
-  $('predicate-group-panel').hidden = !isWarp();
   $('predicate-group').value = state.predicate_group || state.extraction?.predicate_group || '';
   $('predicate-group-note').textContent = groupLocked()
     ? ($('predicate-group').value
       ? 'Fixed for this paper. Upload the PDF again to generate sentences for another predicate group.'
       : 'This saved paper was generated before predicate-group selection. Upload the PDF again to generate sentences for a specific group.')
     : 'Choose the type of atomic sentence to extract. This choice guides generation and annotation and is fixed when generation starts.';
-  $('assemble').hidden = !isWarp(); $('assembly').hidden = !isWarp();
-  $('annotate-label').textContent = isWarp() ? 'WARP annotation model' : 'CAMO annotation model';
-  $('download-schema').textContent = isWarp() ? 'Download WARP statement set' : 'Download schema YAML';
-  $('download').textContent = isWarp() ? 'Download review bundle' : 'Download full record';
-  $('download-note').textContent = (isWarp()
-    ? 'Download the review bundle after annotation. Accept valid annotations to include them in the WARP statement set.'
-    : 'Download the schema YAML or full record after annotation.')
-    + ' The parallel corpus is ready as soon as the PDF is converted.';
-  $('download-schema').title = isWarp() ? 'Accepted, valid annotations only, as one WARP StatementSet' : '';
   for (const step of ['extract', 'annotate', 'judge']) {
     const select = $(step + '-model');
     const allowed = key => Object.hasOwn(config.models, key)
@@ -598,9 +542,8 @@ function render() {
   renderAlignmentNote();
   renderJudgementNote();
   $('documents').value = state.id;
-  $('camo').textContent = isWarp()
-    ? `WARP ${state.schema.dependency.schema_version} · release ${state.schema.dependency.commit.slice(0, 8)} · prompts ${state.schema.dependency.prompt_version}`
-    : `Legacy CAMO paper · CAMO ${state.camo.version} · revision ${state.camo.revision.slice(0, 8)}`;
+  $('schema-version').textContent =
+    `WARP ${state.schema.dependency.schema_version} · release ${state.schema.dependency.commit.slice(0, 8)} · prompts ${state.schema.dependency.prompt_version}`;
   renderSource();
   renderSections();
   $('findings').replaceChildren();
@@ -635,41 +578,17 @@ function render() {
     if (finding.alignments) card.append(alignmentPanel(finding));
     if (finding.judgement) card.append(judgementPanel(finding.judgement, finding, 'sentence'));
     const annotation = finding.annotation;
-    if (isWarp()) {
-      $('findings').append(card);
-      if (annotation) {
-        const result = element('article', undefined, 'panel annotation-result');
-        result.append(element('h3', finding.finding_id.toUpperCase()), element('p', finding.sentence), warpPanel(finding));
-        const judged = annotationJudgement(finding);
-        if (judged) result.append(judgementPanel(judged, finding, 'annotation'));
-        else if (annotation.judgement) result.append(element('p',
-          'This annotation was judged before it was corrected, so that judgement no longer '
-          + 'applies. Judge again to get one for the annotation as it stands.', 'muted'));
-        $('annotation-results').append(result);
-      }
-      continue;
-    }
-    if (annotation && annotation.revision !== finding.revision) card.append(element('div', 'Previous annotation is outdated. Verify the edited sentence and annotate again.', 'warning'));
-    else if (annotation?.error) card.append(element('div', `Annotation failed: ${annotation.error}`, 'warning'));
-    else if (annotation?.result) {
-      const result = annotation.result, details = element('details');
-      if (result.grounding?.version !== config.grounding_version) card.append(element('div',
-        'This annotation predates ontology grounding. Click Annotate to regenerate it with TS4NFDI.', 'warning'));
-      card.append(rosettaView(result));
-      details.append(element('summary', `CAMO result · ${result.fit} fit · ${annotation.model.model}`));
-      const checks = result.checks;
-      if (checks.linkml_valid !== true || checks.flags.length) details.append(element('div',
-        `Validation: ${checks.linkml_valid === true ? 'passed' : checks.linkml_valid === false ? 'failed' : 'not completed'}. ${checks.flags.join(', ')} ${checks.linkml_messages.join(' ')}`, 'warning'));
-      details.append(element('pre', JSON.stringify(result.graph, null, 2)));
-      if (result.grounding) {
-        details.append(element('p', `Ontology grounding: ${result.grounding.status.replaceAll('_', ' ')} · ${result.grounding.selected_terms.length} selected terms · TS4NFDI`));
-        for (const term of result.grounding.selected_terms) details.append(element('p', `${term.id} — ${term.label}`, 'muted'));
-        if (result.grounding.warnings.length) details.append(element('div', result.grounding.warnings.join('\n'), 'warning'));
-      }
-      if (result.residue?.length) details.append(element('pre', 'Information not fully represented:\n' + JSON.stringify(result.residue, null, 2)));
-      card.append(details);
-    }
     $('findings').append(card);
+    if (annotation) {
+      const result = element('article', undefined, 'panel annotation-result');
+      result.append(element('h3', finding.finding_id.toUpperCase()), element('p', finding.sentence), warpPanel(finding));
+      const judged = annotationJudgement(finding);
+      if (judged) result.append(judgementPanel(judged, finding, 'annotation'));
+      else if (annotation.judgement) result.append(element('p',
+        'This annotation was judged before it was corrected, so that judgement no longer '
+        + 'applies. Judge again to get one for the annotation as it stands.', 'muted'));
+      $('annotation-results').append(result);
+    }
   }
   renderAssembly();
   updateControls();
@@ -825,7 +744,6 @@ function warpPanel(finding) {
 }
 function renderAssembly() {
   const panel = $('assembly');
-  if (!isWarp()) { panel.hidden = true; return; }
   panel.replaceChildren(element('h2', 'Paper (assembled StatementSet)'));
   const assembly = state.assembly;
   if (!assembly) { panel.append(element('p', 'Not assembled yet. Annotate, or click Rebuild paper.', 'muted')); return; }
@@ -902,7 +820,6 @@ action(async () => {
   for (const [key, label] of Object.entries(config.models)) $('judge-model').add(new Option(label, key));
   for (const [key, label] of Object.entries(config.conversions)) $('conversion').add(new Option(label, key));
   $('conversion').value = config.default_conversion;
-  if (config.camo) $('camo').textContent = `CAMO ${config.camo.version} · ${config.camo.vocabulary_terms} EcoSKOS terms`;
   await refreshDocuments();
   await openDocument(assignedPaper);
 });

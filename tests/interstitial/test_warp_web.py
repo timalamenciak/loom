@@ -328,14 +328,11 @@ def test_assemble_job_needs_no_model(client):
     assert len(client.calls) == calls and state["assembly"]["statement_set"]
 
 
-def test_legacy_camo_paper_is_readable_without_camo(tmp_path, warp_release):
+def test_a_camo_era_paper_is_refused_not_misread(tmp_path, warp_release):
     from tests.interstitial.test_review_state import LEGACY
     app = fx.make_app(tmp_path)
     directory = tmp_path / LEGACY["id"]
     directory.mkdir()
     (directory / "state.json").write_text(json.dumps(LEGACY), encoding="utf-8")
-    client = Client(app)
-    state = client.get(LEGACY["id"])
-    assert state["camo"]["version"] == "0.10.0" and state["findings"][0]["freshness"]["legacy"] is True
-    refused = client.post(f"/api/documents/{LEGACY['id']}/annotate", {"version": state["version"]})
-    assert refused.status_code == 503 and "--camo" in refused.get_json()["error"]
+    response = Client(app).http.get(f"/api/documents/{LEGACY['id']}")
+    assert response.status_code == 410 and "CAMO era" in response.get_json()["error"]

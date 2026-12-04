@@ -26,12 +26,10 @@ valid annotation.
     python manage.py interstitial warp_cli corpus papers/* --out corpus/            (the parallel corpus, JSONL)
     python manage.py interstitial warp_cli cover papers/<id> --list no_findings_reported
     python manage.py interstitial warp_cli cover papers/<id> --status confirmed_absent --unit txt:...../s2/p1
-    python manage.py interstitial warp_cli fit-run schema-test-run/ --model spark-gemma [--limit 5]
 
 `--model` names a profile in web_models.yaml. `--mock` replaces the model and
 the terminology service with offline fixtures (mechanics only, never a
-result). The legacy CAMO commands (extract_findings.py, schema_test.py) are
-unchanged.
+result).
 """
 from __future__ import annotations
 
@@ -60,7 +58,7 @@ from apps.interstitial.engine import (
     warp_pipeline,
 )
 from apps.warp.core import paths as warp_paths
-from apps.warp.core import warp_snapshot, warp_validate
+from apps.warp.core import warp_snapshot
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -73,9 +71,12 @@ def read_state(directory: Path) -> dict[str, Any]:
     path = directory / "state.json"
     if not path.is_file():
         raise SystemExit(f"{directory} is not a paper directory (no state.json)")
-    state = review_state.upgrade(json.loads(path.read_text(encoding="utf-8")))
+    try:
+        state = review_state.upgrade(json.loads(path.read_text(encoding="utf-8")))
+    except ValueError as exc:
+        raise SystemExit(f"{directory}: {exc}")
     if review_state.annotation_kind(state) != "warp":
-        raise SystemExit(f"{directory} is a legacy CAMO paper; use the CAMO commands or migrate_camo.py")
+        raise SystemExit(f"{directory} does not hold a WARP annotation")
     return state
 
 
@@ -83,9 +84,8 @@ def read_any_state(directory: Path) -> dict[str, Any]:
     """A paper's state whatever kind of annotation it holds.
 
     The corpus-level layers - the canonical text, the parse, the patterns, the
-    discovery analysis - do not care whether a paper was annotated into WARP or
-    into CAMO, so the commands that only read those do not apply the WARP-only
-    guard that `read_state` does.
+    discovery analysis - do not read the annotation, so the commands that only
+    read those do not apply the guard that `read_state` does.
     """
     path = directory / "state.json"
     if not path.is_file():
@@ -142,7 +142,7 @@ def judge_caller_for(args: argparse.Namespace, profile: dict[str, Any]) -> Any:
     if args.mock:
         from tests.interstitial import warp_mock
         return warp_mock.caller()
-    from apps.interstitial.engine.web_pipeline import make_caller
+    from apps.interstitial.engine.pipeline import make_caller
     return make_caller(profile, "annotate")
 
 
@@ -150,7 +150,7 @@ def caller_for(args: argparse.Namespace, profile: dict[str, Any], step: str) -> 
     if args.mock:
         from tests.interstitial import warp_mock
         return warp_mock.caller()
-    from apps.interstitial.engine.web_pipeline import make_caller
+    from apps.interstitial.engine.pipeline import make_caller
     return make_caller(profile, step)
 
 
@@ -164,7 +164,8 @@ def gateway_for(args: argparse.Namespace) -> Any:
 # --- commands --------------------------------------------------------------------------
 
 def cmd_extract(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) -> int:
-    from apps.interstitial.engine import web_pipeline
+    from apps.interstitial.engine import pipeline as engine_pipeline
+    from apps.interstitial.engine import source_lookup
     from apps.interstitial.engine.extract_findings import (
         conversion_path,
         convert_pdf,
@@ -191,9 +192,9 @@ def cmd_extract(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) 
         sections, depths = split_sections(markdown), section_depths(markdown)
         overview = section_overview(sections, depths)
         scope = None if args.sections == "all" else tuple(args.sections.split(","))
-        source = (web_pipeline.lookup_source(directory, markdown, sections) if not args.offline else
+        source = (engine_pipeline.lookup_source(directory, markdown, sections) if not args.offline else
                   {"record": {}, "provenance": {}, "warnings": ["no bibliographic lookup (--offline)"]})
-        citation = web_pipeline.web_source.citation(source.get("record") or {}) or document_title(sections) \
+        citation = source_lookup.citation(source.get("record") or {}) or document_title(sections) \
             or pdf.stem
         state = review_state.new_state(identifier, pdf.name, schema={"kind": "warp",
                                                                      "dependency": pipeline.provenance()},
@@ -506,10 +507,6 @@ def cmd_cnl(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) -> i
         print("give a controlled sentence, --file, --registry, --grammar or --mapping",
               file=sys.stderr)
         return 2
-    camo_schema = Path(args.camo_schema) if args.camo_schema else None
-    if camo_schema is None:
-        found = paths.default_cache_dir() / "camo" / "causalmosaic.yaml"
-        camo_schema = found if found.is_file() else None
     status = 0
     for sentence in sentences:
         parsed = cnl.parse(sentence)
@@ -545,10 +542,8 @@ def cmd_cnl(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) -> i
         if args.json:
             print(json.dumps(statement.as_dict(), indent=2))
         for name, conversion in adapters.convert_all(
-                statement, camo_schema=camo_schema,
-                warp_schema=pipeline.schema if pipeline else None,
-                philosophical_accounts=args.philosophical_accounts,
-                original_sentence=args.sentence_text).items():
+                statement,
+                warp_schema=pipeline.schema if pipeline else None).items():
             print(f"  -> {name}: {conversion['status']}"
                   f"{' (lossy)' if conversion['lossy'] else ''}")
             if conversion["records"] and args.json:
@@ -1137,52 +1132,6 @@ def cmd_cover(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) ->
     return 0
 
 
-def cmd_fit_run(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) -> int:
-    """Fit a schema-test run's findings with WARP, beside its CAMO fits.
-
-    For the representation comparison (evaluation track A): the same findings
-    the CAMO fit stage saw, fitted with WARP, with WARP's fit metrics per
-    predicate group. Findings the run held back (out of scope, unverified
-    quotation) are skipped the same way. Nothing here is a human review: the
-    sentences are the run's, marked `unreviewed`.
-    """
-    run = Path(args.run)
-    profile = load_profile(args)
-    caller = caller_for(args, profile, "annotate")
-    metrics_all = []
-    for path in sorted((run / "papers").glob("*.findings.json")):
-        paper_id = path.name[:-len(".findings.json")]
-        data = json.loads(path.read_text(encoding="utf-8"))
-        out_path = run / "papers" / f"{paper_id}.warp_fits.json"
-        done = json.loads(out_path.read_text(encoding="utf-8")) if out_path.is_file() else {"fits": {}}
-        state = {"format": review_state.STATE_FORMAT, "id": hashlib.sha256(paper_id.encode()).hexdigest()[:32],
-                 "filename": f"{paper_id}.pdf", "citation": data.get("citation"), "findings": [],
-                 "source_document": {"record": {"title": data.get("citation") or paper_id}}}
-        eligible = [f for f in data.get("findings") or [] if not (f.get("checks") or {}).get("excluded")]
-        for finding in eligible[:args.limit] if args.limit else eligible:
-            if finding["finding_id"] in done["fits"] and not args.force:
-                metrics_all.append(done["fits"][finding["finding_id"]]["metrics"])
-                continue
-            item = {**finding, "review": "verified", "revision": 0, "annotation": None,
-                    "attribution": finding.get("attribution", "authors_data")}
-            envelope = pipeline.annotate_finding(run / "warp" / paper_id, state, item, profile, caller,
-                                                 gateway=gateway_for(args))
-            done["fits"][finding["finding_id"]] = {
-                "sentence_status": "unreviewed", "error": envelope.get("error"),
-                "fragment": envelope.get("fragment"), "validation": envelope.get("validation"),
-                "metrics": envelope.get("metrics"), "calls": envelope.get("calls")}
-            if envelope.get("metrics"):
-                metrics_all.append(envelope["metrics"])
-            (run / "warp" / paper_id).mkdir(parents=True, exist_ok=True)
-            write_json(out_path, {**done, "dependency": pipeline.provenance()})
-            print(f"{paper_id} {finding['finding_id']}: "
-                  f"{envelope.get('error') or (envelope.get('metrics') or {}).get('computed_fit')}", flush=True)
-    summary = warp_validate.aggregate([m for m in metrics_all if m]) if metrics_all else {}
-    write_json(run / "warp_report.json", {"dependency": pipeline.provenance(), "summary": summary})
-    print(json.dumps(summary, indent=2))
-    return 0
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--warp-config", default=str(warp_paths.warp_dependency()))
@@ -1248,10 +1197,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--registry", action="store_true", help="print the predicate registry")
     p.add_argument("--grammar", action="store_true", help="print the grammar as parsed")
     p.add_argument("--mapping", action="store_true", help="print the adapter mapping table")
-    p.add_argument("--camo-schema", help="causalmosaic.yaml (default: the cached one)")
-    p.add_argument("--philosophical-accounts", nargs="*",
-                   help="CAMO requires at least one; the controlled language carries none")
-    p.add_argument("--sentence-text", help="the interstitial sentence, for CAMO's original_sentence")
     p = sub.add_parser("discover", help="pattern families and the saturation analysis")
     p.add_argument("papers", nargs="*", help="paper directories, or a data directory")
     p.add_argument("--export", help="an exported corpus directory to analyse instead")
@@ -1376,10 +1321,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--finding", nargs="*", help="only these findings (default: all)")
     p.add_argument("--refresh", action="store_true",
                    help="judge again what already carries a current judgement")
-    p = common(sub.add_parser("fit-run", help="fit a schema-test run's findings with WARP"))
-    p.add_argument("run")
-    p.add_argument("--limit", type=int)
-    p.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -1387,7 +1328,7 @@ COMMANDS = {"extract": cmd_extract, "verify": cmd_verify, "fit": cmd_fit, "accep
             "validate": cmd_validate, "report": cmd_report, "export": cmd_export,
             "align": cmd_align, "parse": cmd_parse, "patterns": cmd_patterns,
             "cnl": cmd_cnl, "discover": cmd_discover,
-            "corpus": cmd_corpus, "cover": cmd_cover, "fit-run": cmd_fit_run,
+            "corpus": cmd_corpus, "cover": cmd_cover,
             "judge": cmd_judge,
             "induce": cmd_induce, "rules": cmd_rules,
             "apply-rules": cmd_apply_rules, "evaluate": cmd_evaluate}

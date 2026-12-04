@@ -1,7 +1,7 @@
 """Run one of the interstitial engine's command-line tools.
 
     python manage.py interstitial warp_cli validate papers/<id>
-    python manage.py interstitial extract_findings paper.pdf --dry-run
+    python manage.py interstitial prune_paper_dirs --delete
 
 Each tool keeps its own argument parser, so everything after the tool's name
 is passed to it untouched and `--help` after the name is that tool's help.
@@ -15,15 +15,11 @@ from django.core.management.base import BaseCommand, CommandError
 ENGINE = "apps.interstitial.engine"
 TOOLS = {
     "warp_vocab": f"{ENGINE}.warp_vocab",
-    "extract_findings": f"{ENGINE}.extract_findings",
-    "vocab_helper": f"{ENGINE}.vocab_helper",
-    "schema_test": f"{ENGINE}.schema_test",
-    "camo_digest": f"{ENGINE}.camo_digest",
     "warp_cli": f"{ENGINE}.research.warp_cli",
     "warp_eval": f"{ENGINE}.research.warp_eval",
     "warp_retrieval_smoke": f"{ENGINE}.research.warp_retrieval_smoke",
-    "migrate_camo": f"{ENGINE}.research.migrate_camo",
     "migrate_corpus": f"{ENGINE}.research.migrate_corpus",
+    "prune_paper_dirs": "apps.interstitial.prune",
 }
 
 
@@ -61,12 +57,7 @@ class Command(BaseCommand):
                 f"no tool {name!r}; choose one of: {', '.join(sorted(TOOLS))}"
             )
         module = importlib.import_module(TOOLS[name])
-        if name == "camo_digest":  # takes one path, not an argv list
-            if len(args) != 1:
-                raise CommandError("camo_digest takes one path to a CAMO schema")
-            returned = module.main(args[0])
-        else:
-            returned = module.main(args)
+        returned = module.main(args)
         sys.exit(returned if isinstance(returned, int) else 0)
 
     def handle(self, *args, **options):  # pragma: no cover - run_from_argv is the entry

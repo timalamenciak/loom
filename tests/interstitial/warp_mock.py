@@ -1,6 +1,6 @@
 """Offline, mechanical answers for every WARP stage (`--mock`).
 
-Like schema_test_mock.py for the CAMO stages: the answers are built from the
+The answers are built from the
 prompt text so the plumbing (extraction checks, grounding, routing, fitting,
 assembly, derivation, validation, export) can run without a model or a
 terminology service. Known fixture sentences (warp_fixtures.py) get their

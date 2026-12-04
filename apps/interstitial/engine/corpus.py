@@ -676,7 +676,7 @@ def annotation_revisions(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     if envelope.get("origin") == "migration":
         out.append({"at": envelope.get("created"), "target": "annotation", "action": "migrated",
                     "agent": "program", "by": envelope.get("migration", {}).get("mapping")
-                    if isinstance(envelope.get("migration"), dict) else "migrate_camo.py",
+                    if isinstance(envelope.get("migration"), dict) else "migrate_camo.py",  # removed tool
                     "status": "unreviewed",
                     "note": "converted from a saved CAMO annotation, not fitted"})
     if envelope.get("error"):
