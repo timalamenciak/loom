@@ -427,41 +427,7 @@ def build_fragment(
                 preserved.setdefault(handle, {})["certainty_grade"] = entry["record"][
                     slot
                 ]
-        lines = []
-        for k, line in enumerate(record.get("hasEvidenceLines") or [], 1):
-            if not line.get("directionOfEvidenceProvided"):
-                removed.append(
-                    {
-                        "path": f"{handle}.hasEvidenceLines[{k - 1}]",
-                        "reason": "no stated direction: dropped, not filled with neutral",
-                    }
-                )
-                continue
-            line = dict(line)
-            line.setdefault("evidence_type", "not_stated")
-            line.update(
-                id=f"{handle}-el{k}",
-                type="EcoEvidenceLine",
-                contributions=[
-                    {
-                        "id": f"{handle}-el{k}-assessment",
-                        "type": "EcoContribution",
-                        "role": "evidence_assessor",
-                        "contributor": ANNOTATOR,
-                        "date": created[:10],
-                    }
-                ],
-            )
-            lines.append(line)
-        if lines:
-            record["hasEvidenceLines"] = lines
-        else:
-            record.pop("hasEvidenceLines", None)
-        record.update(id=handle, type=group.statement_class)
-        if len(statements) == 1 or not record.get("statementText"):
-            record["statementText"] = sentence
-        record["original_text"] = quotation
-        record["source_spans"] = [
+        spans = [
             {
                 "text": quotation,
                 **(
@@ -471,30 +437,19 @@ def build_fragment(
                 ),
             }
         ]
-        record["reportedIn"] = [SOURCE]
-        if source["publication_year"]:
-            record["dateAuthored"] = source["publication_year"]
-        record["contributions"] = [
-            {
-                "id": f"{handle}-author-{i}",
-                "type": "EcoContribution",
-                "role": "author",
-                "contributor": agent,
-            }
-            for i, agent in enumerate(authors, 1)
-        ]
-        record["recordMetadata"] = {
-            "dateRecordCreated": created,
-            "contributions": [
-                {
-                    "id": f"{handle}-annotation",
-                    "type": "EcoContribution",
-                    "role": "annotator",
-                    "contributor": ANNOTATOR,
-                    "date": created[:10],
-                }
-            ],
-        }
+        finish_statement(
+            record,
+            handle,
+            group,
+            text=sentence,
+            replace_text=len(statements) == 1,
+            spans=spans,
+            source=source,
+            authors=authors,
+            contributor=ANNOTATOR,
+            created=created,
+            removed=removed,
+        )
         unestablished = _unestablished(
             schema, group.statement_class, record, established
         )
@@ -578,6 +533,281 @@ def build_fragment(
     }
 
 
+def finish_statement(
+    record: dict[str, Any],
+    handle: str,
+    group: warp_adapter.Group,
+    *,
+    text: str,
+    replace_text: bool,
+    spans: list[dict[str, Any]],
+    source: dict[str, Any],
+    authors: list[str],
+    contributor: str,
+    created: str,
+    removed: list[dict[str, str]],
+) -> None:
+    """What code writes on a statement, from facts it holds: its id and type,
+    its text and quotation, the source and its authors, the annotation's
+    contributor (a model or a person) and its evidence lines' assessor.
+
+    `text` is the statementText to write when `replace_text` is set or none
+    was written (the reviewed sentence, for a finding); an annotator-written
+    one is otherwise kept. An evidence
+    line without a stated direction is dropped, not made neutral."""
+    lines = []
+    for k, line in enumerate(record.get("hasEvidenceLines") or [], 1):
+        if not line.get("directionOfEvidenceProvided"):
+            removed.append(
+                {
+                    "path": f"{handle}.hasEvidenceLines[{k - 1}]",
+                    "reason": "no stated direction: dropped, not filled with neutral",
+                }
+            )
+            continue
+        line = dict(line)
+        line.setdefault("evidence_type", "not_stated")
+        line.update(
+            id=f"{handle}-el{k}",
+            type="EcoEvidenceLine",
+            contributions=[
+                {
+                    "id": f"{handle}-el{k}-assessment",
+                    "type": "EcoContribution",
+                    "role": "evidence_assessor",
+                    "contributor": contributor,
+                    "date": created[:10],
+                }
+            ],
+        )
+        lines.append(line)
+    if lines:
+        record["hasEvidenceLines"] = lines
+    else:
+        record.pop("hasEvidenceLines", None)
+    record.update(id=handle, type=group.statement_class)
+    if replace_text or not record.get("statementText"):
+        record["statementText"] = text
+    record["original_text"] = " … ".join(s["text"] for s in spans)
+    record["source_spans"] = spans
+    record["reportedIn"] = [SOURCE]
+    if source["publication_year"]:
+        record["dateAuthored"] = source["publication_year"]
+    record["contributions"] = [
+        {
+            "id": f"{handle}-author-{i}",
+            "type": "EcoContribution",
+            "role": "author",
+            "contributor": agent,
+        }
+        for i, agent in enumerate(authors, 1)
+    ]
+    record["recordMetadata"] = {
+        "dateRecordCreated": created,
+        "contributions": [
+            {
+                "id": f"{handle}-annotation",
+                "type": "EcoContribution",
+                "role": "annotator",
+                "contributor": contributor,
+                "date": created[:10],
+            }
+        ],
+    }
+
+
+MANUAL_UNIT = "m"
+
+
+def person_agent(key: str, name: str) -> dict[str, Any]:
+    """A person who annotated by hand, under the annotator handle."""
+    return {"id": ANNOTATOR, "type": "EcoAgent", "subtype": "person", "name": name}
+
+
+def build_manual_fragment(
+    schema: warp_adapter.WarpSchema,
+    source: dict[str, Any],
+    *,
+    statements: list[dict[str, Any]],
+    nodes: list[dict[str, Any]] = (),
+    node_definitions: list[dict[str, Any]] = (),
+    supporting: dict[str, list[dict[str, Any]]] | None = None,
+    created: str,
+    unit: str = MANUAL_UNIT,
+) -> dict[str, Any]:
+    """One hand annotation (all of it, or the part being checked) as a fragment.
+
+    `statements`: `{handle: "@s<n>", group, record, spans: [TextSpan]}`, with
+    the record as the form bound it (authorable slots, references as
+    handles); `nodes` (`node:h<n>`) and `node_definitions` likewise; and
+    `supporting`, StatementSet collection name -> records with their handle in
+    `id` (or `node`, for a node-keyed collection). The whole annotation is one
+    unit, so a record two statements share is one record. Code fills what it
+    fills for a model's annotation (`finish_statement`), with the person as
+    the annotator; what the schema does not allow is removed or refused here,
+    never written."""
+    removed: list[dict[str, str]] = []
+    refused: list[dict[str, Any]] = []
+    authors = [a["id"] for a in source["authors"]]
+    notes = (
+        []
+        if authors
+        else ["No source authors are known, so no author contribution was recorded."]
+    )
+    records: dict[str, list[dict[str, Any]]] = {
+        "nodes": [
+            {**strip(schema, n, policy.NODE_CLASS, n["id"], removed), "id": n["id"]}
+            for n in nodes
+        ],
+        "node_definitions": [copy.deepcopy(d) for d in node_definitions],
+    }
+    node_ids = {n["id"] for n in records["nodes"]}
+    established: dict[str, set[str]] = {}
+    for collection in schema.supporting:
+        for item in (supporting or {}).get(collection.name) or []:
+            class_name = collection.class_name
+            handle = item.get(collection.key)
+            clean = strip(
+                schema, item, class_name, f"{collection.name}:{handle}", removed
+            )
+            if collection.node_keyed:
+                if handle not in node_ids:
+                    refused.append(
+                        {"record": item, "reason": f"a {class_name} needs its node"}
+                    )
+                    continue
+            else:
+                clean["id"] = handle
+                if schema.slot(class_name, "type") is not None:
+                    clean["type"] = class_name
+            if "reportedIn" in schema.induced(class_name):
+                clean["reportedIn"] = [SOURCE]
+            established.setdefault(class_name, set()).add(handle)
+            records.setdefault(collection.name, []).append(clean)
+    groups = {g.name: g for g in schema.groups}
+    kept: list[tuple[warp_adapter.Group, dict[str, Any]]] = []
+    taken = node_ids | {h for handles in established.values() for h in handles}
+    for entry in statements:
+        handle, group = entry["handle"], groups.get(entry.get("group"))
+        if handle in taken:
+            refused.append(
+                {"record": entry, "reason": f"handle {handle} is already in use"}
+            )
+            continue
+        taken.add(handle)
+        if group is None:
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"no group {entry.get('group')!r} in WARP "
+                    f"{schema.version}",
+                }
+            )
+            continue
+        record = strip(
+            schema, entry.get("record") or {}, group.statement_class, handle, removed
+        )
+        if not group.verdict_required:
+            for slot in policy.JUDGEMENT_SLOTS:
+                if record.pop(slot, None) is not None:
+                    removed.append(
+                        {
+                            "path": f"{handle}.{slot}",
+                            "reason": "assessment-level judgement on a source "
+                            "statement",
+                        }
+                    )
+        spans = [
+            {
+                k: s[k]
+                for k in ("text", "start_char", "end_char", "section")
+                if s.get(k) not in (None, "")
+            }
+            for s in entry.get("spans") or []
+        ]
+        if not spans:
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": "a statement needs the text it " "was annotated from",
+                }
+            )
+            continue
+        finish_statement(
+            record,
+            handle,
+            group,
+            text=" ".join(s["text"] for s in spans),
+            replace_text=False,
+            spans=spans,
+            source=source,
+            authors=authors,
+            contributor=ANNOTATOR,
+            created=created,
+            removed=removed,
+        )
+        unestablished = _unestablished(
+            schema, group.statement_class, record, established
+        )
+        if unestablished:
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"a {group.statement_class} "
+                    f"needs a {unestablished} established in this annotation",
+                }
+            )
+            continue
+        if group.verdict_required and not record.get(policy.VERDICT_SLOT):
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"a {group.statement_class}'s "
+                    f"verdict ({policy.VERDICT_SLOT}) was not stated",
+                }
+            )
+            continue
+        kept.append((group, record))
+    present = {record["id"] for _, record in kept}
+    links = []
+    for group, record in kept:
+        for slot in schema.link_slots:
+            if slot not in record:
+                continue
+            values = record[slot] if isinstance(record[slot], list) else [record[slot]]
+            targets = [v for v in values if v in present]
+            for value in values:
+                if value in present:
+                    links.append({"from": record["id"], "slot": slot, "to": value})
+                else:
+                    removed.append(
+                        {
+                            "path": f"{record['id']}.{slot}",
+                            "reason": f"{value!r} is not a statement here",
+                        }
+                    )
+            if targets:
+                record[slot] = targets
+            else:
+                record.pop(slot)
+        records.setdefault(group.statements_slot, []).append(record)
+    return {
+        "format": FRAGMENT_FORMAT,
+        "fit_version": FIT_VERSION,
+        "finding_id": unit,
+        "routing": {"status": "routed", "groups": sorted({g.name for g, _ in kept})},
+        "fit": "manual",
+        "records": records,
+        "links": links,
+        "residue": [],
+        "notes": notes,
+        "removed": removed,
+        "refused": refused,
+        "preserved": {},
+        "cited": None,
+    }
+
+
 # --- checking it ---------------------------------------------------------------------
 
 
@@ -614,9 +844,11 @@ def check_fragment(
     fragment: dict[str, Any],
     grounding: dict[str, Any],
     source: dict[str, Any],
+    annotator: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Structure, LinkML and identifier checks of one fragment, with its context."""
-    data = as_statement_set(fragment, source, annotator_agent({}))
+    """Structure, LinkML and identifier checks of one fragment, with its context.
+    `annotator` is the `@annotator` record (a model's, by default)."""
+    data = as_statement_set(fragment, source, annotator or annotator_agent({}))
     linkml_valid, messages = schema.validate(data)
     unknown = [p.as_dict() for p in schema.unknown_fields(data)]
     identifiers = [

@@ -8,6 +8,7 @@
     python manage.py warp groups                               # the predicate groups Loom found
     python manage.py warp digest [--group <name>]              # the schema as a model is shown it
     python manage.py warp inspect <statements.yaml> ...        # check StatementSet files
+    python manage.py warp contract [--commit <c>] [--scripts]  # can Loom annotate every group?
 
 Each command keeps its own argument parser: `--help` after its name is its help.
 """
@@ -18,6 +19,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 SNAPSHOT_COMMANDS = ("acquire", "approve", "list", "verify", "show")
 SCHEMA_COMMANDS = ("groups", "digest", "inspect")
+CONTRACT_COMMANDS = ("contract",)
 DJANGO_OPTIONS = ("--settings", "--pythonpath")
 
 
@@ -37,7 +39,7 @@ def without_django_options(args):
 class Command(BaseCommand):
     help = (
         "WARP snapshot and schema tools: warp <command> [its arguments]. Commands: "
-        + (", ".join(SNAPSHOT_COMMANDS + SCHEMA_COMMANDS))
+        + (", ".join(SNAPSHOT_COMMANDS + SCHEMA_COMMANDS + CONTRACT_COMMANDS))
     )
 
     def run_from_argv(self, argv):
@@ -50,10 +52,12 @@ class Command(BaseCommand):
             from apps.warp.core import warp_snapshot as tool
         elif name in SCHEMA_COMMANDS:
             from apps.warp.core import warp_adapter as tool
+        elif name in CONTRACT_COMMANDS:
+            from apps.warp.core import contract as tool
         else:
             self.stderr.write(
                 f"no command {name!r}; choose one of: "
-                + ", ".join(SNAPSHOT_COMMANDS + SCHEMA_COMMANDS)
+                + ", ".join(SNAPSHOT_COMMANDS + SCHEMA_COMMANDS + CONTRACT_COMMANDS)
             )
             sys.exit(2)
         returned = tool.main([name, *args])

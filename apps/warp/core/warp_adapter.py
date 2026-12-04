@@ -603,6 +603,25 @@ class WarpSchema:
                     texts.append(text)
         return texts
 
+    def required_alternatives(
+        self, class_name: str
+    ) -> list[tuple[str, tuple[str, ...]]]:
+        """A class's `any_of` / `exactly_one_of` over required slots, as
+        (kind, slot names): "one of amount, effort or ratio is required"."""
+        found = []
+        for name in self.ancestors(class_name):
+            cls = self.sv.get_class(name)
+            for kind in ("any_of", "exactly_one_of"):
+                slots = tuple(
+                    slot
+                    for expression in getattr(cls, kind) or []
+                    for slot, condition in (expression.slot_conditions or {}).items()
+                    if condition.required
+                )
+                if slots and (kind, slots) not in found:
+                    found.append((kind, slots))
+        return found
+
     def class_description(self, class_name: str) -> str:
         return " ".join(str(self.sv.get_class(class_name).description or "").split())
 

@@ -176,10 +176,14 @@ class Assembler:
         fragments: dict[str, dict[str, Any]],
         *,
         model: str | None = None,
+        person: dict[str, str] | None = None,
         accepted: Iterable[str] = (),
         include: Iterable[str] | None = None,
     ) -> dict[str, Any]:
-        """The StatementSet before derivation, plus what was excluded and why."""
+        """The StatementSet before derivation, plus what was excluded and why.
+
+        The annotator is the model that made the fragments, or `person`
+        (`{key, name}`, for a hand annotation)."""
         chosen = sorted(
             include if include is not None else fragments, key=_finding_order
         )
@@ -203,14 +207,23 @@ class Assembler:
             }
             for n, a in enumerate(source["authors"], 1)
         }
-        annotator_id = self.ids.mint(
-            f"warp:agent/tool/{_slug(model or 'unknown-model')}",
-            {"model": model or "unknown model"},
-        )
-        annotator = {
-            **warp_fragment.annotator_agent({"model": model}),
-            "id": annotator_id,
-        }
+        if person:
+            annotator_id = self.ids.mint(
+                f"warp:agent/person/{_slug(person['key'])}", {"person": person["key"]}
+            )
+            annotator = {
+                **warp_fragment.person_agent(person["key"], person["name"]),
+                "id": annotator_id,
+            }
+        else:
+            annotator_id = self.ids.mint(
+                f"warp:agent/tool/{_slug(model or 'unknown-model')}",
+                {"model": model or "unknown model"},
+            )
+            annotator = {
+                **warp_fragment.annotator_agent({"model": model}),
+                "id": annotator_id,
+            }
         paper_handles = {
             "@source": doc_id,
             "@annotator": annotator_id,
@@ -638,6 +651,7 @@ def build(
     fragments: dict[str, dict[str, Any]],
     *,
     model: str | None = None,
+    person: dict[str, str] | None = None,
     accepted: Iterable[str] = (),
     include: Iterable[str] | None = None,
     reviewer: str | None = None,
@@ -646,7 +660,7 @@ def build(
 ) -> dict[str, Any]:
     """Assemble, derive and resolve: the paper-level assembly record."""
     assembled = Assembler(schema, state, reviewer, annotation).assemble(
-        fragments, model=model, accepted=accepted, include=include
+        fragments, model=model, person=person, accepted=accepted, include=include
     )
     derived = derive(schema, assembled["statement_set"], workdir)
     final = derived["statement_set"]
@@ -659,6 +673,7 @@ def build(
         "dependency": schema.snapshot.manifest.get("files_sha256"),
         "rule": IDENTITY_RULE,
         "model": model,
+        **({"person": person} if person else {}),
         "accepted": sorted(accepted),
         "reviewer": reviewer,
     }

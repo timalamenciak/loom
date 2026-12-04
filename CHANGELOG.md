@@ -66,6 +66,39 @@ first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
 lookup no longer asks a model for study-level fields
 (`source-document/2`).
 
+### Forms and hand annotations from WARP (manual workflow, part 1)
+
+The groundwork for annotating by hand on WARP. These modules have no UI yet;
+the manual workflow still shows its "being rebuilt" page.
+
+- **`apps/warp/core/formspec.py`.** A form spec for any WARP class, read from
+  the schema:
+  - a widget per authorable slot, each enum's values and its allowed term
+    prefixes;
+  - a slot's pattern, and a class's "one of these is required";
+  - nested fieldsets.
+
+  `statement_form` asks the judgement slots only of a group whose statements
+  are verdicts. Widgets can be overridden in `loom_hints.yaml` (`widgets`).
+- **`binding.py`.** Turns posted form data (`slot__0__child` keys) back into a
+  record, refusing what the release does not allow: values outside an enum,
+  disallowed prefixes, unknown handles, broken patterns, missing required
+  slots. `flatten` prefills a form.
+- **`warp_fragment.build_manual_fragment`.** Builds a fragment from a hand
+  annotation, with the person as the annotator. It shares `finish_statement`
+  (ids, text, spans, source, contributions) with the interstitial fitter, and
+  refuses a handle that is already in use.
+- **Assembly** takes `person=` instead of a model. The person becomes
+  `warp:agent/person/<key>`.
+- **`manage.py warp contract [--scripts]`** (`apps/warp/core/contract.py`,
+  `tests/warp/test_contract.py`). Checks that every group of a release:
+  - gets a form;
+  - binds a minimal annotation back to itself;
+  - builds a clean fragment that LinkML accepts;
+  - with `--scripts`, passes WARP's frame-level checks and renders.
+
+  A group that meets the contract needs no Loom code.
+
 ### Statement IDs name the annotation; topics come from WARP
 
 **Every existing interstitial fit reads as stale after this release.**
