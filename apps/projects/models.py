@@ -10,6 +10,13 @@ class Workflow(models.TextChoices):
     INTERSTITIAL = "interstitial", "Interstitial sentences"
 
 
+def default_warp_commit():
+    """The registry's default release, pinned when a project is made."""
+    from apps.warp.pins import default_commit
+
+    return default_commit()
+
+
 class Project(models.Model):
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
@@ -28,6 +35,11 @@ class Project(models.Model):
     # Defaults for new interstitial papers: predicate_group, and the model
     # profile for each step (extract, annotate, judge) by name.
     interstitial_settings = models.JSONField(default=dict, blank=True)
+    # The approved WARP release (config/warp/registry.yaml) the project
+    # annotates against; moved only through apps.warp.pins.upgrade_pin.
+    warp_commit = models.CharField(
+        max_length=40, blank=True, default=default_warp_commit
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -16,6 +16,8 @@ from django.views import View
 from django.views.generic import ListView
 
 from apps.audit.models import AuditEvent
+from apps.warp import pins
+from apps.warp.core import warp_snapshot
 
 from .forms import (
     AddMemberForm,
@@ -351,6 +353,53 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
         )
         messages.success(request, "Interstitial sentences settings saved.")
         return redirect("project-interstitial-settings", pk=project.pk)
+
+
+class ProjectWarpView(LoginRequiredMixin, View):
+    """GET: the project's WARP release, the approved ones, and with ?to=<commit>
+    the upgrade report. POST commit=<commit>: move the project to it."""
+
+    template_name = "projects/project_warp_settings.html"
+
+    def _project(self, request, pk):
+        return _require_owner(request, get_object_or_404(Project, pk=pk))
+
+    def _render(self, request, project, target=None, error=None):
+        report = None
+        if target and not error:
+            try:
+                report = pins.upgrade_report(project, target)
+            except warp_snapshot.SnapshotError as exc:
+                error = str(exc)
+        return render(
+            request,
+            self.template_name,
+            {
+                "project": project,
+                "current": pins.commit_for(project),
+                "releases": pins.releases(),
+                "groups": pins.groups_for(project),
+                "report": report,
+                "error": error,
+            },
+        )
+
+    def get(self, request, pk):
+        project = self._project(request, pk)
+        return self._render(request, project, request.GET.get("to"))
+
+    def post(self, request, pk):
+        project = self._project(request, pk)
+        target = request.POST.get("commit", "")
+        try:
+            report = pins.upgrade_pin(project, target, request.user)
+        except warp_snapshot.SnapshotError as exc:
+            return self._render(request, project, error=str(exc))
+        if not report["same"]:
+            messages.success(
+                request, f"The project now annotates against WARP {target[:12]}."
+            )
+        return redirect("project-warp-settings", pk=project.pk)
 
 
 class ProjectDeleteView(LoginRequiredMixin, View):

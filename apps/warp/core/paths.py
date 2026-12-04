@@ -1,6 +1,6 @@
 """Where WARP's configuration and snapshots live inside a Loom checkout.
 
-The pinned release and its verified snapshots are config, not code
+The approved releases and their verified snapshots are config, not code
 (CLAUDE.md, principle 2): `config/warp/`. `$WARP_CONFIG_DIR` moves it, for a
 test or a deployment, without touching a tracked file.
 """
@@ -28,6 +28,7 @@ def config_dir() -> Path:
         return path
 
 
-def warp_dependency() -> Path:
-    """The pinned WARP release; its snapshot_root is read against this file."""
-    return config_dir() / "warp_dependency.yaml"
+def registry() -> Path:
+    """The approved WARP releases and the default one; its snapshot_root is
+    read against this file."""
+    return config_dir() / "registry.yaml"

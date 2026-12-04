@@ -1,8 +1,10 @@
-"""WARP, Loom's schema: the pinned release and what Loom reads from it.
+"""WARP, Loom's schema: the approved releases and what Loom reads from them.
 
-    python manage.py warp acquire [--revision <tag>] [--pin]   # copy a release into a snapshot
-    python manage.py warp verify                               # check the pinned snapshot
-    python manage.py warp show                                 # its provenance, groups, limitations
+    python manage.py warp acquire [--revision <tag>]           # copy a release into a snapshot
+    python manage.py warp approve <commit> [--default]         # review it, record it in the registry
+    python manage.py warp list                                 # approved releases, default first
+    python manage.py warp verify [--commit <c> | --all]        # check snapshots against the registry
+    python manage.py warp show [--commit <c>]                  # provenance, groups, limitations
     python manage.py warp groups                               # the predicate groups Loom found
     python manage.py warp digest [--group <name>]              # the schema as a model is shown it
     python manage.py warp inspect <statements.yaml> ...        # check StatementSet files
@@ -14,7 +16,7 @@ import sys
 
 from django.core.management.base import BaseCommand, CommandError
 
-SNAPSHOT_COMMANDS = ("acquire", "verify", "show")
+SNAPSHOT_COMMANDS = ("acquire", "approve", "list", "verify", "show")
 SCHEMA_COMMANDS = ("groups", "digest", "inspect")
 DJANGO_OPTIONS = ("--settings", "--pythonpath")
 

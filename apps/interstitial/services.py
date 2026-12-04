@@ -30,6 +30,7 @@ from apps.projects.policies import (
     assignment_is_editable,
     require_annotation_assignment,
 )
+from apps.warp import pins
 
 from . import endpoints
 from .models import InterstitialJob, InterstitialPaper
@@ -63,6 +64,7 @@ def build_service(**overrides) -> ReviewService:
         options["engine"] = Pipeline()
     if "warp" not in overrides:
         options["warp"] = load_warp()
+        options["warp_for"] = warp_release
     options.update(overrides)
     service = ReviewService(**options)
     service.config_source = None if "config" in overrides else endpoints.model_config
@@ -89,17 +91,35 @@ def paper_switches(identifier: str) -> dict[str, bool]:
     return pipeline_switches(paper.assignment.project)
 
 
-def load_warp():
-    """The pinned WARP release, or None when it is not acquired (the service
-    then refuses new papers with the command that fixes it)."""
+def load_warp(commit=None):
+    """An approved WARP release's pipeline (the default one without `commit`),
+    or None when it is not acquired (the service then refuses work on its
+    papers with the command that fixes it)."""
     from apps.interstitial.engine import warp_pipeline
     from apps.warp.core import warp_snapshot
 
     try:
-        return warp_pipeline.WarpPipeline(warp_snapshot.load())
+        return warp_pipeline.WarpPipeline(warp_snapshot.load(commit=commit))
     except warp_snapshot.SnapshotError as exc:
-        log.warning("WARP is not ready: %s", exc)
+        log.warning("WARP %s is not ready: %s", commit or "default", exc)
         return None
+
+
+_RELEASES: dict = {}
+_RELEASES_LOCK = threading.Lock()
+
+
+def warp_release(commit):
+    """The service's `warp_for`: one pipeline per release per process. A
+    release that does not load is not remembered, so acquiring it fixes it
+    without a restart."""
+    with _RELEASES_LOCK:
+        if commit not in _RELEASES:
+            pipeline = load_warp(commit)
+            if pipeline is None:
+                return None
+            _RELEASES[commit] = pipeline
+        return _RELEASES[commit]
 
 
 def get_service() -> ReviewService:
@@ -185,11 +205,13 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
         content = handle.read()
     filename = document.pdf_file.name.rsplit("/", 1)[-1] or "article.pdf"
     with transaction.atomic():
-        state = service.upload(filename, content)
+        state = service.upload(
+            filename, content, commit=pins.commit_for(assignment.project) or None
+        )
         paper = InterstitialPaper.objects.get(identifier=state["id"])
         paper.assignment = assignment
         paper.save(update_fields=["assignment"])
-        defaults = project_defaults(assignment.project, service)
+        defaults = project_defaults(assignment.project, service, service.warp_of(state))
         if defaults:
             state = service.update(
                 paper.identifier,
@@ -208,13 +230,13 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
     return paper
 
 
-def project_defaults(project, service) -> dict:
+def project_defaults(project, service, warp) -> dict:
     """The project's interstitial settings, as the engine's update body takes
-    them. Only names the engine knows are passed on."""
+    them. Only names the paper's release and the engine know are passed on."""
     chosen = project.interstitial_settings or {}
     body = {}
     group = chosen.get("predicate_group")
-    if group and group in service.group_names():
+    if group and group in service.group_names(warp):
         body["predicate_group"] = group
     models = {}
     for step in ("extract", "annotate", "judge"):

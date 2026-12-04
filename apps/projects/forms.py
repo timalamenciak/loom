@@ -76,7 +76,7 @@ class InterstitialSettingsForm(forms.ModelForm):
         from apps.interstitial.choices import defaults_choices
         from apps.interstitial.services import pipeline_switches
 
-        groups, models, judges = defaults_choices()
+        groups, models, judges = defaults_choices(self.instance)
         self.fields["predicate_group"].choices = groups
         self.fields["extract_model"].choices = models
         self.fields["annotate_model"].choices = models

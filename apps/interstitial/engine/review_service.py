@@ -134,16 +134,20 @@ def finding_or_404(state, finding_id):
 
 
 class ReviewService:
-    """`warp` (a warp_pipeline.WarpPipeline) is the pinned WARP release every
-    paper is annotated against; without it papers stay readable but nothing new
-    can be uploaded, converted, annotated or assembled. `caller_factory(profile, step)`, `gateway_factory(directory)` and
+    """`warp` (a warp_pipeline.WarpPipeline) is the default WARP release: new
+    papers are made against it unless `upload` names another. A paper keeps the
+    release it was made against; `warp_for(commit)` returns that release's
+    pipeline (or None when it cannot be loaded). Without `warp_for` every paper
+    uses `warp` (one release: the command line, tests). Without a release papers
+    stay readable but nothing new can be uploaded, converted, annotated or
+    assembled. `caller_factory(profile, step)`, `gateway_factory(directory)` and
     `parser_factory()` replace the model caller, the terminology gateway and
     the dependency parser (tests). `reviewer` is the name recorded when a
     request gives no `by=`. `switches(identifier)` returns which of
     OPTIONAL_PARTS are on for a paper (a part it leaves out is on); without
     it every part is on."""
 
-    def __init__(self, *, config, store, engine, submit, warp=None,
+    def __init__(self, *, config, store, engine, submit, warp=None, warp_for=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
                  reviewer=None, logger=None, switches=None):
         self.config = config
@@ -151,6 +155,7 @@ class ReviewService:
         self.engine = engine
         self.submit = submit
         self.warp = warp
+        self.warp_for = warp_for
         self.caller_for = caller_factory or make_caller
         self.gateway_factory = gateway_factory
         # The dependency parser, injectable like the model caller and the
@@ -186,18 +191,32 @@ class ReviewService:
             raise ValueError(f"not an optional part: {part}")
         return bool((self.switches(identifier) if self.switches else {}).get(part, True))
 
-    def group_names(self):
-        return {g.name for g in self.warp.schema.groups} if self.warp is not None else set()
+    def release(self, commit=None):
+        """The WARP pipeline for `commit`; the default release without one."""
+        if commit is None or self.warp_for is None:
+            return self.warp
+        if self.warp is not None and self.warp.provenance()["commit"] == commit:
+            return self.warp
+        return self.warp_for(commit)
+
+    def warp_of(self, state):
+        """The release a paper was made against."""
+        dependency = (state.get("schema") or {}).get("dependency") or {}
+        return self.release(dependency.get("commit"))
+
+    def group_names(self, warp):
+        return {g.name for g in warp.schema.groups} if warp is not None else set()
 
     def profile_of(self, state, step="annotate"):
         key = (state.get("models") or {}).get(step)
         models = self.config["models"]
         return copy.deepcopy(models.get(key)) if key in models else None
 
-    def judge_prompts(self):
+    def judge_prompts(self, warp=None):
         """The judging prompts: the WARP pipeline's, so there is one copy, and
         the file's own when no WARP release is loaded."""
-        return self.warp.judge_prompts if self.warp is not None else warp_judge.load_prompts()
+        warp = warp if warp is not None else self.warp
+        return warp.judge_prompts if warp is not None else warp_judge.load_prompts()
 
     def judge_profile_of(self, state):
         """The paper's judge model, or None when nothing should judge its work.
@@ -212,8 +231,9 @@ class ReviewService:
         return copy.deepcopy(self.config["models"].get(key))
 
     def context_of(self, state):
-        if self.warp is not None:
-            return self.warp.context(state, self.profile_of(state))
+        warp = self.warp_of(state)
+        if warp is not None:
+            return warp.context(state, self.profile_of(state))
         return None
 
     def show(self, state):
@@ -230,8 +250,10 @@ class ReviewService:
 
     # -- requests ------------------------------------------------------------
 
-    def settings(self):
-        warp, config = self.warp, self.config
+    def settings(self, commit=None):
+        """The page's configuration, for the release `commit` (default: the
+        default release): its groups and scopes are that release's."""
+        warp, config = self.release(commit), self.config
         return dict(
             models={key: p.get("label", p["model"]) for key, p in config["models"].items()},
             defaults=config["defaults"],
@@ -249,7 +271,7 @@ class ReviewService:
                         name: entry["evidence"]
                         for name, entry in corpus_align.OPERATIONS.items()}},
             judge={"version": warp_judge.JUDGE_VERSION,
-                   "prompt_version": self.judge_prompts().version,
+                   "prompt_version": self.judge_prompts(warp).version,
                    "format": warp_judge.JUDGEMENT_FORMAT, "off": NO_JUDGE,
                    "default": config["defaults"].get("judge", NO_JUDGE),
                    "verdicts": list(warp_judge.VERDICTS),
@@ -268,23 +290,24 @@ class ReviewService:
     def documents(self):
         return self.store.summaries()
 
-    def require_schema(self):
+    def require_schema(self, warp):
         """Refuse new papers when there is nothing to annotate them against."""
-        if self.warp is None:
-            raise ServiceError(503, "No schema is loaded. Run `python manage.py warp acquire`, "
-                                    "then restart.")
+        if warp is None:
+            raise ServiceError(503, "This WARP release is not loaded. Run `python manage.py "
+                                    "warp acquire` for it, then restart.")
 
-    def upload(self, filename, content):
-        """A new paper from a PDF's bytes. `filename` must already be safe to use."""
-        warp, store = self.warp, self.store
-        self.require_schema()
+    def upload(self, filename, content, *, commit=None):
+        """A new paper from a PDF's bytes, made against the release `commit`
+        (default: the default release). `filename` must already be safe to use."""
+        warp, store = self.release(commit), self.store
+        self.require_schema(warp)
         if not content.startswith(b"%PDF-"):
             raise ServiceError(400, "This file does not have a PDF header.")
         identifier = store.new_identifier()
         directory = store.create(identifier)
         (directory / "article.pdf").write_bytes(content)
         filename = filename or "article.pdf"
-        # Papers are WARP papers, against the pinned snapshot.
+        # Papers are WARP papers, against the release they were made with.
         state = review_state.new_state(identifier, filename,
                                        schema={"kind": "warp", "dependency": warp.provenance()},
                                        models=self.config["defaults"],
@@ -302,9 +325,10 @@ class ReviewService:
     def update(self, identifier, body, *, by=None):
         """Sentence edits and review decisions, and the paper's settings."""
         body = body or {}
-        warp, config, store = self.warp, self.config, self.store
+        config, store = self.config, self.store
         with store.lock:
             state = self.editable_state(identifier, body)
+            warp = self.warp_of(state)
             by_id = {f["finding_id"]: f for f in state["findings"]}
             for edit in body.get("findings", []):
                 if edit.get("finding_id") not in by_id:
@@ -370,7 +394,7 @@ class ReviewService:
                                             "generation starts. Upload the PDF again to choose "
                                             "another group.")
                 group = body["predicate_group"]
-                if not isinstance(group, str) or group not in self.group_names():
+                if not isinstance(group, str) or group not in self.group_names(warp):
                     raise ServiceError(400, "Choose a valid predicate group.")
                 state["predicate_group"] = group
             if "choices" in body:
@@ -391,7 +415,7 @@ class ReviewService:
 
     def editable_annotation(self, identifier, finding_id, body):
         state = self.read(identifier)
-        if self.warp is None:
+        if self.warp_of(state) is None:
             raise ServiceError(503, "WARP is not loaded.")
         if state["busy"]:
             raise ServiceError(409, BUSY)
@@ -416,7 +440,7 @@ class ReviewService:
                 if status["status"] not in ("current", "needs_review", "accepted"):
                     raise ServiceError(409, "Only a current, valid annotation can be accepted: "
                                        + "; ".join(status["reasons"]))
-            self.warp.review(finding, by=self.who(by), decision=decision)
+            self.warp_of(state).review(finding, by=self.who(by), decision=decision)
             state["version"] += 1
             if state.get("assembly"):
                 state["assembly"]["stale"] = True
@@ -428,7 +452,7 @@ class ReviewService:
         with self.store.lock:
             state, finding = self.editable_annotation(identifier, finding_id, body)
             try:
-                self.warp.correct(state, finding, by=self.who(by),
+                self.warp_of(state).correct(state, finding, by=self.who(by),
                                   corrections=body.get("corrections") or [],
                                   records=body.get("records"), note=str(body.get("note") or ""))
             except ValueError as exc:
@@ -563,11 +587,12 @@ class ReviewService:
     def start(self, identifier, step, body):
         """Queue a job: check it may run, mark the paper busy, hand it to `submit`."""
         body = body or {}
-        warp, config, store = self.warp, self.config, self.store
+        config, store = self.config, self.store
         if step not in STEPS:
             raise ServiceError(404)
         with store.lock:
             state = self.read(identifier)
+            warp = self.warp_of(state)
             if state["busy"]:
                 raise ServiceError(409, "A job is already running for this document.")
             if body.get("version") != state["version"]:
@@ -576,7 +601,7 @@ class ReviewService:
                 raise ServiceError(409, "Sentences already exist. Upload the PDF again for a "
                                         "fresh extraction.")
             if step == "convert":
-                if warp is None or state.get("predicate_group") not in self.group_names():
+                if warp is None or state.get("predicate_group") not in self.group_names(warp):
                     raise ServiceError(400, "Choose a predicate group before converting the PDF.")
             if step == "extract":
                 # Converting inside extraction would quietly send the whole
@@ -586,7 +611,7 @@ class ReviewService:
                     raise ServiceError(409, "Convert the PDF first.")
                 if not selected_sections(state):
                     raise ServiceError(400, "Select at least one section to synthesize.")
-                if warp is None or state.get("predicate_group") not in self.group_names():
+                if warp is None or state.get("predicate_group") not in self.group_names(warp):
                     raise ServiceError(400, "Choose a predicate group before generating "
                                             "sentences.")
                 state["predicate_group_locked"] = True
@@ -663,7 +688,7 @@ class ReviewService:
         """`schema`: the WARP StatementSet of accepted annotations, validated as
         written, or 409 with every reason. `full`: the review bundle, always."""
         from apps.interstitial.engine import warp_export
-        warp = self.warp
+        warp = self.warp_of(state)
         if warp is None:
             raise ServiceError(503, "WARP is not loaded.")
         statements_name, bundle_name = warp_export.filenames(state)
@@ -780,12 +805,13 @@ class ReviewService:
         try:
             with store.lock:
                 state = store.read(identifier)
+            warp = self.warp_of(state)
             # A judgement reads one sentence and its passage, not the article,
             # so the annotation token budget is the right one for it.
             report = warp_judge.run(self.caller_for(judge, "annotate"), state,
                                     findings=findings, refresh=refresh, judge_model=judge,
-                                    schema=self.warp.schema if self.warp is not None else None,
-                                    prompts=self.judge_prompts(),
+                                    schema=warp.schema if warp is not None else None,
+                                    prompts=self.judge_prompts(warp),
                                     progress=self.reporter(identifier))
             with store.lock:
                 saved = store.read(identifier)
@@ -821,7 +847,7 @@ class ReviewService:
                 state = store.read(identifier)
             report = warp_judge.run_annotations(
                 self.caller_for(judge, "annotate"), state, findings=findings, refresh=refresh,
-                judge_model=judge, prompts=self.judge_prompts(),
+                judge_model=judge, prompts=self.judge_prompts(self.warp_of(state)),
                 progress=self.reporter(identifier))
             with store.lock:
                 saved = store.read(identifier)
@@ -927,7 +953,7 @@ class ReviewService:
 
     def work(self, identifier, step, profile):
         """Run one queued job to the end. Never raises: a failure is saved on the paper."""
-        store, engine, warp = self.store, self.engine, self.warp
+        store, engine = self.store, self.engine
         try:
             directory = store.directory(identifier)
             if step == "convert":
@@ -959,6 +985,7 @@ class ReviewService:
                     # What the sections on screen were actually read from, which
                     # is not the dropdown if it was changed without converting.
                     conversion = saved.get("converted_with") or "flat"
+                warp = self.warp_of(saved)
                 result = engine.extract_warp(directory, profile, self.reporter(identifier),
                                              include, conversion,
                                              predicate_group=saved["predicate_group"],
@@ -1030,16 +1057,17 @@ class ReviewService:
         with store.lock:
             state = store.read(identifier)
         self.progress(identifier, "Assembling the paper and running WARP's checks.")
-        assembly = self.warp.assemble(state, profile=self.profile_of(state), reviewer=self.reviewer,
-                                      workdir=store.directory(identifier))
+        warp = self.warp_of(state)
+        assembly = warp.assemble(state, profile=self.profile_of(state), reviewer=self.reviewer,
+                                 workdir=store.directory(identifier))
         with store.lock:
             saved = store.read(identifier)
             saved["assembly"] = assembly
             store.save(saved)
         if assembly.get("error"):
             return f"Paper not assembled: {assembly['error']}."
-        statements = sum(len(v) for k, v in assembly["statement_set"].items()
-                         if k.endswith("_statements"))
+        statements = sum(len(assembly["statement_set"].get(g.statements_slot) or [])
+                         for g in warp.schema.groups)
         return (f"Paper assembled: {statements} statements, "
                 f"{assembly['validation']['errors']} errors, "
                 f"{len(assembly['excluded'])} excluded.")
@@ -1050,9 +1078,10 @@ class ReviewService:
         Each result is saved as soon as it exists, so a failure later in the
         run never discards an earlier success; a sentence edited after the job
         started is left alone (its result would answer the old wording)."""
-        store, warp = self.store, self.warp
+        store = self.store
         with store.lock:
             state = store.read(identifier)
+        warp = self.warp_of(state)
         context = warp.context(state, profile)
         todo = [f for f in state["findings"] if review_state.needs_fit(state, f, context)]
         caller = self.caller_for(profile, "annotate") if todo else None

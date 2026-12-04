@@ -39,7 +39,9 @@ def release_files(version="0.7.0"):
     files[ws.SCHEMA] = schema_text(version)
     files["src/warp/schema/upstream/sepio_classes.yaml"] = "id: https://w3id.org/sepio-model\nimports: [linkml:types]\n"
     files[ws.CAMO] = CAMO_TEXT
-    files[ws.UPSTREAM] = f"| sepio | {SEPIO_COMMIT} |\n| camo | {CAMO_COMMIT} |\n"
+    files[ws.UPSTREAM] = ("| File | Source | Commit |\n|---|---|---|\n"
+                          f"| sepio_classes.yaml | sepio | {SEPIO_COMMIT} |\n"
+                          f"| causalmosaic.yaml | camo | {CAMO_COMMIT} |\n")
     files[ws.RENDERER] = 'RULE_VERSION = "warp-rosetta/2"\n'
     files["scripts/derive_propositions.py"] = 'RULE_VERSION = "warp-prop-identity/4"\n'
     files["requirements.txt"] = "PyYAML>=6\ndosdp>=0.1.9\n"
@@ -73,17 +75,22 @@ def release(tmp_path):
 
 
 def make_config(tmp_path, repo, commit, **overrides):
+    """A registry approving `commit` (as the default), and that release's config."""
     expect = {"schema_version": "0.7.0", "camo_version": "0.10.0",
               "camo_schema_sha256": hashlib.sha256(CAMO_TEXT.encode()).hexdigest(),
-              "camo_commit": CAMO_COMMIT, "sepio_commit": SEPIO_COMMIT,
-              "renderer_rule": "warp-rosetta/2", "groups": GROUPS}
+              "upstream": {"causalmosaic.yaml": CAMO_COMMIT,
+                           "sepio_classes.yaml": SEPIO_COMMIT},
+              "renderer_rule": "warp-rosetta/2", "groups": GROUPS,
+              "rule_versions": {"scripts/derive_propositions.py": "warp-prop-identity/4",
+                                "scripts/render_statements.py": "warp-rosetta/2"}}
     expect.update(overrides.pop("expect", {}))
-    raw = {"format": ws.CONFIG_FORMAT, "repository": "https://example.invalid/warp",
-           "tag": "draft-0.7.0", "commit": commit, "expect": expect,
-           "acquisition": {"checkout": str(repo)}, "snapshot_root": "snapshots",
-           "known_limitations": [{"id": "owl-dl-schema", "summary": "fails DL",
-                                  "affects": ["owl_export"]}], **overrides}
-    path = tmp_path / "warp_dependency.yaml"
+    entry = {"commit": commit, "tag": overrides.pop("tag", "draft-0.7.0"), "facts": expect,
+             "known_limitations": [{"id": "owl-dl-schema", "summary": "fails DL",
+                                    "affects": ["owl_export"]}]}
+    raw = {"format": ws.REGISTRY_FORMAT, "repository": "https://example.invalid/warp",
+           "default": commit, "acquisition": {"checkout": str(repo)},
+           "snapshot_root": "snapshots", "approved": [entry], **overrides}
+    path = tmp_path / "registry.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     return ws.load_config(path)
 
@@ -147,7 +154,7 @@ def test_incorrect_revision_is_reported_not_followed(tmp_path, release):
     repo, commit = release
     git(repo, "tag", "-f", "draft-0.7.0", "HEAD")  # the tag moves
     config = make_config(tmp_path, repo, commit)
-    with pytest.raises(ws.SnapshotError, match="resolves to .* but the configuration pins"):
+    with pytest.raises(ws.SnapshotError, match="resolves to .* but the registry records"):
         ws.acquire(config)
     assert not config.snapshot_dir.exists()
 
@@ -231,17 +238,57 @@ def test_unacquired_snapshot_says_how_to_fix(tmp_path, release):
         ws.load(config, cache=False)
 
 
-def test_explicit_refresh_to_another_revision_and_pin(tmp_path, release):
+def test_approving_another_release_records_its_facts(tmp_path, release, monkeypatch):
     repo, commit = release
     newer = commit_files(repo, {ws.SCHEMA: schema_text("0.7.1")}, "0.7.1")
     config = make_config(tmp_path, repo, commit)
-    directory = ws.acquire(config, revision=newer)
+    ws.acquire(config)
+    registry = ws.load_registry(config.path)
+    with pytest.raises(ws.SnapshotError, match="not approved"):
+        registry.config(newer)
+    directory = ws.acquire(registry.for_acquisition(), revision=newer)
     assert directory.name == newer
-    ws.pin(config, directory)
-    pinned = ws.load_config(config.path)
-    assert pinned.commit == newer
-    with pytest.raises(ws.SnapshotError, match="expected '0.7.0'"):
-        ws.load(pinned, cache=False)  # expectations must be reviewed on purpose
+    monkeypatch.setattr(ws, "schema_problems", lambda snapshot: [])  # synthetic schema
+
+    report = ws.approve(registry, newer, when="2026-12-01T00:00:00Z")
+    assert report["changes"] == ["schema_version: 0.7.0 -> 0.7.1"]
+    assert not report["default"]
+    reloaded = ws.load_registry(registry.path)
+    assert reloaded.default == commit and reloaded.commits == [commit, newer]
+    # It carries the default release's known limitations until edited.
+    assert reloaded.entry(newer)["known_limitations"][0]["id"] == "owl-dl-schema"
+    assert ws.load(reloaded.config(newer), cache=False).schema_version == "0.7.1"
+    assert ws.load(reloaded.config(), cache=False).schema_version == "0.7.0"
+
+    ws.approve(reloaded, newer, make_default=True)
+    assert ws.load_registry(registry.path).default == newer
+
+
+def test_approval_refused_on_a_schema_problem_writes_nothing(tmp_path, release, monkeypatch):
+    repo, commit = release
+    newer = commit_files(repo, {ws.SCHEMA: schema_text("0.7.1")}, "0.7.1")
+    registry = ws.load_registry(make_config(tmp_path, repo, commit).path)
+    ws.acquire(registry.for_acquisition(), revision=newer)
+    before = registry.path.read_text(encoding="utf-8")
+    monkeypatch.setattr(ws, "schema_problems", lambda snapshot: ["plans do not resolve"])
+    with pytest.raises(ws.SnapshotError, match="plans do not resolve"):
+        ws.approve(registry, newer)
+    assert registry.path.read_text(encoding="utf-8") == before
+
+
+def test_registry_default_must_be_approved(tmp_path, release):
+    repo, commit = release
+    with pytest.raises(ws.SnapshotError, match="default .* is not an approved commit"):
+        make_config(tmp_path, repo, commit, default="b" * 40)
+
+
+def test_upstream_mismatch_names_the_file(tmp_path, release):
+    repo, commit = release
+    config = make_config(tmp_path, repo, commit,
+                         expect={"upstream": {"causalmosaic.yaml": "1" * 40}})
+    ws.acquire(config)
+    with pytest.raises(ws.SnapshotError, match="causalmosaic.yaml at 9{40}, expected 1{40}"):
+        ws.load(config, cache=False)
 
 
 def test_requirement_problems():

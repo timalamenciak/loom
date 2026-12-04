@@ -66,6 +66,40 @@ first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
 lookup no longer asks a model for study-level fields
 (`source-document/2`).
 
+### Approved WARP releases, pinned per project
+
+`config/warp/registry.yaml` (format `warp-registry/1`) replaces
+`warp_dependency.yaml`. It lists the WARP releases an admin approved and names
+the default one.
+
+- **Approving a release.** `manage.py warp approve <commit> [--default]`
+  checks the acquired snapshot. It verifies the files, checks WARP's
+  requirements against this environment, and opens the schema as Loom uses
+  it (derivation and check plans, hints). It then records the release's
+  facts: schema and CAMO versions, the upstream commits from UPSTREAM.md, the
+  groups and the rule versions. It prints how they differ from the default.
+- **Loading checks the approval.** Every load checks the snapshot against
+  those facts. `warp acquire --pin` is gone: acquire, then approve. `warp
+  list` shows the approved releases; `warp verify --all` checks every one.
+  The configured acquisition path is now a WARP checkout beside Loom
+  (`../../../warp`), after `$WARP_CHECKOUT`.
+- **Each project pins a release.** `Project.warp_commit` is set from the
+  default when the project is made; migration `projects.0004` pins existing
+  projects. The owner moves it on *Settings → WARP release*, after reading an
+  upgrade report: groups added and removed, papers whose group the new
+  release lacks, and whether the project's default group survives. The move
+  is audited (`project.warp.upgrade`).
+- **Papers stay on their release.** New interstitial papers use the
+  project's release. A paper keeps the release it was made against, and the
+  review service loads that release for it. The page's group list is the
+  paper's release's.
+- **Checks.** System checks report an unreadable registry (`warp.E001`), no
+  default or an unacquired default (`warp.W001`, `W002`), and projects pinned
+  to an unapproved or unacquired release (`warp.E002`, `W003`).
+- **Workers.** At most `WARP_MAX_WORKERS` (default 2) persistent WARP worker
+  processes run at once, least recently used closed first. A worker asked for
+  by path no longer collapses every path onto one worker.
+
 ### CAMO apps removed
 
 **Upgrading drops data.** Archive first on `camo-final`; see

@@ -30,6 +30,11 @@ urlpatterns = [
         views.ProjectInterstitialSettingsView.as_view(),
         name="project-interstitial-settings",
     ),
+    path(
+        "<int:pk>/settings/warp/",
+        views.ProjectWarpView.as_view(),
+        name="project-warp-settings",
+    ),
     path("<int:pk>/delete/", views.ProjectDeleteView.as_view(), name="project-delete"),
     path(
         "<int:pk>/members/", views.ProjectMembersView.as_view(), name="project-members"

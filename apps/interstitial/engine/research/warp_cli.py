@@ -1134,7 +1134,7 @@ def cmd_cover(args: argparse.Namespace, pipeline: warp_pipeline.WarpPipeline) ->
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--warp-config", default=str(warp_paths.warp_dependency()))
+    parser.add_argument("--warp-config", default=str(warp_paths.registry()))
     sub = parser.add_subparsers(dest="command", required=True)
 
     def common(p, model=True):

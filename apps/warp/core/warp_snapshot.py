@@ -1,21 +1,24 @@
-"""The WARP release this tool runs on, as an immutable, verified snapshot.
+"""The WARP releases Loom runs on, as immutable, verified snapshots.
 
-The local WARP checkout is only an acquisition source, found from
-$WARP_CHECKOUT or from `acquisition.checkout` in the configuration -- the
-first path that exists, so no one workstation's layout has to be committed.
+`config/warp/registry.yaml` lists the releases an admin approved and names the
+default one; a project pins one of them. The local WARP checkout is only an
+acquisition source, found from $WARP_CHECKOUT or from `acquisition.checkout` --
+the first path that exists, so no one workstation's layout has to be committed.
 `acquire` copies the Git objects of one commit (never the working tree, which
-may be on another branch) into `config/warp/snapshots/<commit>/`, preserving relative
-paths so WARP's scripts find their own defaults, and writes `manifest.json`
-with a SHA-256 for every file. `load` verifies a snapshot against its manifest and against the
-expectations in `warp_dependency.yaml` before anything else runs, so a
-tampered, incomplete or mixed snapshot fails with a message instead of
-producing annotations against the wrong schema. Loading needs no network and
-no checkout.
+may be on another branch) into `config/warp/snapshots/<commit>/`, preserving
+relative paths so WARP's scripts find their own defaults, and writes
+`manifest.json` with a SHA-256 for every file. `approve` records what the
+release is (schema and CAMO versions, upstream commits, groups, rule versions)
+in the registry; `load` verifies a snapshot against its manifest and against
+those approved facts before anything else runs, so a tampered, incomplete or
+mixed snapshot fails with a message instead of producing annotations against
+the wrong schema. Loading needs no network and no checkout.
 
-    python manage.py warp acquire              # the configured commit
-    python manage.py warp acquire --revision <rev> [--pin]
-    python manage.py warp verify
-    python manage.py warp show
+    python manage.py warp acquire [--revision <tag>]   # copy a release into a snapshot
+    python manage.py warp approve <commit> [--default] # review it and record it
+    python manage.py warp list                         # approved releases, default first
+    python manage.py warp verify [--commit <c> | --all]
+    python manage.py warp show [--commit <c>]
 """
 
 from __future__ import annotations
@@ -42,9 +45,8 @@ import yaml
 from apps.warp.core import paths
 
 FORMAT = "warp-snapshot/1"
-CONFIG_FORMAT = "warp-dependency/1"
+REGISTRY_FORMAT = "warp-registry/1"
 LOADER_VERSION = "warp-snapshot-loader/1"
-DEFAULT_CONFIG = paths.warp_dependency()
 
 # Overrides where `acquire` reads Git objects from, so a second workstation
 # needs no edit to a tracked file. Tried before the configured paths, and
@@ -197,23 +199,104 @@ class DependencyConfig:
         return self.resolve_checkout()[0]
 
 
-def load_config(path: Path | str | None = None) -> DependencyConfig:
-    path = Path(path or DEFAULT_CONFIG).resolve()
+@dataclass
+class Registry:
+    """config/warp/registry.yaml: the approved releases and the default one."""
+
+    path: Path
+    repository: str
+    default: str | None
+    checkout_candidates: tuple[str, ...]
+    snapshot_root: Path
+    approved: list[dict[str, Any]]
+    required: tuple[str, ...] = REQUIRED
+
+    def entry(self, commit: str) -> dict[str, Any] | None:
+        return next((e for e in self.approved if e.get("commit") == commit), None)
+
+    @property
+    def commits(self) -> list[str]:
+        """Approved commits, the default first."""
+        rest = [e["commit"] for e in self.approved if e["commit"] != self.default]
+        return ([self.default] if self.default else []) + rest
+
+    def config(
+        self, commit: str | None = None, *, approved: bool = True
+    ) -> DependencyConfig:
+        """One release's configuration: its commit, tag and approved facts.
+
+        `approved=False` gives a release not yet approved (for acquire and
+        approve themselves), with nothing to check its facts against."""
+        commit = commit or self.default
+        if not commit:
+            raise SnapshotError(
+                f"{self.path} names no default WARP release.",
+                [
+                    "Acquire one, then run `python manage.py warp approve <commit> --default`."
+                ],
+            )
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise SnapshotError(
+                f"{commit!r} is not a full 40-character Git commit hash; "
+                "a branch or tag cannot be pinned"
+            )
+        entry = self.entry(commit)
+        if entry is None and approved:
+            raise SnapshotError(
+                f"WARP commit {commit} is not approved in {self.path}.",
+                [f"Review it, then run `python manage.py warp approve {commit}`."],
+            )
+        entry = entry or {}
+        return DependencyConfig(
+            path=self.path,
+            repository=self.repository,
+            tag=entry.get("tag"),
+            commit=commit,
+            expect=dict(entry.get("facts") or {}),
+            checkout_candidates=self.checkout_candidates,
+            snapshot_root=self.snapshot_root,
+            known_limitations=list(entry.get("known_limitations") or []),
+            required=self.required,
+        )
+
+    def for_acquisition(self) -> DependencyConfig:
+        """Where to acquire from and to, for a revision not yet approved."""
+        return DependencyConfig(
+            path=self.path,
+            repository=self.repository,
+            tag=None,
+            commit=self.default or "",
+            expect={},
+            checkout_candidates=self.checkout_candidates,
+            snapshot_root=self.snapshot_root,
+            required=self.required,
+        )
+
+
+def load_registry(path: Path | str | None = None) -> Registry:
+    path = Path(path or paths.registry()).resolve()
     if not path.is_file():
-        raise SnapshotError(f"No WARP dependency configuration at {path}.")
+        raise SnapshotError(f"No WARP registry at {path}.")
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     problems = []
-    if raw.get("format") != CONFIG_FORMAT:
-        problems.append(f"format is {raw.get('format')!r}, expected {CONFIG_FORMAT!r}")
-    commit = str(raw.get("commit") or "")
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+    if raw.get("format") != REGISTRY_FORMAT:
         problems.append(
-            "commit must be a full 40-character Git commit hash, not a branch or tag"
+            f"format is {raw.get('format')!r}, expected {REGISTRY_FORMAT!r}"
         )
+    approved = list(raw.get("approved") or [])
+    for entry in approved:
+        if not re.fullmatch(r"[0-9a-f]{40}", str(entry.get("commit") or "")):
+            problems.append(
+                f"approved commit {entry.get('commit')!r} is not a full "
+                "40-character Git commit hash"
+            )
+    default = raw.get("default") or None
+    if default and not any(e.get("commit") == default for e in approved):
+        problems.append(f"default {default} is not an approved commit")
     if problems:
-        raise SnapshotError(f"Invalid WARP dependency configuration {path}:", problems)
+        raise SnapshotError(f"Invalid WARP registry {path}:", problems)
     # One path or a list of them, tried in order. A list lets the
-    # configuration describe more than one workstation's layout without
+    # registry describe more than one workstation's layout without
     # naming any one machine as the only possibility.
     configured = (raw.get("acquisition") or {}).get("checkout")
     if configured is None:
@@ -223,18 +306,141 @@ def load_config(path: Path | str | None = None) -> DependencyConfig:
     else:
         candidates = tuple(str(item) for item in configured if str(item).strip())
     root = Path(raw.get("snapshot_root") or "snapshots")
-    required = tuple(raw["required"]) if raw.get("required") else REQUIRED
-    return DependencyConfig(
+    return Registry(
         path=path,
         repository=str(raw.get("repository") or ""),
-        tag=raw.get("tag"),
-        commit=commit,
-        expect=dict(raw.get("expect") or {}),
+        default=default,
         checkout_candidates=candidates,
         snapshot_root=root if root.is_absolute() else (path.parent / root),
-        known_limitations=list(raw.get("known_limitations") or []),
-        required=required,
+        approved=approved,
+        required=tuple(raw["required"]) if raw.get("required") else REQUIRED,
     )
+
+
+def load_config(
+    path: Path | str | None = None, commit: str | None = None
+) -> DependencyConfig:
+    """One approved release's configuration; the default one without `commit`."""
+    return load_registry(path).config(commit)
+
+
+REGISTRY_HEADER = """\
+# The WARP releases Loom may run on (format warp-registry/1).
+#
+# The runtime never reads a WARP checkout. It reads immutable snapshots in
+# snapshots/<commit>/, copied from the Git objects of a commit and verified
+# against their manifest and the facts below on every load. `default` is the
+# release new projects pin. Written by `python manage.py warp approve`; edit
+# `known_limitations` and `acquisition` by hand.
+"""
+
+
+def write_registry(registry: Registry) -> None:
+    data: dict[str, Any] = {
+        "format": REGISTRY_FORMAT,
+        "repository": registry.repository,
+        "default": registry.default,
+        "acquisition": {"checkout": list(registry.checkout_candidates)},
+        "snapshot_root": _relative(registry.snapshot_root, registry.path.parent),
+        "approved": registry.approved,
+    }
+    if registry.required != REQUIRED:
+        data["required"] = list(registry.required)
+    text = (
+        REGISTRY_HEADER
+        + "\n"
+        + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=88)
+    )
+    staging = registry.path.with_suffix(".yaml.tmp")
+    staging.write_text(text, encoding="utf-8")
+    os.replace(staging, registry.path)
+
+
+def _relative(path: Path, base: Path) -> str:
+    try:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def approve(
+    registry: Registry,
+    commit: str,
+    *,
+    make_default: bool = False,
+    when: str | None = None,
+) -> dict[str, Any]:
+    """Record an acquired release as approved; returns what changed.
+
+    The snapshot is verified against its own manifest, its requirements are
+    checked against this environment, and its schema is opened the way Loom
+    will use it (derivation and check plans, hints); any problem refuses the
+    approval. The facts recorded are what `load` checks from then on.
+    """
+    config = registry.config(commit, approved=False)
+    directory = config.snapshot_dir
+    if not directory.is_dir():
+        raise SnapshotError(
+            f"No snapshot for {commit} in {registry.snapshot_root}.",
+            [f"Run `python manage.py warp acquire --revision {commit}` first."],
+        )
+    manifest = verify_snapshot(
+        directory, config, commit=commit, check_expectations=False
+    )
+    contents = {path: (directory / path).read_bytes() for path in manifest["files"]}
+    problems = requirement_problems(
+        contents.get("requirements.txt", b"").decode("utf-8")
+    )
+    facts = approval_facts(schema_facts(contents))
+    snapshot = Snapshot(directory.resolve(), manifest, config)
+    problems += schema_problems(snapshot)
+    if problems:
+        raise SnapshotError(f"WARP {commit} cannot be approved:", problems)
+    previous = registry.entry(commit)
+    baseline = registry.entry(registry.default) if registry.default else None
+    entry = {
+        "commit": commit,
+        "tag": manifest.get("tag"),
+        "approved_at": when or now(),
+        "facts": facts,
+        "known_limitations": list(
+            (previous or {}).get("known_limitations")
+            or (baseline or {}).get("known_limitations")
+            or manifest.get("known_limitations")
+            or []
+        ),
+    }
+    registry.approved = [e for e in registry.approved if e.get("commit") != commit]
+    registry.approved.append(entry)
+    became_default = make_default or not registry.default
+    if became_default:
+        registry.default = commit
+    write_registry(registry)
+    _LOADED.clear()
+    return {
+        "commit": commit,
+        "default": became_default,
+        "facts": facts,
+        "changes": (
+            facts_diff((baseline or {}).get("facts") or {}, facts)
+            if baseline and baseline["commit"] != commit
+            else []
+        ),
+    }
+
+
+def schema_problems(snapshot: Snapshot) -> list[str]:
+    """Opening the release as Loom will: the plans resolve and hints name only
+    what the schema has. Imported here: the adapter itself loads snapshots."""
+    from apps.warp.core import warp_adapter
+
+    try:
+        schema = warp_adapter.open_schema(snapshot)
+        schema.derivation_plan  # noqa: B018 - computing it validates it
+        schema.check_plan  # noqa: B018
+    except Exception as exc:  # any failure here is a reason not to approve
+        return [f"the schema does not open as Loom uses it: {exc}"]
+    return warp_adapter.hint_problems(schema)
 
 
 # --- reading a commit --------------------------------------------------------
@@ -362,9 +568,15 @@ def schema_facts(files: dict[str, bytes]) -> dict[str, Any]:
             "sha256": sha256(files[CAMO]),
         }
     if UPSTREAM in files:
-        facts["upstream_provenance"] = re.findall(
-            r"\b[0-9a-f]{40}\b", files[UPSTREAM].decode("utf-8", "replace")
-        )
+        text = files[UPSTREAM].decode("utf-8", "replace")
+        facts["upstream_provenance"] = re.findall(r"\b[0-9a-f]{40}\b", text)
+        # UPSTREAM.md's table: | <file>.yaml | <source> | <commit> |
+        facts["upstream"] = {
+            name: commit
+            for name, commit in re.findall(
+                r"(?m)^\|\s*([\w.-]+\.yaml)\s*\|.*\|\s*([0-9a-f]{40})\s*\|\s*$", text
+            )
+        }
     rules = {}
     for path, data in sorted(files.items()):
         if path.startswith("scripts/") and path.endswith(".py"):
@@ -466,12 +678,16 @@ def expectation_problems(facts: dict[str, Any], expect: dict[str, Any]) -> list[
     compare("CAMO version", camo.get("version"), expect.get("camo_version"))
     compare("CAMO schema SHA-256", camo.get("sha256"), expect.get("camo_schema_sha256"))
     compare("renderer rule", facts.get("renderer_rule"), expect.get("renderer_rule"))
-    provenance = facts.get("upstream_provenance") or []
-    for key, label in (("camo_commit", "CAMO"), ("sepio_commit", "SEPIO")):
-        if expect.get(key) and expect[key] not in provenance:
+    for name, commit in sorted((expect.get("upstream") or {}).items()):
+        found = (facts.get("upstream") or {}).get(name)
+        if found != commit:
             problems.append(
-                f"UPSTREAM.md does not record the expected {label} commit {expect[key]}"
+                f"UPSTREAM.md records {name} at {found or 'no commit'}, expected {commit}"
             )
+    for script, version in sorted((expect.get("rule_versions") or {}).items()):
+        compare(
+            f"{script} rule", (facts.get("rule_versions") or {}).get(script), version
+        )
     if expect.get("groups") is not None:
         found = sorted(group["group"] for group in facts.get("groups") or [])
         if found != sorted(expect["groups"]):
@@ -479,6 +695,39 @@ def expectation_problems(facts: dict[str, Any], expect: dict[str, Any]) -> list[
                 f"predicate groups are {found}, expected {sorted(expect['groups'])}"
             )
     return problems
+
+
+def approval_facts(facts: dict[str, Any]) -> dict[str, Any]:
+    """What `approve` records about a release, in the shape `expect` checks."""
+    camo = facts.get("camo") or {}
+    return {
+        "schema_version": facts.get("version"),
+        "camo_version": camo.get("version"),
+        "camo_schema_sha256": camo.get("sha256"),
+        "upstream": dict(facts.get("upstream") or {}),
+        "renderer_rule": facts.get("renderer_rule"),
+        "groups": [group["group"] for group in facts.get("groups") or []],
+        "rule_versions": dict(facts.get("rule_versions") or {}),
+    }
+
+
+def facts_diff(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """How one release's approved facts differ from another's, in words."""
+    lines = []
+    for key in ("schema_version", "camo_version", "renderer_rule"):
+        if old.get(key) != new.get(key):
+            lines.append(f"{key}: {old.get(key)} -> {new.get(key)}")
+    before, after = set(old.get("groups") or []), set(new.get("groups") or [])
+    lines += [f"group added: {name}" for name in sorted(after - before)]
+    lines += [f"group removed: {name}" for name in sorted(before - after)]
+    for kind in ("upstream", "rule_versions"):
+        a, b = old.get(kind) or {}, new.get(kind) or {}
+        for name in sorted(set(a) | set(b)):
+            if a.get(name) != b.get(name):
+                lines.append(
+                    f"{name}: {a.get(name) or 'absent'} -> {b.get(name) or 'absent'}"
+                )
+    return lines
 
 
 # --- acquisition -------------------------------------------------------------
@@ -529,11 +778,11 @@ def acquire(
             if tagged != config.commit:
                 raise SnapshotError(
                     f"Tag {config.tag} in {checkout} resolves to {tagged or 'nothing'}, "
-                    f"but the configuration pins {config.commit}.",
+                    f"but the registry records {config.commit}.",
                     [
                         "The tag may be stale or moved. Run `git fetch --tags --force origin` "
                         "in the checkout and compare; do not move a published tag to match.",
-                        "To change the dependency on purpose, acquire the new revision with --pin.",
+                        "To use another release, acquire it with --revision and approve it.",
                     ],
                 )
     else:
@@ -629,15 +878,6 @@ def files_digest(files: dict[str, dict[str, Any]]) -> str:
     )
 
 
-def pin(config: DependencyConfig, snapshot: Path) -> None:
-    """Point the configuration at an acquired snapshot, keeping its comments."""
-    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
-    text = config.path.read_text(encoding="utf-8")
-    text = re.sub(r"(?m)^commit:.*$", "commit: " + manifest["commit"], text)
-    text = re.sub(r"(?m)^tag:.*$", "tag: " + (manifest.get("tag") or "null"), text)
-    config.path.write_text(text, encoding="utf-8")
-
-
 # --- loading -----------------------------------------------------------------
 
 
@@ -666,7 +906,7 @@ def verify_snapshot(
     wanted = commit or config.commit
     if manifest.get("commit") != wanted:
         problems.append(
-            f"snapshot is commit {manifest.get('commit')}, configuration pins {wanted}"
+            f"snapshot is commit {manifest.get('commit')}, expected {wanted}"
         )
     if directory.name != manifest.get("commit"):
         problems.append(f"directory name {directory.name} is not the manifest commit")
@@ -744,9 +984,10 @@ class Snapshot:
         return self.path("scripts")
 
     def limitation(self, capability: str) -> list[dict[str, Any]]:
+        """What the registry says this release cannot do for `capability`."""
         return [
             item
-            for item in self.manifest.get("known_limitations") or []
+            for item in self.config.known_limitations
             if capability in (item.get("affects") or [])
         ]
 
@@ -769,15 +1010,19 @@ _LOADED: dict[tuple[str, str], Snapshot] = {}
 
 
 def load(
-    config: DependencyConfig | Path | str | None = None, *, cache: bool = True
+    config: DependencyConfig | Path | str | None = None,
+    *,
+    commit: str | None = None,
+    cache: bool = True,
 ) -> Snapshot:
-    """The configured snapshot, verified. Offline: never runs git.
+    """An approved release's snapshot, verified; the default without `commit`.
+    Offline: never runs git.
 
     Verification is repeated once per process per snapshot; a long-running
     server that wants to notice tampering after start passes cache=False.
     """
     if not isinstance(config, DependencyConfig):
-        config = load_config(config)
+        config = load_config(config, commit)
     directory = config.snapshot_dir
     key = (str(directory.resolve()), config.commit)
     if cache and key in _LOADED:
@@ -785,8 +1030,8 @@ def load(
     if not directory.is_dir():
         raise SnapshotError(
             f"No WARP snapshot for {config.commit} in {config.snapshot_root}. "
-            "Run `python manage.py warp acquire` (needs the local WARP "
-            "checkout, not the network)."
+            f"Run `python manage.py warp acquire --revision {config.commit}` "
+            "(needs the local WARP checkout, not the network)."
         )
     snapshot = Snapshot(directory.resolve(), verify_snapshot(directory, config), config)
     if cache:
@@ -797,64 +1042,90 @@ def load(
 # --- command line ------------------------------------------------------------
 
 
+def _summary(snapshot: Snapshot) -> dict[str, Any]:
+    return {
+        **snapshot.provenance(),
+        "root": str(snapshot.root),
+        "groups": [g["group"] for g in snapshot.manifest.get("groups") or []],
+        "known_limitations": [item["id"] for item in snapshot.config.known_limitations],
+        "environment_at_acquisition": snapshot.manifest.get("environment"),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=("acquire", "verify", "show"))
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument(
-        "--revision", help="acquire this commit or tag instead of the pinned one"
+        "command", choices=("acquire", "approve", "list", "verify", "show")
+    )
+    parser.add_argument("commit", nargs="?", help="approve: the acquired commit")
+    parser.add_argument("--registry", type=Path)
+    parser.add_argument(
+        "--revision", help="acquire: this commit or tag instead of the default release"
     )
     parser.add_argument(
         "--refresh",
         action="store_true",
-        help="re-read the commit even if a snapshot exists; it must be identical",
+        help="acquire: re-read the commit even if a snapshot exists; it must be identical",
     )
     parser.add_argument(
-        "--pin",
+        "--default",
         action="store_true",
-        help="after acquiring --revision, point the configuration at it",
+        help="approve: make it the release new projects pin",
+    )
+    parser.add_argument("--commit", dest="only", help="verify/show: this release")
+    parser.add_argument(
+        "--all", action="store_true", help="verify: every approved release"
     )
     args = parser.parse_args(argv)
     try:
-        config = load_config(args.config)
+        registry = load_registry(args.registry)
         if args.command == "acquire":
+            config = registry.for_acquisition() if args.revision else registry.config()
             directory = acquire(config, args.revision, args.refresh)
             print(f"Snapshot ready: {directory}")
-            if args.pin:
-                pin(config, directory)
+            if registry.entry(directory.name) is None:
                 print(
-                    f"Pinned {config.path} to {directory.name}. Review its `expect` values: "
-                    "`verify` fails until they describe the new release."
+                    f"Not approved yet. Review it, then run "
+                    f"`python manage.py warp approve {directory.name}`."
                 )
             return 0
-        snapshot = load(config, cache=False)
-        if args.command == "verify":
+        if args.command == "approve":
+            if not args.commit:
+                parser.error("approve needs the commit to approve")
+            report = approve(registry, args.commit, make_default=args.default)
             print(
-                f"OK: WARP {snapshot.schema_version} @ {snapshot.commit[:12]}, "
-                f"{len(snapshot.manifest['files'])} files verified."
+                f"Approved WARP {report['facts']['schema_version']} @ "
+                f"{report['commit'][:12]}"
+                + (" as the default release." if report["default"] else ".")
             )
-        else:
-            print(
-                json.dumps(
-                    {
-                        **snapshot.provenance(),
-                        "root": str(snapshot.root),
-                        "groups": [
-                            g["group"] for g in snapshot.manifest.get("groups") or []
-                        ],
-                        "known_limitations": [
-                            item["id"]
-                            for item in snapshot.manifest.get("known_limitations") or []
-                        ],
-                        "environment_at_acquisition": snapshot.manifest.get(
-                            "environment"
-                        ),
-                    },
-                    indent=2,
+            print("Groups: " + ", ".join(report["facts"]["groups"]))
+            for line in report["changes"]:
+                print(f"  {line}")
+            return 0
+        if args.command == "list":
+            for commit in registry.commits:
+                entry = registry.entry(commit) or {}
+                facts = entry.get("facts") or {}
+                present = (registry.snapshot_root / commit).is_dir()
+                print(
+                    f"{'*' if commit == registry.default else ' '} {commit[:12]} "
+                    f"{entry.get('tag') or '-':<16} WARP {facts.get('schema_version')}  "
+                    f"{len(facts.get('groups') or [])} groups  "
+                    + ("acquired" if present else "NOT ACQUIRED")
                 )
-            )
+            return 0
+        commits = registry.commits if args.all else [args.only or registry.default]
+        for commit in commits:
+            snapshot = load(registry.config(commit), cache=False)
+            if args.command == "verify":
+                print(
+                    f"OK: WARP {snapshot.schema_version} @ {snapshot.commit[:12]}, "
+                    f"{len(snapshot.manifest['files'])} files verified."
+                )
+            else:
+                print(json.dumps(_summary(snapshot), indent=2))
         return 0
     except SnapshotError as exc:
         print(f"error: {exc}", file=sys.stderr)

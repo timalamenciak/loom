@@ -879,6 +879,18 @@ def template_digest(schema: WarpSchema, ids: Iterable[str]) -> str:
     return "\n".join(out)
 
 
+def hint_problems(schema: WarpSchema) -> list[str]:
+    """Hints that name what this release lacks: a check layer for a script it
+    does not run. (The pipeline hints are checked when the plans are built.)"""
+    layers = hints.load().get("check_layers") or {}
+    run = {script for _, script in schema.check_plan}
+    return [
+        f"loom_hints.yaml check_layers names {name}, which WARP "
+        f"{schema.version} does not run"
+        for name in sorted(set(layers) - run)
+    ]
+
+
 # --- per-snapshot cache --------------------------------------------------------
 
 _SCHEMAS: dict[tuple[str, str], WarpSchema] = {}

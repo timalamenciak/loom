@@ -36,6 +36,7 @@ import subprocess
 import sys
 import threading
 import traceback
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -328,17 +329,32 @@ class WorkerClient:
         self.close()
 
 
-_WORKERS: dict[str, WorkerClient] = {}
+# At most this many persistent children at once, one per WARP release, least
+# recently used closed first: projects pinned to different releases must not
+# keep a process per release alive for ever. A closed client starts a new child
+# if it is called again.
+MAX_WORKERS = max(1, int(os.environ.get("WARP_MAX_WORKERS") or 2))
+
+_WORKERS: OrderedDict[str, WorkerClient] = OrderedDict()
 _WORKERS_LOCK = threading.Lock()
 
 
 def worker_for(snapshot: Any) -> WorkerClient:
     """The shared persistent worker for a snapshot (a Snapshot or its root)."""
-    root = str(Path(getattr(snapshot, "root", snapshot)).resolve())
+    # A Path has a `.root` of its own ("/"): only a Snapshot's is wanted.
+    if not isinstance(snapshot, (str, os.PathLike)):
+        snapshot = snapshot.root
+    root = str(Path(snapshot).resolve())
+    evicted = []
     with _WORKERS_LOCK:
-        if root not in _WORKERS:
-            _WORKERS[root] = WorkerClient(root)
-        return _WORKERS[root]
+        client = _WORKERS.pop(root, None) or WorkerClient(root)
+        _WORKERS[root] = client
+        while len(_WORKERS) > MAX_WORKERS:
+            evicted.append(_WORKERS.popitem(last=False)[1])
+    for old in evicted:
+        # Off this thread: close() waits for a call in progress to finish.
+        threading.Thread(target=old.close, daemon=True).start()
+    return client
 
 
 def close_all() -> None:

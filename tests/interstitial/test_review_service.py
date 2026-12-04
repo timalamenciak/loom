@@ -81,3 +81,56 @@ def test_requests_and_jobs_run_without_flask_and_record_who_acted(tmp_path, warp
 
     download = service.download(identifier, "full")
     assert download.filename.endswith(".warp.review.yaml") and download.data
+
+
+class _Release:
+    """A stand-in WARP release: only its commit and groups matter here."""
+
+    def __init__(self, commit, groups):
+        from types import SimpleNamespace
+
+        self.commit = commit
+        self.judge_prompts = SimpleNamespace(version="judge-prompts/test")
+        self.schema = SimpleNamespace(
+            groups=[SimpleNamespace(name=g, statements_slot=f"{g}_list") for g in groups],
+            enum_values=lambda name: [])
+
+    def provenance(self):
+        return {"commit": self.commit}
+
+    def context(self, state, profile):
+        return None
+
+
+def test_each_paper_uses_the_release_it_was_made_against(tmp_path):
+    old, new = _Release("a" * 40, ["causal"]), _Release("b" * 40, ["causal", "pollination"])
+    asked = []
+
+    def warp_for(commit):
+        asked.append(commit)
+        return {old.commit: old, new.commit: new}.get(commit)
+
+    models = tmp_path / "models.yaml"
+    models.write_text(fx.MODELS_YAML, encoding="utf-8")
+    service = review_service.ReviewService(
+        config=review_service.load_models(models), store=paper_store.FileStore(tmp_path / "p"),
+        engine=fx.FakeWebPipeline(), warp=old, warp_for=warp_for, submit=lambda *a: None)
+
+    on_new = service.upload("a.pdf", b"%PDF-1.4\n", commit=new.commit)
+    on_default = service.upload("b.pdf", b"%PDF-1.4\n")
+    assert on_new["schema"]["dependency"]["commit"] == new.commit
+    assert on_default["schema"]["dependency"]["commit"] == old.commit
+    # A group only the newer release has is open to its paper alone.
+    service.update(on_new["id"], {"version": on_new["version"], "predicate_group": "pollination"})
+    with pytest.raises(review_service.ServiceError, match="valid predicate group"):
+        service.update(on_default["id"], {"version": on_default["version"],
+                                          "predicate_group": "pollination"})
+    assert service.settings(new.commit)["groups"] == ["causal", "pollination"]
+    assert asked and set(asked) == {new.commit}  # the default never goes through warp_for
+
+    # A release that can no longer be loaded refuses work on its papers.
+    gone = service.upload("c.pdf", b"%PDF-1.4\n", commit=new.commit)
+    service.warp_for = lambda commit: None
+    with pytest.raises(review_service.ServiceError) as refused:
+        service.start(gone["id"], "convert", {"version": gone["version"]})
+    assert refused.value.status == 400

@@ -26,6 +26,7 @@ from apps.interstitial.engine.review_service import ServiceError
 from apps.projects.models import Assignment, Workflow, WorkSession
 from apps.projects.policies import assignment_is_editable
 from apps.projects.sessions import close_session, open_session
+from apps.warp import pins
 
 from . import services
 from .models import InterstitialPaper
@@ -132,9 +133,13 @@ class ReviewPageView(LoginRequiredMixin, View):
 class ConfigApi(ApiView):
     def get(self, request, assignment_pk):
         assignment = annotator_assignment(request, assignment_pk)
+        paper = InterstitialPaper.objects.filter(assignment=assignment).first()
+        commit = (paper.warp_commit if paper else "") or pins.commit_for(
+            assignment.project
+        )
         return JsonResponse(
             {
-                **services.get_service().settings(),
+                **services.get_service().settings(commit or None),
                 "switches": services.pipeline_switches(assignment.project),
             }
         )

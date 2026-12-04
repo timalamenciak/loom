@@ -147,7 +147,7 @@ def route(service, method, path, query, body, data):
 
 
 def upload(service, data):
-    service.require_schema()
+    service.require_schema(service.release())
     file = data.get("pdf")
     if not file or not str(file[1]).lower().endswith(".pdf"):
         raise ServiceError(400, "Choose a PDF file.")
