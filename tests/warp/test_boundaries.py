@@ -49,3 +49,33 @@ def test_importing_core_loads_no_django():
         "assert not found, found\n"
     )
     subprocess.run([sys.executable, "-c", code], cwd=LOOM_ROOT, check=True)
+
+
+def loom_imports(root: Path) -> list[tuple[str, str]]:
+    return [
+        (str(path.relative_to(LOOM_ROOT)), module)
+        for path in sorted(root.rglob("*.py"))
+        for module in imported_modules(path)
+        if module.split(".")[0] in ("apps", "loom")
+    ]
+
+
+def test_the_interstitial_engine_imports_only_itself_and_the_warp_core():
+    engine = LOOM_ROOT / "apps" / "interstitial" / "engine"
+    problems = [
+        f"{path}: {module}"
+        for path, module in loom_imports(engine)
+        if not module.startswith(("apps.warp.core", "apps.interstitial.engine"))
+    ]
+    assert not problems, problems
+
+
+def test_the_two_workflows_do_not_import_each_other():
+    pairs = (("annotation", "apps.interstitial"), ("interstitial", "apps.annotation"))
+    problems = [
+        f"{path}: {module}"
+        for app, other in pairs
+        for path, module in loom_imports(LOOM_ROOT / "apps" / app)
+        if module.startswith(other)
+    ]
+    assert not problems, problems

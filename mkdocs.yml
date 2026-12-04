@@ -27,10 +27,10 @@ nav:
       - Core functions: core-functions.md
       - Operations: operations.md
       - Upgrading to WARP-only Loom: upgrade-to-warp.md
-      - LLM proposals: llm-proposals.md
 
 exclude_docs: |
   README.md
+  history/
   annotating-your-first-paper.html
 
 markdown_extensions:

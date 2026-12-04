@@ -59,7 +59,10 @@ def annotate(aset, user):
 def shape(aset):
     """The set's content with its own handles replaced by order."""
     names = {n.handle: f"n{i}" for i, n in enumerate(aset.nodes.all())}
-    rename = lambda v: names.get(v, v) if isinstance(v, str) else v  # noqa: E731
+
+    def rename(value):
+        return names.get(value, value) if isinstance(value, str) else value
+
     return {
         "nodes": [
             (n.name, n.record, n.definition and n.definition["fillers"])
