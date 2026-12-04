@@ -82,15 +82,11 @@ def test_attach_pdf_command_success_and_failures(project, tmp_path, settings):
     pdf.write_bytes(b"%PDF-1.4\nsmall test file")
     output = StringIO()
 
-    with patch(
-        "apps.projects.management.commands.attach_pdf.extract_pdf_text_for_document",
-        return_value=True,
-    ):
-        call_command("attach_pdf", document.pk, pdf, stdout=output)
+    call_command("attach_pdf", document.pk, pdf, stdout=output)
     document.refresh_from_db()
     assert document.has_pdf
     assert "Attached PDF" in output.getvalue()
-    assert "Extracted text" in output.getvalue()
+    assert "Queued for conversion" in output.getvalue()
 
     with pytest.raises(CommandError, match="No document"):
         call_command("attach_pdf", 999999, pdf)
@@ -98,28 +94,26 @@ def test_attach_pdf_command_success_and_failures(project, tmp_path, settings):
         call_command("attach_pdf", document.pk, tmp_path / "absent.pdf")
 
 
-def test_extract_text_command_reports_success_failure_and_missing(project):
-    document = Document.objects.create(
+def test_convert_documents_queues_pdfs_and_makes_abstract_texts(project):
+    from apps.documents.models import DocumentText
+
+    pdf = Document.objects.create(
         project=project,
         source=Document.SOURCE_PDF_UPLOAD,
-        title="Extract me",
+        title="Convert me",
         pdf_file="pdfs/fake.pdf",
     )
+    Document.objects.create(
+        project=project,
+        source=Document.SOURCE_RIS_IMPORT,
+        title="Abstract only",
+        abstract="Fire reduced shrub cover.",
+    )
     output = StringIO()
+    call_command("convert_documents", "--project", project.pk, stdout=output)
+    assert "1 document(s): pending" in output.getvalue()
+    assert "1 document(s): done" in output.getvalue()
+    assert pdf.texts.get().status == DocumentText.STATUS_PENDING
 
-    def extracted(doc):
-        doc.canonical_text = "Extracted"
-        doc.page_map = [{"page": 1}]
-        return True
-
-    with patch("apps.documents.services.extract_text_from_pdf", side_effect=extracted):
-        call_command("extract_text", "--document", document.pk, stdout=output)
-    assert "1/1 documents extracted" in output.getvalue()
-
-    output = StringIO()
-    with patch("apps.documents.services.extract_text_from_pdf", return_value=False):
-        call_command("extract_text", "--project", project.pk, stdout=output)
-    assert "extraction failed" in output.getvalue()
-
-    with pytest.raises(CommandError, match="not found"):
-        call_command("extract_text", "--document", 999999)
+    with pytest.raises(CommandError, match="No such documents"):
+        call_command("convert_documents", "--document", 999999)

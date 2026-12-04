@@ -24,11 +24,11 @@ from apps.projects.policies import (
     require_editable_assignment,
 )
 
+from . import text as document_text
 from .models import TextSpan
 from .services import (
     create_span,
     delete_span,
-    ensure_canonical_text,
     render_highlighted_text,
     update_span,
 )
@@ -67,15 +67,20 @@ class DocumentReaderView(LoginRequiredMixin, View):
     def get(self, request, doc_pk):
         document = get_object_or_404(Document, pk=doc_pk)
         _require_member(request, document)
-        ensure_canonical_text(document)
+        # Opening the reader asks for the text, so a document uploaded before
+        # conversions were queued on upload gets one.
+        requested = document_text.request(document, actor=request.user)
+        current = document_text.current(document)
 
         assignment = document.assignments.filter(annotator=request.user).first()
         can_edit_spans = bool(assignment and assignment_is_editable(assignment))
         spans = TextSpan.objects.filter(
             document=document, created_by=request.user
         ).order_by("start_char", "created_at")
-        text_spans = spans.filter(text_source="canonical_text")
-        highlighted = render_highlighted_text(document.canonical_text or "", text_spans)
+        text_spans = spans.filter(document_text=current) if current else []
+        highlighted = render_highlighted_text(
+            current.canonical_text if current else "", text_spans
+        )
 
         return render(
             request,
@@ -84,9 +89,9 @@ class DocumentReaderView(LoginRequiredMixin, View):
                 "document": document,
                 "spans": spans,
                 "highlighted_text": mark_safe(highlighted),
-                "page_map": document.page_map or [],
                 "has_pdf": bool(document.pdf_file),
-                "has_text": bool(document.canonical_text),
+                "has_text": current is not None,
+                "text_state": requested,
                 "can_edit_spans": can_edit_spans,
             },
         )
@@ -111,31 +116,6 @@ class DocumentPdfView(LoginRequiredMixin, View):
         response = FileResponse(pdf, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="{filename}"'
         return response
-
-
-def _markdown_plain_text(raw_markdown: str) -> str:
-    """Convert markdown to approximate plain text matching what the browser renders.
-
-    Used so that text selected in the rendered markdown view can be found even
-    when the raw markdown contains inline formatting markers (**, *, ``, etc.)
-    that are invisible in the rendered HTML.
-    """
-    try:
-        import html as _html_std
-
-        import markdown as _md
-
-        html_str = _md.markdown(raw_markdown, extensions=["tables", "fenced_code"])
-        # Replace each tag with a space so word boundaries between adjacent block
-        # elements (e.g. </h2><p>) are preserved in the resulting plain text.
-        plain = re.sub(r"<[^>]+>", " ", html_str)
-        return _html_std.unescape(plain)
-    except Exception:
-        # Fallback: strip the most common inline markers without the markdown lib
-        text = re.sub(r"\*{1,3}(.*?)\*{1,3}", r"\1", raw_markdown, flags=re.DOTALL)
-        text = re.sub(r"_{1,2}(.*?)_{1,2}", r"\1", text, flags=re.DOTALL)
-        text = re.sub(r"^#+\s+", "", text, flags=re.MULTILINE)
-        return text
 
 
 def _search_canonical(
@@ -181,8 +161,9 @@ class SpanCreateView(LoginRequiredMixin, View):
         require_editable_assignment(document, request.user)
 
         text_source = request.POST.get("text_source", "canonical_text")
-        if text_source not in ("canonical_text", "canonical_markdown", "free_text"):
+        if text_source not in ("canonical_text", "free_text"):
             text_source = "canonical_text"
+        current = document_text.current(document)
 
         source_text = request.POST.get("source_text", "").strip()
         if text_source == "free_text":
@@ -199,28 +180,13 @@ class SpanCreateView(LoginRequiredMixin, View):
                 text=source_text,
             )
             start, end = 0, len(source_text)
-        elif source_text and text_source == "canonical_markdown":
-            # Markdown-view selection: the user highlighted rendered HTML, so the
-            # selected text won't match the raw markdown (which has ** / ## / etc.).
-            # Try a best-effort position search so offsets aren't completely bogus,
-            # but ALWAYS create the span — the text content is what matters here.
-            plain = _markdown_plain_text(document.canonical_markdown or "")
-            start, end = _search_canonical(source_text, plain)
-            if start is None:
-                # Position unknown; dummy offsets satisfy the DB constraint
-                # (start >= 0, end > start).  span.text is still correct.
-                start, end = 0, len(source_text)
-            span = create_span(
-                document,
-                start,
-                end,
-                created_by=request.user,
-                text_source=text_source,
-                text=source_text,
+        elif current is None:
+            return HttpResponseBadRequest(
+                "The document's text is not ready yet; try again shortly."
             )
         elif source_text:
-            # Text-search path for canonical_text (used by document-reader view).
-            start, end = _search_canonical(source_text, document.canonical_text or "")
+            # Text-search path: a selection made outside the text pane.
+            start, end = _search_canonical(source_text, current.canonical_text)
             if start is None:
                 if request.headers.get("X-Span-Select") == "true":
                     return JsonResponse(
@@ -233,12 +199,10 @@ class SpanCreateView(LoginRequiredMixin, View):
                 )
                 return redirect("document-read", doc_pk=doc_pk)
             span = create_span(
-                document, start, end, created_by=request.user, text_source=text_source
+                document, start, end, created_by=request.user, document_text=current
             )
         else:
-            # Offset path: used for text-view selections (precomputed by JS).
-            text_source = "canonical_text"
-            canonical = document.canonical_text or ""
+            # Offset path: text-pane selections (offsets computed by the JS).
             try:
                 start = int(request.POST["start_char"])
                 end = int(request.POST["end_char"])
@@ -246,11 +210,11 @@ class SpanCreateView(LoginRequiredMixin, View):
                 messages.error(request, "Invalid span offsets.")
                 return redirect("document-read", doc_pk=doc_pk)
 
-            if not (0 <= start < end <= len(canonical)):
+            if not (0 <= start < end <= len(current.canonical_text)):
                 messages.error(request, "Offsets out of range.")
                 return redirect("document-read", doc_pk=doc_pk)
             span = create_span(
-                document, start, end, created_by=request.user, text_source=text_source
+                document, start, end, created_by=request.user, document_text=current
             )
 
         spans = _user_spans(document, request.user)

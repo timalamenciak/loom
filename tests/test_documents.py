@@ -1,20 +1,10 @@
-"""
-Phase 3 tests: canonical-text extraction, span creation, highlight rendering.
-
-Pure-Python tests run without Postgres.
-DB tests (TestCreateSpan, TestSetAbstractAsCanonical, etc.) need:
-  docker compose up -d db
-"""
+"""Documents: their text (DocumentText), spans, and highlight rendering."""
 
 from html.parser import HTMLParser
 
 import pytest
 
-from apps.documents.services import (
-    create_span,
-    render_highlighted_text,
-    set_abstract_as_canonical,
-)
+from apps.documents.services import create_span, render_highlighted_text
 
 # ---------------------------------------------------------------------------
 # Pure-Python rendering tests — no DB, no pdfplumber
@@ -151,23 +141,54 @@ def document(db, user):
     )
 
 
-class TestSetAbstractAsCanonical:
-    def test_sets_canonical_text_from_abstract(self, document):
-        result = set_abstract_as_canonical(document)
-        assert result is True
-        document.refresh_from_db()
-        assert document.canonical_text == document.abstract
-        assert document.page_map == []
+def give_text(document, canonical):
+    """The document's text, as a conversion would leave it."""
+    from apps.documents.models import DocumentText
 
-    def test_returns_false_when_no_abstract(self, document):
+    made, _ = DocumentText.objects.update_or_create(
+        document=document,
+        conversion=DocumentText.ABSTRACT,
+        defaults={"status": DocumentText.STATUS_DONE, "canonical_text": canonical},
+    )
+    return made
+
+
+@pytest.fixture
+def pdf_document(db, user, tmp_path, settings):
+    from django.core.files.base import ContentFile
+
+    from apps.projects.models import Document, Project
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    proj = Project.objects.create(name="PDF Test", created_by=user)
+    document = Document.objects.create(
+        project=proj, source=Document.SOURCE_PDF_UPLOAD, title="A PDF"
+    )
+    document.pdf_file.save("paper.pdf", ContentFile(b"%PDF-1.4 fake"), save=True)
+    return document
+
+
+class TestDocumentText:
+    def test_an_abstract_only_document_gets_its_abstract_at_once(self, document):
+        from apps.documents import text
+
+        made = text.request(document)
+        assert made.ready and made.conversion == "abstract"
+        assert made.canonical_text.strip() == document.abstract
+        assert text.current(document) == made
+
+    def test_a_document_without_pdf_or_abstract_has_no_text(self, document):
+        from apps.documents import text
+
         document.abstract = ""
         document.save(update_fields=["abstract"])
-        assert set_abstract_as_canonical(document) is False
+        assert text.request(document) is None
+        assert text.current(document) is None
 
-    def test_abstract_already_set_in_ris_import(self, db, user):
-        """RIS import sets canonical_text=abstract for PDF-less records."""
+    def test_ris_import_makes_the_abstract_text(self, db, user):
         import io
 
+        from apps.documents import text
         from apps.projects.models import Project
         from apps.projects.services import import_ris_file
 
@@ -179,19 +200,91 @@ class TestSetAbstractAsCanonical:
             "ER  -\n\n"
         )
         created, _ = import_ris_file(proj, io.BytesIO(ris_content.encode()))
-        assert len(created) == 1
-        doc = created[0]
-        assert (
-            doc.canonical_text == "Nitrogen increases biomass in temperate grasslands."
+        (doc,) = created
+        current = text.current(doc)
+        assert current.canonical_text.strip() == (
+            "Nitrogen increases biomass in temperate grasslands."
         )
+
+    def test_a_pdf_is_queued_and_converted_by_the_worker(
+        self, pdf_document, monkeypatch
+    ):
+        from apps.documents import text
+        from apps.documents.models import DocumentText
+        from apps.interstitial.engine import extract_findings
+        from apps.projects import jobs
+
+        made = text.request(pdf_document)
+        assert made.status == DocumentText.STATUS_PENDING
+        assert made.conversion == text.default_conversion()
+        assert text.current(pdf_document) is None
+
+        def fake_convert(pdf, cache, heading_levels):
+            assert pdf.read_bytes().startswith(b"%PDF")
+            cache.write_text("# Title\n\nSoil carbon rose.\n", encoding="utf-8")
+            return cache.read_text(encoding="utf-8")
+
+        monkeypatch.setattr(extract_findings, "convert_pdf", fake_convert)
+        name, ran = jobs.run_next()
+        assert name == "conversion" and ran.ready, ran.error
+        current = text.current(pdf_document)
+        assert "Soil carbon rose." in current.canonical_text
+        assert current.sha256 and current.markdown.startswith("# Title")
+        assert jobs.run_next() is None
+
+    def test_a_failed_conversion_is_saved_and_can_be_asked_again(
+        self, pdf_document, monkeypatch
+    ):
+        from apps.documents import text
+        from apps.documents.models import DocumentText
+        from apps.interstitial.engine import extract_findings
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("docling is not installed")
+
+        monkeypatch.setattr(extract_findings, "convert_pdf", broken)
+        text.request(pdf_document)
+        failed = text.convert(text.claim())
+        assert failed.status == DocumentText.STATUS_FAILED
+        assert "docling is not installed" in failed.error
+        assert text.request(pdf_document).status == DocumentText.STATUS_PENDING
+
+    def test_attaching_a_pdf_queues_its_conversion(
+        self, document, django_capture_on_commit_callbacks, settings, tmp_path
+    ):
+        import io
+
+        from apps.documents.models import DocumentText
+        from apps.projects.services import attach_pdf_to_document
+
+        settings.MEDIA_ROOT = str(tmp_path)
+        with django_capture_on_commit_callbacks(execute=True):
+            attach_pdf_to_document(document, io.BytesIO(b"%PDF-1.4 x"), "a.pdf")
+        assert document.texts.filter(status=DocumentText.STATUS_PENDING).exists()
+
+    def test_a_worker_restart_fails_a_running_conversion(self, pdf_document):
+        from apps.documents import text
+        from apps.documents.models import DocumentText
+
+        text.request(pdf_document)
+        text.claim()
+        assert text.recover_interrupted() == 1
+        assert pdf_document.texts.get().status == DocumentText.STATUS_FAILED
+
+    def test_a_conversion_made_elsewhere_is_kept(self, pdf_document):
+        from apps.documents import text
+
+        made = text.record(pdf_document, "flat", "Plain text.\n", "docling test")
+        assert made.ready and made.canonical_text.startswith("Plain text.")
+        again = text.record(pdf_document, "flat", "Other text.\n")
+        assert again.pk == made.pk and again.canonical_text.startswith("Plain")
 
 
 class TestCreateSpan:
     def test_creates_span_with_snapped_text(self, document, user):
-        document.canonical_text = "The quick brown fox jumps."
-        document.save(update_fields=["canonical_text"])
+        text = give_text(document, "The quick brown fox jumps.")
 
-        span = create_span(document, 4, 9, created_by=user)
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
         assert span.pk is not None
         assert span.text == "quick"
         assert span.start_char == 4
@@ -200,19 +293,17 @@ class TestCreateSpan:
         assert span.created_by == user
 
     def test_span_text_snapped_accurately(self, document):
-        document.canonical_text = "Nitrogen increases plant biomass."
-        document.save(update_fields=["canonical_text"])
+        text = give_text(document, "Nitrogen increases plant biomass.")
 
-        span = create_span(document, 9, 18)
+        span = create_span(document, 9, 18, document_text=text)
         assert span.text == "increases"
 
     def test_multiple_spans_ordered_by_start(self, document):
-        document.canonical_text = "A B C D E F G"
-        document.save(update_fields=["canonical_text"])
+        text = give_text(document, "A B C D E F G")
 
-        create_span(document, 4, 5)  # C
-        create_span(document, 0, 1)  # A
-        create_span(document, 8, 9)  # E
+        create_span(document, 4, 5, document_text=text)  # C
+        create_span(document, 0, 1, document_text=text)  # A
+        create_span(document, 8, 9, document_text=text)  # E
 
         from apps.documents.models import TextSpan
 
@@ -220,10 +311,9 @@ class TestCreateSpan:
         assert [s.start_char for s in spans] == [0, 4, 8]
 
     def test_span_with_empty_canonical_text(self, document):
-        document.canonical_text = ""
-        document.save(update_fields=["canonical_text"])
+        text = give_text(document, "")
         with pytest.raises(ValueError, match="offsets"):
-            create_span(document, 0, 0)
+            create_span(document, 0, 0, document_text=text)
 
 
 class TestUpdateSpan:
@@ -231,9 +321,8 @@ class TestUpdateSpan:
         from apps.audit.models import AuditEvent
         from apps.documents.services import update_span
 
-        document.canonical_text = "The quikc brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quikc brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         update_span(span, "quick", user)
         span.refresh_from_db()
@@ -247,9 +336,8 @@ class TestUpdateSpan:
     def test_rejects_length_change_for_canonical_span(self, document, user):
         from apps.documents.services import update_span
 
-        document.canonical_text = "The quikc brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quikc brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         with pytest.raises(ValueError):
             update_span(span, "quicker", user)
@@ -290,8 +378,7 @@ class TestDocumentReaderView:
             role=ProjectMembership.ROLE_ANNOTATOR,
         )
 
-        document.canonical_text = "Nitrogen deposition increases biomass."
-        document.save(update_fields=["canonical_text"])
+        give_text(document, "Nitrogen deposition increases biomass.")
 
         client = Client()
         client.force_login(user)
@@ -329,8 +416,7 @@ class TestDocumentReaderView:
             annotator=user,
             assigned_by=user,
         )
-        document.canonical_text = "The quick brown fox."
-        document.save(update_fields=["canonical_text"])
+        give_text(document, "The quick brown fox.")
 
         client = Client()
         client.force_login(user)
@@ -359,8 +445,7 @@ class TestDocumentReaderView:
             annotator=user,
             assigned_by=user,
         )
-        document.canonical_text = "The quick brown fox jumps."
-        document.save(update_fields=["canonical_text"])
+        give_text(document, "The quick brown fox jumps.")
         client = Client()
         client.force_login(user)
 
@@ -397,8 +482,7 @@ class TestDocumentReaderView:
         from apps.documents.models import TextSpan
 
         self._assign(user, document)
-        document.canonical_text = "Unrelated canonical text."
-        document.save(update_fields=["canonical_text"])
+        give_text(document, "Unrelated canonical text.")
         client = Client()
         client.force_login(user)
 
@@ -460,9 +544,8 @@ class TestDocumentReaderView:
         from django.test import Client
 
         self._assign(user, document)
-        document.canonical_text = "The quikc brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quikc brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         client = Client()
         client.force_login(user)
@@ -481,9 +564,8 @@ class TestDocumentReaderView:
         from django.test import Client
 
         self._assign(user, document)
-        document.canonical_text = "The quick brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quick brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         client = Client()
         client.force_login(user)
@@ -501,9 +583,8 @@ class TestDocumentReaderView:
         from django.test import Client
 
         self._assign(user, document)
-        document.canonical_text = "The quikc brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quikc brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         client = Client()
         client.force_login(user)
@@ -524,9 +605,8 @@ class TestDocumentReaderView:
 
         from apps.projects.models import Assignment, ProjectMembership
 
-        document.canonical_text = "The quick brown fox."
-        document.save(update_fields=["canonical_text"])
-        span = create_span(document, 4, 9, created_by=user)
+        text = give_text(document, "The quick brown fox.")
+        span = create_span(document, 4, 9, created_by=user, document_text=text)
 
         other = get_user_model().objects.create_user("other_annotator", password="x")
         ProjectMembership.objects.create(
@@ -562,8 +642,7 @@ class TestDocumentReaderView:
             user=user,
             role=ProjectMembership.ROLE_ANNOTATOR,
         )
-        document.canonical_text = "The quick brown fox."
-        document.save(update_fields=["canonical_text"])
+        give_text(document, "The quick brown fox.")
         client = Client()
         client.force_login(user)
 

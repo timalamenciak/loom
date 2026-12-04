@@ -432,3 +432,35 @@ def test_a_document_without_a_pdf_cannot_open(client, project, people, service):
                                            workflow=Workflow.INTERSTITIAL)
     with pytest.raises(ServiceError):
         services.open_paper(assignment, people["writer"])
+
+
+def test_a_paper_and_its_document_share_one_conversion(client, people, assignment, service):
+    """The interstitial conversion becomes the document's text, which the manual
+    workflow's spans index: both workflows' offsets point at the same characters."""
+    from apps.documents import text as document_text
+    from apps.interstitial.engine import corpus
+
+    paper, state = open_and_extract(client, people, assignment)
+    made = document_text.current(assignment.document)
+    assert made is not None and made.conversion == state["converted_with"]
+    directory = service.store.directory(paper.identifier)
+    assert made.canonical_text == corpus.read_canonical(directory)
+
+
+def test_a_paper_starts_from_its_documents_conversion(client, people, assignment, service,
+                                                      monkeypatch):
+    from apps.documents import text as document_text
+    from apps.interstitial.engine.pipeline import conversion_cache
+
+    document_text.record(assignment.document, "docling+font", "# Already converted\n\nText.\n")
+    seen = {}
+    convert = service.engine.convert
+
+    def converting(directory, progress, conversion="docling+font"):
+        cache = conversion_cache(directory, conversion)
+        seen["cache"] = cache.read_text(encoding="utf-8") if cache.exists() else None
+        return convert(directory, progress, conversion)
+
+    monkeypatch.setattr(service.engine, "convert", converting)
+    open_and_extract(client, people, assignment)
+    assert seen["cache"] == "# Already converted\n\nText.\n"

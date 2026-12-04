@@ -109,12 +109,7 @@ class Document(models.Model):
     # PDF — nullable until a file is attached
     pdf_file = models.FileField(upload_to="pdfs/", null=True, blank=True)
     sha256 = models.CharField(max_length=64, null=True, blank=True)
-    # Populated by Phase 3 text extraction; for abstract-only records set to abstract
-    canonical_text = models.TextField(null=True, blank=True)
-    # offset→page/bbox mapping; populated in Phase 3
-    page_map = models.JSONField(null=True, blank=True)
-    # Markdown extracted by pdfplumber with layout=True (optional; coexists with canonical_text)
-    canonical_markdown = models.TextField(null=True, blank=True)
+    # The text annotations index is a DocumentText (apps/documents/text.py).
 
     # Bibliographic fields
     title = models.TextField()
@@ -144,10 +139,6 @@ class Document(models.Model):
     @property
     def has_pdf(self):
         return bool(self.pdf_file)
-
-    @property
-    def is_annotatable(self):
-        return bool(self.canonical_text)
 
     @property
     def text_source(self):

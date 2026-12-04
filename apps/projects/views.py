@@ -45,7 +45,6 @@ from .services import (
     attach_pdf_to_document,
     can_unassign,
     delete_project,
-    extract_pdf_text_for_document,
     import_ris_file,
     import_zipped_ris_bundle,
 )
@@ -594,16 +593,19 @@ class RISBundleImportView(LoginRequiredMixin, View):
                 request,
                 "Could not match PDF(s): " + ", ".join(result.unmatched_pdfs[:10]),
             )
-        if result.extraction_deferred:
+        if result.attached:
             messages.info(
                 request,
-                (
-                    "PDF text extraction was deferred to keep this large import "
-                    "responsive. Text will be extracted when each document is opened "
-                    "for annotation."
-                ),
+                f"{len(result.attached)} PDF(s) are queued for conversion to text; "
+                "each can be annotated once it is converted.",
             )
         return redirect("project-detail", pk=project.pk)
+
+
+CONVERSION_QUEUED = (
+    "The PDF is queued for conversion to text; it can be annotated once that "
+    "finishes (usually a minute or two)."
+)
 
 
 class PDFUploadView(LoginRequiredMixin, View):
@@ -646,12 +648,8 @@ class PDFUploadView(LoginRequiredMixin, View):
                 {"project": project, "form": form},
             )
 
-        text_extracted = extract_pdf_text_for_document(doc)
         messages.success(request, f'Uploaded "{doc.title}".')
-        if text_extracted:
-            messages.info(request, "Text extracted and ready for full-text annotation.")
-        else:
-            messages.warning(request, "PDF saved, but text extraction failed.")
+        messages.info(request, CONVERSION_QUEUED)
         return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
 
 
@@ -727,12 +725,8 @@ class AttachPDFView(LoginRequiredMixin, View):
                 {"project": project, "document": doc, "form": form},
             )
 
-        text_extracted = extract_pdf_text_for_document(doc)
         messages.success(request, f'PDF attached to "{doc.title[:60]}".')
-        if text_extracted:
-            messages.info(request, "Text extracted and ready for full-text annotation.")
-        else:
-            messages.warning(request, "PDF saved, but text extraction failed.")
+        messages.info(request, CONVERSION_QUEUED)
         return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
 
 

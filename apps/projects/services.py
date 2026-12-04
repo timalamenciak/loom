@@ -13,6 +13,7 @@ from django.core.files.base import File
 from django.db import transaction
 
 from apps.audit.models import AuditEvent
+from apps.documents import text as document_text
 
 from .models import Assignment, Document, Project, ProjectMembership, Workflow
 from .upload_validation import (
@@ -106,11 +107,10 @@ def import_ris_file(
             doi=doi,
             journal=_ris_journal(rec),
             abstract=abstract,
-            # Abstract-only records use the abstract as initial canonical text
-            # so abstract-level annotation is possible before a PDF is attached.
-            canonical_text=abstract if abstract else None,
             ris_raw=rec,
         )
+        # Abstract-only records are annotatable at once, on their abstract.
+        document_text.request(doc)
         created.append(doc)
 
     return created, skipped
@@ -128,8 +128,6 @@ class BundleImportResult:
     attached: list[Document] = field(default_factory=list)
     already_had_pdf: list[Document] = field(default_factory=list)
     unmatched_pdfs: list[str] = field(default_factory=list)
-    extraction_deferred: list[Document] = field(default_factory=list)
-    markdown_ingested: list[Document] = field(default_factory=list)
 
 
 def _normalized_match_key(value: str | None) -> str:
@@ -203,9 +201,8 @@ def _match_pdf_to_document(
 def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
     """Import one RIS file and matching article PDFs from a ZIP archive.
 
-    Text extraction is deliberately deferred. Extracting every PDF in a large
-    bundle can exceed the web worker timeout; annotation views extract one PDF
-    on demand, and the ``extract_text`` command supports proactive batch work.
+    Each attached PDF is queued for conversion (the job worker converts it),
+    so a large bundle never waits on docling inside a web request.
     """
     result = BundleImportResult()
     validate_bundle_upload(file_obj)
@@ -275,16 +272,6 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
         result.created, result.skipped = import_ris_file(project, io.StringIO(ris_text))
         exact, doi_refs = _pdf_match_indexes(project, records)
 
-        # Index .md sidecars by normalised stem so they can be matched to PDFs.
-        md_sidecars: dict[str, str] = {}
-        for info in entries:
-            if info.filename.lower().endswith(".md"):
-                stem = _normalized_match_key(Path(info.filename).stem)
-                if stem:
-                    md_sidecars[stem] = archive.read(info).decode(
-                        "utf-8", errors="replace"
-                    )
-
         for info in entries:
             if not info.filename.lower().endswith(".pdf"):
                 continue
@@ -300,13 +287,6 @@ def import_zipped_ris_bundle(project: Project, file_obj) -> BundleImportResult:
 
             attach_pdf_to_document(doc, io.BytesIO(archive.read(info)), safe_name)
             result.attached.append(doc)
-            result.extraction_deferred.append(doc)
-
-            stem = _normalized_match_key(Path(safe_name).stem)
-            if stem in md_sidecars:
-                doc.canonical_markdown = md_sidecars[stem]
-                doc.save(update_fields=["canonical_markdown"])
-                result.markdown_ingested.append(doc)
 
     return result
 
@@ -328,14 +308,8 @@ def attach_pdf_to_document(
     doc.pdf_file.save(safe_name, File(file_obj), save=False)
     doc.sha256 = sha256
     doc.save(update_fields=["pdf_file", "sha256"])
+    document_text.request_on_commit(doc)
     return doc
-
-
-def extract_pdf_text_for_document(doc: Document) -> bool:
-    """Extract canonical text for a stored PDF attachment."""
-    from apps.documents import services as document_services
-
-    return document_services.extract_text_from_pdf(doc)
 
 
 def _hash_limited_upload(file_obj, maximum: int, label: str) -> str:

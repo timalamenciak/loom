@@ -37,7 +37,6 @@ def project_with_file(db, tmp_path, settings):
         project=project,
         title="Test Document",
         source=Document.SOURCE_RIS_IMPORT,
-        canonical_text="Test abstract",
     )
 
     # Use save() to store the file
@@ -116,7 +115,6 @@ class TestDeleteProject:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
         Assignment.objects.create(
             document=doc,
@@ -194,7 +192,6 @@ class TestDeleteProjectTransactional:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         # Use save() to store the file (Django adds suffix to avoid collision)
@@ -224,7 +221,6 @@ class TestDeleteProjectTransactional:
             project=project,
             title="Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         # Use save() to store the file

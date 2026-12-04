@@ -65,8 +65,9 @@ services:
       start_period: 20s
       retries: 3
 
-  # Runs interstitial sentences jobs (conversion, sentence generation,
-  # annotation) one at a time. Its image adds the `interstitial` extra; model
+  # The job worker: converts uploaded PDFs with docling (the text both
+  # workflows annotate) and runs interstitial sentences jobs, one at a time.
+  # Its image adds the `interstitial` extra (docling and the model clients); model
   # credentials (e.g. ANTHROPIC_API_KEY) come from .env. It needs the pinned
   # WARP snapshot in config/warp/snapshots/ (run
   # `python manage.py warp acquire` on a machine with the
@@ -78,7 +79,7 @@ services:
       context: .
       args:
         LOOM_EXTRAS: "[interstitial]"
-    command: python manage.py process_interstitial_jobs --watch
+    command: python manage.py process_jobs --watch
     volumes:
       - .:/opt/loom
       - loom_media:/opt/loom/media

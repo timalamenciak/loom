@@ -353,13 +353,58 @@ def next_job() -> InterstitialJob | None:
         return job
 
 
+def _shared_conversion(service, paper, step):
+    """(document, conversion, the paper's cache path) for a step that reads
+    the converted text, or None. A paper and its document share one
+    conversion per heading mode, so both workflows' offsets index the same
+    characters (apps/documents/text.py)."""
+    from apps.interstitial.engine.pipeline import DEFAULT_CONVERSION, conversion_cache
+
+    if step not in ("convert", "extract") or not paper.assignment_id:
+        return None
+    state = service.store.read(paper.identifier)
+    key = "conversion" if step == "convert" else "converted_with"
+    conversion = state.get(key) or (DEFAULT_CONVERSION if step == "convert" else "flat")
+    directory = service.store.directory(paper.identifier)
+    return (
+        paper.assignment.document,
+        conversion,
+        conversion_cache(directory, conversion),
+    )
+
+
 def run_job(job: InterstitialJob) -> InterstitialJob:
     """Run one job to the end. `ReviewService.work` never raises: it saves a
-    failure on the paper, which is where this reads the outcome from."""
+    failure on the paper, which is where this reads the outcome from.
+
+    A step that converts or reads the converted text starts from the
+    document's conversion when it has one, and leaves its own for the
+    document when it had none."""
+    from apps.documents import text as document_text
+    from apps.documents.models import DocumentText
+
     service = get_service()
     paper = job.paper
+    shared = _shared_conversion(service, paper, job.step)
+    if shared:
+        document, conversion, cache = shared
+        made = document.texts.filter(
+            conversion=conversion, status=DocumentText.STATUS_DONE
+        ).first()
+        if made and made.markdown and not cache.exists():
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(made.markdown, encoding="utf-8")
     service.work(paper.identifier, job.step, job.profile)
     state = service.store.read(paper.identifier)
+    if shared and not state.get("error") and cache.exists():
+        from apps.interstitial.engine import corpus
+
+        document_text.record(
+            document,
+            conversion,
+            cache.read_text(encoding="utf-8"),
+            f"docling {corpus.docling_version() or 'unknown'}",
+        )
     job.error = state.get("error") or ""
     job.status = (
         InterstitialJob.STATUS_FAILED if job.error else InterstitialJob.STATUS_DONE

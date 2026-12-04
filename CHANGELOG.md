@@ -66,6 +66,36 @@ first with `dump_camo_archive`. `manage.py interstitial prune_paper_dirs
 lookup no longer asks a model for study-level fields
 (`source-document/2`).
 
+### One docling text per document, shared by both workflows
+
+- **`documents.DocumentText`.** Holds a document's canonical text: one
+  docling conversion per heading mode, the characters every span and
+  interstitial passage offset indexes. It replaces `Document.canonical_text`,
+  `page_map` and `canonical_markdown`, and the pdfplumber extraction.
+- **Conversion is queued, not run in the request.** Uploading or attaching a
+  PDF (also through a RIS bundle or `attach_pdf`) queues it. The job worker
+  converts it with docling. The reader shows "Preparing the text…" until it
+  is ready.
+  - An abstract-only document's text is its abstract, made at once.
+  - `manage.py convert_documents --project <id>` queues a project's
+    documents.
+  - `extract_text` and `extract_markdown` are gone, along with `.md`
+    sidecars in RIS bundles.
+- **Interstitial papers share the document's conversion.** A convert step
+  starts from the document's conversion when there is one, and leaves its own
+  for the document when there is none. Migration `interstitial.0003` adopts
+  existing papers' conversions.
+- **The worker is `manage.py process_jobs`.** It handles document conversions
+  and interstitial steps, taking the queues in turn; apps register theirs in
+  `apps/projects/jobs.py`. `process_interstitial_jobs` still works.
+  - Docker: the dev `interstitial-worker` service runs `process_jobs`.
+  - `docker-compose.prod.yml` gains the `worker` service it lacked, and gets
+    back the top-level `volumes:` key that the CAMO removal dropped.
+
+**Upgrade.** Run `migrate`. Then run
+`manage.py convert_documents --project <id>` for projects whose PDFs should
+be converted ahead of use; otherwise opening a document asks for its text.
+
 ### Forms and hand annotations from WARP (manual workflow, part 1)
 
 The groundwork for annotating by hand on WARP. These modules have no UI yet;

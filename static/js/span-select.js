@@ -65,9 +65,9 @@ const SpanSelector = {
     },
 
     /**
-     * Register a secondary container (the markdown view).  Selections inside
-     * it are sent as plain text to the server, which searches canonical_markdown
-     * directly — no comparison with canonical_text needed.
+     * Register a secondary container (a rendered view of the text).
+     * Selections inside it are sent as plain text, which the server finds in
+     * the document's converted text.
      */
     initSecondary(containerId) {
         this._secondaryContainer = document.getElementById(containerId);
@@ -218,10 +218,10 @@ const SpanSelector = {
         this._tooltip.style.display = 'none';
         window.getSelection()?.removeAllRanges();
 
-        // Markdown selections: send the selected text; server searches canonical_markdown.
+        // Secondary-view selections: send the text; the server finds it.
         // Text-view selections: send pre-computed char offsets.
         const body = fromMarkdown
-            ? new URLSearchParams({ source_text: text, text_source: 'canonical_markdown' })
+            ? new URLSearchParams({ source_text: text })
             : new URLSearchParams({ start_char: startChar, end_char: endChar });
 
         let resp;

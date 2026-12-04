@@ -1,7 +1,7 @@
 """Focused branch coverage for service boundaries and smaller Django views."""
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -10,12 +10,7 @@ from django.core.files.base import ContentFile
 from django.http import Http404
 from django.urls import reverse
 
-from apps.documents.models import TextSpan
-from apps.documents.services import (
-    ensure_canonical_text,
-    extract_text_from_pdf,
-    pdf_text_needs_extraction,
-)
+from apps.documents.models import DocumentText, TextSpan
 from apps.projects.models import Assignment, Document, Project, ProjectMembership
 
 
@@ -32,8 +27,12 @@ def workspace(db):
         source=Document.SOURCE_MANUAL,
         title="Branch paper",
         abstract="Abstract text",
+    )
+    DocumentText.objects.create(
+        document=document,
+        conversion=DocumentText.ABSTRACT,
+        status=DocumentText.STATUS_DONE,
         canonical_text="Alpha causes beta.",
-        page_map=[],
     )
     assignment = Assignment.objects.create(
         project=project,
@@ -51,36 +50,6 @@ def workspace(db):
     )
 
 
-def test_document_extraction_and_fallback_branches(workspace):
-    document = workspace.document
-    document.pdf_file = "pdfs/fake.pdf"
-    document.canonical_text = ""
-    assert pdf_text_needs_extraction(document)
-
-    pages = [
-        SimpleNamespace(extract_text=lambda: "Page one"),
-        SimpleNamespace(extract_text=lambda: None),
-    ]
-    opened = MagicMock()
-    opened.__enter__.return_value.pages = pages
-    with patch("pdfplumber.open", return_value=opened):
-        assert extract_text_from_pdf(document)
-    assert document.canonical_text == "Page one\n"
-    assert document.page_map[-1]["page"] == 2
-
-    with patch("pdfplumber.open", side_effect=OSError("broken")):
-        assert not extract_text_from_pdf(document)
-
-    document.pdf_file = None
-    assert not extract_text_from_pdf(document)
-    document.canonical_text = ""
-    assert ensure_canonical_text(document)
-    assert document.canonical_text == document.abstract
-    document.abstract = ""
-    document.canonical_text = ""
-    assert not ensure_canonical_text(document)
-
-
 def test_document_reader_pdf_and_span_htmx_paths(client, workspace, tmp_path, settings):
     settings.MEDIA_ROOT = tmp_path
     client.force_login(workspace.user)
@@ -95,6 +64,15 @@ def test_document_reader_pdf_and_span_htmx_paths(client, workspace, tmp_path, se
         DocumentPdfView().get(request, workspace.document.pk)
 
     workspace.document.pdf_file.save("paper.pdf", ContentFile(b"%PDF-1.4 test"))
+    # With a PDF, spans index its conversion, not the abstract.
+    from apps.documents import text as document_text
+
+    DocumentText.objects.create(
+        document=workspace.document,
+        conversion=document_text.default_conversion(),
+        status=DocumentText.STATUS_DONE,
+        canonical_text="Alpha causes beta.",
+    )
     response = client.get(pdf_url)
     assert response.status_code == 200
     assert response["Content-Disposition"] == 'inline; filename="paper.pdf"'

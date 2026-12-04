@@ -1,158 +1,14 @@
-"""Phase 3 document services: PDF text extraction, span management."""
+"""Document services: span management and rendering. A document's text is
+apps/documents/text.py's."""
 
 import html as _html
-import logging as _logging
 from collections.abc import Iterable
-from pathlib import Path as _Path
 
 from django.db import transaction
 
 from apps.audit.services import emit
 
-from .models import TextSpan
-
-_logger = _logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Text extraction
-# ---------------------------------------------------------------------------
-
-
-def extract_text_from_pdf(document) -> bool:
-    """Extract canonical text from document.pdf_file using pdfplumber.
-
-    Populates document.canonical_text and document.page_map in-place (and saves).
-    Returns True on success, False if the document has no PDF or extraction fails.
-    """
-    try:
-        import pdfplumber
-    except ImportError:
-        return False
-
-    if not document.pdf_file:
-        return False
-
-    pages_text: list[str] = []
-    page_map: list[dict] = []
-    char_offset = 0
-
-    try:
-        with pdfplumber.open(document.pdf_file.path) as pdf:
-            for page_num, page in enumerate(pdf.pages, start=1):
-                text = page.extract_text() or ""
-                page_map.append(
-                    {
-                        "page": page_num,
-                        "start_char": char_offset,
-                        "end_char": char_offset + len(text),
-                    }
-                )
-                pages_text.append(text)
-                char_offset += len(text) + 1  # +1 for inter-page newline
-    except Exception:
-        return False
-
-    document.canonical_text = "\n".join(pages_text)
-    document.page_map = page_map
-    document.save(update_fields=["canonical_text", "page_map"])
-    return True
-
-
-def pdf_text_needs_extraction(document) -> bool:
-    """Return True when a PDF is attached but full-text extraction is not done."""
-    if not document.pdf_file:
-        return False
-    if not document.canonical_text:
-        return True
-    if (
-        document.abstract
-        and document.canonical_text.strip() == document.abstract.strip()
-    ):
-        return not bool(document.page_map)
-    return False
-
-
-def set_abstract_as_canonical(document) -> bool:
-    """Use the RIS abstract as canonical text for PDF-less records."""
-    if not document.abstract:
-        return False
-    document.canonical_text = document.abstract
-    document.page_map = []
-    document.save(update_fields=["canonical_text", "page_map"])
-    return True
-
-
-def _extract_markdown_with_marker(pdf_path: str) -> str | None:
-    # DISABLED: Marker runs off-process on a separate GPU machine.
-    # Use helper-scripts/marker_convert.py to produce .md sidecars, then run
-    # python manage.py extract_markdown to ingest them.
-    return None
-
-
-def extract_markdown_from_pdf(document) -> bool:
-    """Convert PDF to Markdown, saving to document.canonical_markdown.
-
-    Checks for a .md sidecar alongside the PDF first (produced by
-    helper-scripts/marker_convert.py on a separate machine). Falls back to
-    pdfplumber for basic page-by-page text. Does NOT replace canonical_text.
-    Returns True on success.
-    """
-    if not document.pdf_file:
-        return False
-
-    # Sidecar produced by helper-scripts/marker_convert.py: same stem, .md ext.
-    sidecar = _Path(document.pdf_file.path).with_suffix(".md")
-    if sidecar.exists():
-        document.canonical_markdown = sidecar.read_text(encoding="utf-8")
-        document.save(update_fields=["canonical_markdown"])
-        return True
-
-    # TO RE-ENABLE in-process Marker: un-comment the block below and follow
-    # the instructions at the top of _extract_markdown_with_marker().
-    #
-    # if getattr(_django_settings, "MARKER_ENABLED", False):
-    #     markdown = _extract_markdown_with_marker(document.pdf_file.path)
-    #     if markdown is not None:
-    #         document.canonical_markdown = markdown
-    #         document.save(update_fields=["canonical_markdown"])
-    #         return True
-    #     _logger.warning(
-    #         "Marker extraction returned nothing for document %s; falling back to pdfplumber.",
-    #         document.pk,
-    #     )
-
-    # pdfplumber fallback
-    try:
-        import pdfplumber
-    except ImportError:
-        return False
-
-    try:
-        with pdfplumber.open(document.pdf_file.path) as pdf:
-            sections = []
-            for i, page in enumerate(pdf.pages, start=1):
-                try:
-                    text = page.extract_text(layout=True) or ""
-                except TypeError:
-                    text = page.extract_text() or ""
-                text = text.strip()
-                if text:
-                    sections.append(f"## Page {i}\n\n{text}")
-            document.canonical_markdown = "\n\n---\n\n".join(sections)
-            document.save(update_fields=["canonical_markdown"])
-            return True
-    except Exception:
-        return False
-
-
-def ensure_canonical_text(document) -> bool:
-    """Guarantee canonical_text is populated; return True if text is now available."""
-    if pdf_text_needs_extraction(document) and extract_text_from_pdf(document):
-        return True
-    if document.canonical_text:
-        return True
-    return set_abstract_as_canonical(document)
-
+from .models import DocumentText, TextSpan
 
 # ---------------------------------------------------------------------------
 # Span management
@@ -167,22 +23,27 @@ def create_span(
     created_by=None,
     text_source: str = "canonical_text",
     text: str | None = None,
+    document_text: DocumentText | None = None,
 ) -> TextSpan:
-    """Create a TextSpan; snaps the text snippet from the specified text source.
-
-    Pass ``text`` explicitly when the offsets are into a derived representation
-    (e.g. plain text extracted from markdown) rather than the raw text source.
-    """
-    if text is None:
-        if text_source == "canonical_markdown":
-            canonical = document.canonical_markdown or ""
-        else:
-            canonical = document.canonical_text or ""
+    """Create a TextSpan. A canonical-text span indexes `document_text` (the
+    document's converted text) and takes its snippet from it; a free-text
+    excerpt carries its own `text` and no position."""
+    if text_source == "canonical_text":
+        if document_text is None or document_text.document_id != document.pk:
+            raise ValueError("A span needs the document's converted text.")
+        canonical = document_text.canonical_text
         if not (0 <= start_char < end_char <= len(canonical)):
-            raise ValueError(f"Span offsets must identify text within {text_source}.")
+            raise ValueError("Span offsets must identify text within the document.")
         text = canonical[start_char:end_char]
+    elif text_source == "free_text":
+        document_text = None
+        if not text:
+            raise ValueError("A free-text excerpt needs its text.")
+    else:
+        raise ValueError(f"Unknown text source {text_source!r}.")
     span = TextSpan.objects.create(
         document=document,
+        document_text=document_text,
         start_char=start_char,
         end_char=end_char,
         text=text,
@@ -199,6 +60,7 @@ def create_span(
                 "start_char": start_char,
                 "end_char": end_char,
                 "text_source": text_source,
+                "document_text": document_text.pk if document_text else None,
             },
         )
     return span

@@ -140,7 +140,6 @@ def test_project_str(project):
 def test_document_text_source_none():
     doc = Document(title="X", source=Document.SOURCE_MANUAL)
     assert doc.text_source == "none"
-    assert not doc.is_annotatable
 
 
 @pytest.mark.django_db
@@ -150,10 +149,8 @@ def test_document_text_source_abstract(project):
         source=Document.SOURCE_RIS_IMPORT,
         title="Test",
         abstract="An abstract.",
-        canonical_text="An abstract.",
     )
     assert doc.text_source == "abstract"
-    assert doc.is_annotatable
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +172,7 @@ def test_import_ris_sets_fields(project):
     assert doc.doi == "10.1234/test.2021"
     assert "Smith" in doc.authors[0]
     assert doc.year == 2021
-    assert "buckthorn" in doc.canonical_text.lower()
+    assert "buckthorn" in doc.texts.get().canonical_text.lower()
 
 
 @pytest.mark.django_db
@@ -246,8 +243,8 @@ def test_import_zipped_ris_bundle_attaches_pdfs_by_doi(project, settings, tmp_pa
 
 
 @pytest.mark.django_db
-def test_import_zipped_ris_bundle_defers_text_extraction(
-    project, settings, tmp_path, monkeypatch
+def test_import_zipped_ris_bundle_queues_text_conversion(
+    project, settings, tmp_path, django_capture_on_commit_callbacks
 ):
     settings.MEDIA_ROOT = tmp_path
     upload = _zip_upload(
@@ -257,18 +254,17 @@ def test_import_zipped_ris_bundle_defers_text_extraction(
         }
     )
 
-    def extract_text(document):
-        raise AssertionError("bundle imports must not extract PDF text synchronously")
+    with django_capture_on_commit_callbacks(execute=True):
+        result = import_zipped_ris_bundle(project, upload)
 
-    monkeypatch.setattr(
-        "apps.projects.services.extract_pdf_text_for_document", extract_text
-    )
-    result = import_zipped_ris_bundle(project, upload)
+    from apps.documents.models import DocumentText
 
     doc = Document.objects.get(doi="10.1234/test.2021")
     assert result.attached == [doc]
-    assert result.extraction_deferred == [doc]
-    assert doc.canonical_text == doc.abstract
+    # Converting is the worker's: the PDF is queued, the abstract text kept.
+    states = dict(doc.texts.values_list("conversion", "status"))
+    assert states["abstract"] == DocumentText.STATUS_DONE
+    assert DocumentText.STATUS_PENDING in states.values()
 
 
 @pytest.mark.django_db
@@ -511,8 +507,8 @@ def test_ris_bundle_import_view(client, project, admin_user, settings, tmp_path)
 
 
 @pytest.mark.django_db
-def test_pdf_upload_view_extracts_text(
-    client, project, admin_user, settings, tmp_path, monkeypatch
+def test_pdf_upload_view_queues_its_conversion(
+    client, project, admin_user, settings, tmp_path, django_capture_on_commit_callbacks
 ):
     settings.MEDIA_ROOT = tmp_path
     client.force_login(admin_user)
@@ -522,25 +518,17 @@ def test_pdf_upload_view_extracts_text(
         content_type="application/pdf",
     )
 
-    def extract_text(document):
-        document.canonical_text = "Extracted standalone text"
-        document.page_map = [{"page": 1, "start_char": 0, "end_char": 25}]
-        document.save(update_fields=["canonical_text", "page_map"])
-        return True
-
-    monkeypatch.setattr(
-        "apps.projects.views.extract_pdf_text_for_document", extract_text
-    )
-    response = client.post(
-        reverse("project-upload-pdf", args=[project.pk]),
-        {"title": "Standalone paper", "pdf_file": upload},
-        format="multipart",
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(
+            reverse("project-upload-pdf", args=[project.pk]),
+            {"title": "Standalone paper", "pdf_file": upload},
+            format="multipart",
+        )
 
     assert response.status_code == 302
     doc = Document.objects.get(title="Standalone paper")
     assert doc.has_pdf
-    assert doc.canonical_text == "Extracted standalone text"
+    assert doc.texts.get().status == "pending"
 
 
 @pytest.mark.django_db

@@ -76,6 +76,31 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # The job worker: converts uploaded PDFs with docling (the text both
+  # workflows annotate) and runs interstitial sentences jobs. Its image adds
+  # the `interstitial` extra; it needs the WARP snapshots in config/warp/.
+  worker:
+    build:
+      context: .
+      args:
+        LOOM_EXTRAS: "[interstitial]"
+    command: python manage.py process_jobs --watch
+    volumes:
+      - loom_media:/opt/loom/media
+    environment:
+      DJANGO_SETTINGS_MODULE: loom.settings.prod
+      PYSTOW_HOME: /tmp/pystow
+      APP_DIR: /opt/loom
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
   postgres_data:
   redis_data:
   loom_media:

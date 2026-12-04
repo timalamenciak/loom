@@ -42,7 +42,7 @@ class InterstitialPaper(models.Model):
 
 
 class InterstitialJob(models.Model):
-    """A queued step of the workflow, run by `process_interstitial_jobs`.
+    """A queued step of the workflow, run by the job worker (`process_jobs`).
 
     The engine marks the paper busy when it queues a step; the worker runs
     `ReviewService.work`, which saves success or failure on the paper itself.

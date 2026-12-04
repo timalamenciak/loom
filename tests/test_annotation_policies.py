@@ -75,7 +75,6 @@ class TestRequireAnnotationAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         ProjectMembership.objects.create(project=project, user=user)
@@ -103,7 +102,6 @@ class TestRequireAnnotationAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         with pytest.raises(PermissionDenied) as exc_info:
@@ -122,7 +120,6 @@ class TestRequireAnnotationAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         ProjectMembership.objects.create(project=project, user=user)
@@ -196,7 +193,6 @@ class TestRequireEditableAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         ProjectMembership.objects.create(project=project, user=user)
@@ -224,7 +220,6 @@ class TestRequireEditableAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         with pytest.raises(PermissionDenied) as exc_info:
@@ -243,7 +238,6 @@ class TestRequireEditableAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         ProjectMembership.objects.create(project=project, user=user)
@@ -264,7 +258,6 @@ class TestRequireEditableAssignment:
             project=project,
             title="Test Doc",
             source=Document.SOURCE_RIS_IMPORT,
-            canonical_text="Abstract",
         )
 
         ProjectMembership.objects.create(project=project, user=user)

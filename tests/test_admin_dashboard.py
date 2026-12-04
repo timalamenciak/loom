@@ -25,7 +25,6 @@ def submitted_work(db):
         project=project,
         source="manual",
         title="Buckthorn paper",
-        canonical_text="Rhamnus cathartica increases soil N.",
     )
     assignment = Assignment.objects.create(
         project=project,
