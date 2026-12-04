@@ -127,6 +127,17 @@ def test_acquire_is_reproducible(tmp_path, release):
     assert first["files"] == second["files"]
 
 
+def test_acquiring_an_approved_commit_by_revision_records_its_release(tmp_path, release):
+    repo, commit = release
+    config = make_config(tmp_path, repo, commit)
+    assert ws.main(["acquire", "--registry", str(config.path), "--revision", commit]) == 0
+    manifest = json.loads(
+        (config.snapshot_root / commit / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["tag"] == "draft-0.7.0"
+    assert [item["id"] for item in manifest["known_limitations"]] == ["owl-dl-schema"]
+
+
 def test_offline_reuse_without_checkout(tmp_path, release):
     repo, commit = release
     config = make_config(tmp_path, repo, commit)

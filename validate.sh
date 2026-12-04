@@ -57,7 +57,12 @@ else
   echo "⚠ pip-audit (advisory — not installed locally, skipped)"
 fi
 
-# 2. Lint
+# 2. The WARP releases the tests run against (CI acquires them first; locally,
+#    `python manage.py warp acquire` with a WARP checkout). Without them the
+#    WARP tests skip and the coverage floor fails for the wrong reason.
+run "WARP snapshots" python -m apps.warp.core.warp_snapshot verify --all
+
+# 2b. Lint
 run "ruff check" ruff check .
 
 # 3. Format check (black — NOT ruff format)

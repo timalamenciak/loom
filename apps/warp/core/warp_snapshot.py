@@ -1089,8 +1089,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         registry = load_registry(args.registry)
         if args.command == "acquire":
-            config = registry.for_acquisition() if args.revision else registry.config()
-            directory = acquire(config, args.revision, args.refresh)
+            if args.revision and registry.entry(args.revision):
+                # An approved commit: acquired as that release, with its tag
+                # checked and its limitations recorded in the manifest.
+                config, revision = registry.config(args.revision), None
+            elif args.revision:
+                config, revision = registry.for_acquisition(), args.revision
+            else:
+                config, revision = registry.config(), None
+            directory = acquire(config, revision, args.refresh)
             print(f"Snapshot ready: {directory}")
             if registry.entry(directory.name) is None:
                 print(

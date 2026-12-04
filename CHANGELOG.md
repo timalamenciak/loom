@@ -283,6 +283,16 @@ the default one.
   processes run at once, least recently used closed first. A worker asked for
   by path no longer collapses every path onto one worker.
 
+### CI runs the WARP tests
+
+CI now checks out WARP, acquires every approved release (cached by the
+registry) and verifies the snapshots before the tests, so the tests that need
+a release run instead of skipping; `validate.sh` verifies the local snapshots
+the same way. A nightly job, also runnable by hand, runs `pytest -m slow`,
+the tests that call WARP's scripts. `warp acquire --revision <commit>` of an
+approved commit now acquires it as that release: its tag is checked and its
+known limitations are recorded in the manifest.
+
 ### Documentation for WARP-only Loom
 
 The README, CONTRIBUTING, CITATION.cff, the annotator guide, the admin guide,

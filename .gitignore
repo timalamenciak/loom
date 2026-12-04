@@ -33,5 +33,7 @@ htmlcov/
 Thumbs.db
 
 # WARP snapshots are acquired, not authored (python manage.py warp acquire),
-# and are hash-verified against config/warp/warp_dependency.yaml on every load.
+# and are hash-verified against config/warp/registry.yaml on every load.
 config/warp/snapshots/
+# CI's temporary WARP checkout, removed once the snapshots are acquired.
+.warp-checkout/
