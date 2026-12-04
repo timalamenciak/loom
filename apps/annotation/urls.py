@@ -77,6 +77,21 @@ urlpatterns += [
     path(S + "export/", views.ExportView.as_view(), name="annotation-export"),
     path(S + "graph/", views.GraphView.as_view(), name="annotation-graph"),
     path(
+        S + "workbook/",
+        views.WorkbookExportView.as_view(),
+        name="annotation-workbook",
+    ),
+    path(
+        S + "workbook/import/",
+        views.WorkbookImportView.as_view(),
+        name="annotation-workbook-import",
+    ),
+    path(
+        S + "workbook/apply/",
+        views.WorkbookApplyView.as_view(),
+        name="annotation-workbook-apply",
+    ),
+    path(
         S + "review/statements/<int:pk>/",
         views.ReviewStatementView.as_view(),
         name="annotation-review-statement",

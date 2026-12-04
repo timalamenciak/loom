@@ -235,3 +235,56 @@ def test_a_pattern_is_enforced():
     errors = {}
     binding._bind_fields([spec], {"currency": "dollars"}, "", None, errors, "")
     assert record == {} and "expected form" in errors["currency"]
+
+
+def test_a_minimal_annotation_round_trips_through_a_workbook(warp_schema, group):
+    """Contract, step 4: what a group's form binds survives a workbook, and
+    binds back from it, with no code naming the group."""
+    from apps.warp.core import excel
+
+    made = contract.minimal_annotation(warp_schema, group)
+    record = made["statement"]["record"]
+    data = {
+        "nodes": [
+            {
+                "handle": n["id"],
+                "passages": [],
+                "record": {k: v for k, v in n.items() if k != "id"},
+            }
+            for n in made["nodes"]
+        ],
+        "collections": {
+            name: [
+                {"handle": r["id"], "record": {k: v for k, v in r.items() if k != "id"}}
+                for r in records
+            ]
+            for name, records in made["supporting"].items()
+        },
+        "groups": {
+            group.name: [
+                {
+                    "handle": "@s1",
+                    "status": "draft",
+                    "passages": ["A sentence."],
+                    "record": record,
+                }
+            ]
+        },
+    }
+    content = excel.write(warp_schema, data, {})
+    found = excel.read(warp_schema, content)
+    assert not found.problems
+    (statement,) = [i for i in found.items if i.kind == "group"]
+    assert statement.passages == ["A sentence."] and not statement.problems
+    fields = formspec.statement_form(warp_schema, group)
+    rebound = binding.bind(
+        warp_schema,
+        group.statement_class,
+        binding.flatten(warp_schema, group.statement_class, statement.record, fields),
+        handles=HANDLES,
+        fields=fields,
+    )
+    assert not rebound.errors, rebound.errors
+    assert rebound.record == record
+    nodes = [i for i in found.items if i.kind == "nodes"]
+    assert [n.handle for n in nodes] == [n["id"] for n in made["nodes"]]

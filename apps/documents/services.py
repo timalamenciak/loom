@@ -2,6 +2,7 @@
 apps/documents/text.py's."""
 
 import html as _html
+import unicodedata
 from collections.abc import Iterable
 
 from django.db import transaction
@@ -145,3 +146,50 @@ def render_highlighted_text(canonical_text: str, spans: Iterable[TextSpan]) -> s
         )
 
     return "".join(parts)
+
+
+# Typography that differs between a PDF's text layer and its conversion.
+_SAME = {
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2013": "-",
+    "\u2014": "-",
+    "\u2212": "-",
+    "\u00a0": " ",
+}
+
+
+def _normalised(text: str) -> tuple[str, list[int]]:
+    """NFKC, plain quotes and dashes, whitespace runs as one space; with the
+    index in `text` of each character of the result."""
+    out: list[str] = []
+    where: list[int] = []
+    for i, char in enumerate(text):
+        for c in unicodedata.normalize("NFKC", char):
+            c = _SAME.get(c, c)
+            if c.isspace():
+                if out and out[-1] == " ":
+                    continue
+                c = " "
+            out.append(c)
+            where.append(i)
+    return "".join(out), where
+
+
+def find_passage(needle: str, haystack: str) -> tuple[int, int] | tuple[None, None]:
+    """(start, end) of a passage in a text, as offsets into the text itself,
+    or (None, None). Tolerates ligatures, curly quotes, dashes and spacing."""
+    needle = needle.strip()
+    if not needle:
+        return None, None
+    found = haystack.find(needle)
+    if found != -1:
+        return found, found + len(needle)
+    text, where = _normalised(haystack)
+    wanted = _normalised(needle)[0].strip()
+    found = text.find(wanted)
+    if found == -1 or not wanted:
+        return None, None
+    return where[found], where[found + len(wanted) - 1] + 1

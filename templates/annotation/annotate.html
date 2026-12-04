@@ -47,6 +47,8 @@
       <div class="wf-actions">
         <button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-graph' aset.pk %}" hx-target="#graph-panel">Show graph</button>
         <a class="btn btn-secondary btn-sm" href="{% url 'annotation-export' aset.pk %}">Download StatementSet</a>
+        <a class="btn btn-secondary btn-sm" href="{% url 'annotation-workbook' aset.pk %}">Workbook</a>
+        {% if editable %}<a class="btn btn-secondary btn-sm" href="{% url 'annotation-workbook-import' aset.pk %}">Import workbook</a>{% endif %}
         {% if editable %}
         <form method="post" action="{% url 'annotation-submit' aset.pk %}" onsubmit="return confirm('Submit this annotation for review? You can no longer change it unless it is returned.')">
           {% csrf_token %}<button type="submit" class="btn btn-primary btn-sm">Submit for review</button>

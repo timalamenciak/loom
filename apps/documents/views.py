@@ -1,8 +1,5 @@
 """Document reader and span management views."""
 
-import re
-import unicodedata
-
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
@@ -29,6 +26,7 @@ from .models import TextSpan
 from .services import (
     create_span,
     delete_span,
+    find_passage,
     render_highlighted_text,
     update_span,
 )
@@ -118,41 +116,6 @@ class DocumentPdfView(LoginRequiredMixin, View):
         return response
 
 
-def _search_canonical(
-    needle: str, haystack: str
-) -> tuple[int, int] | tuple[None, None]:
-    """Find needle in haystack with progressive normalisation.
-
-    Handles typography differences between Marker (LLM-assisted) and pdfplumber:
-    ligatures (ﬁ→fi), curly quotes, en/em-dashes, non-breaking spaces, and
-    whitespace collapsing.  Returns (start, end) character offsets into the
-    ORIGINAL haystack, or (None, None) when no match is found.
-    """
-
-    def _norm(s: str) -> str:
-        s = unicodedata.normalize("NFKC", s)
-        s = s.replace("‘", "'").replace("’", "'")
-        s = s.replace("“", '"').replace("”", '"')
-        s = s.replace("–", "-").replace("—", "-").replace("−", "-")
-        s = s.replace(" ", " ")
-        s = re.sub(r"\s+", " ", s).strip()
-        return s
-
-    for n, h in [
-        (needle.strip(), haystack),
-        (re.sub(r"\s+", " ", needle).strip(), haystack),
-        (_norm(needle), haystack),
-        (_norm(needle), _norm(haystack)),
-    ]:
-        if not n:
-            continue
-        idx = h.find(n)
-        if idx != -1:
-            return idx, idx + len(n)
-
-    return None, None
-
-
 class SpanCreateView(LoginRequiredMixin, View):
     """Create a TextSpan from char offsets; returns HTMX partial on XHR."""
 
@@ -186,7 +149,7 @@ class SpanCreateView(LoginRequiredMixin, View):
             )
         elif source_text:
             # Text-search path: a selection made outside the text pane.
-            start, end = _search_canonical(source_text, current.canonical_text)
+            start, end = find_passage(source_text, current.canonical_text)
             if start is None:
                 if request.headers.get("X-Span-Select") == "true":
                     return JsonResponse(

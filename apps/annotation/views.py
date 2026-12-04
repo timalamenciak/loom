@@ -9,6 +9,10 @@ write goes through services.py. Nothing here names a predicate group.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
@@ -31,7 +35,7 @@ from apps.projects.policies import assignment_is_editable, require_annotation_as
 from apps.projects.sessions import open_session
 from apps.warp.core import binding, formspec, policy, warp_identifiers
 
-from . import checking, forms, fragments, graph, services, terms
+from . import checking, forms, fragments, graph, services, terms, workbook
 from .models import AnnotationSet, Node, Statement, SupportingRecord
 
 CHANGED = "loom-set-changed"  # the HX-Trigger event the panel reloads on
@@ -792,6 +796,92 @@ class GraphView(LoginRequiredMixin, View):
             "annotation/_graph.html",
             {"aset": aset, "payload": found, "empty": not found["nodes"]},
         )
+
+
+# ── workbook ─────────────────────────────────────────────────────────────────
+
+
+def _upload_path(aset, sha256: str) -> Path:
+    return (
+        Path(settings.MEDIA_ROOT)
+        / "annotation_imports"
+        / str(aset.pk)
+        / f"{sha256}.xlsx"
+    )
+
+
+class WorkbookExportView(LoginRequiredMixin, View):
+    def get(self, request, set_pk):
+        aset = _set(request, set_pk)
+        payload, name = workbook.export(aset)
+        response = HttpResponse(
+            payload,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
+
+
+class WorkbookImportView(LoginRequiredMixin, View):
+    """GET the upload form; POST a workbook to see what importing it does."""
+
+    def _page(self, request, aset, **extra):
+        return render(
+            request,
+            "annotation/workbook_import.html",
+            {
+                "aset": aset,
+                "project": aset.assignment.project,
+                "document": aset.assignment.document,
+                **extra,
+            },
+        )
+
+    def get(self, request, set_pk):
+        return self._page(request, _set(request, set_pk, write=True))
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        upload = request.FILES.get("workbook")
+        if upload is None:
+            return self._page(request, aset, error="Choose a workbook to upload.")
+        if upload.size > settings.MAX_WORKBOOK_UPLOAD_BYTES:
+            return self._page(request, aset, error="That file is too large.")
+        content = upload.read()
+        planned = workbook.plan(aset, content)
+        if planned.get("sha256"):
+            path = _upload_path(aset, planned["sha256"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            for older in path.parent.glob("*.xlsx"):  # one waiting upload per set
+                older.unlink(missing_ok=True)
+            path.write_bytes(content)
+        return self._page(request, aset, plan=planned)
+
+
+class WorkbookApplyView(LoginRequiredMixin, View):
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        sha256 = request.POST.get("sha256", "")
+        path = (
+            _upload_path(aset, sha256)
+            if re.fullmatch(r"[0-9a-f]{64}", sha256)
+            else None
+        )
+        if path is None or not path.exists():
+            messages.error(request, "Upload the workbook again: it is no longer here.")
+            return redirect("annotation-workbook-import", aset.pk)
+        try:
+            done = workbook.apply(aset, request.user, path.read_bytes())
+        except workbook.ImportRefused as refused:
+            messages.error(request, f"Nothing was imported: {refused}")
+            return redirect("annotation-workbook-import", aset.pk)
+        path.unlink(missing_ok=True)
+        counts = done["counts"]
+        messages.success(
+            request, f"Imported: {counts['add']} added, {counts['update']} updated."
+        )
+        assignment = aset.assignment
+        return redirect("annotate", assignment.project_id, assignment.document_id)
 
 
 # ── review ───────────────────────────────────────────────────────────────────

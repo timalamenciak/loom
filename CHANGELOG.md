@@ -96,6 +96,39 @@ lookup no longer asks a model for study-level fields
 `manage.py convert_documents --project <id>` for projects whose PDFs should
 be converted ahead of use; otherwise opening a document asks for its text.
 
+### Workbooks for hand annotations
+
+"Workbook" on the annotation page downloads the annotation as an Excel
+workbook. While the annotation is empty, it is a blank template. "Import
+workbook" uploads one back.
+
+- **Layout comes from the WARP release** (`apps/warp/core/excel.py`), so a
+  new predicate group gets its own sheet with no code. There is:
+  - a sheet for nodes, with template variables as `var:<name>` columns;
+  - a sheet for each supporting collection;
+  - a sheet for each group;
+  - a child sheet for each repeatable inlined slot (comparators, evidence
+    lines);
+  - a README sheet carrying the format and the WARP commit.
+
+  Headers mark the required columns and describe each one. Enum columns get
+  drop-downs.
+- **Importing shows a preview first.** Every row is checked the way its form
+  would check it, and each passage must be found in the paper. Nothing is
+  written unless every row passes, and then it is all written at once.
+  - A row whose handle the annotation already has is updated.
+  - Any other row is added, and references between rows follow it.
+  - Imported statements start as drafts.
+  - A reviewed or gold statement is not overwritten.
+
+  The import is audited with the workbook's SHA-256.
+- **Passage search** used by imports and the reader is now
+  `documents.services.find_passage`. It tolerates ligatures, curly quotes,
+  dashes and spacing. Its last fallback used to return offsets into the
+  normalised text; it now returns offsets into the paper's own text.
+- The contract gains step 4: every group's minimal annotation round-trips
+  through a workbook.
+
 ### Graph preview of a hand annotation
 
 "Show graph" on the annotation page and the review page draws the
