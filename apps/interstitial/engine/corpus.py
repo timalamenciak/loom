@@ -656,18 +656,9 @@ def _in_order(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def annotation_revisions(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     """The annotation's own history, from the envelope that never overwrites it."""
     out: list[dict[str, Any]] = []
-    # A legacy CAMO envelope's `model` is the profile name as a string; a WARP
-    # envelope's is the profile itself.
-    recorded = envelope.get("model")
-    model = recorded if isinstance(recorded, str) else (recorded or {}).get("model")
-    legacy = envelope.get("format") != "interstitial-annotation/1"
-    if legacy:
-        out.append({"at": envelope.get("created"), "target": "annotation",
-                    "action": "failed" if envelope.get("error") else "fitted", "agent": "llm",
-                    "by": model,
-                    "revision": envelope.get("revision"), "status": "unreviewed",
-                    "note": "a legacy CAMO annotation: it keeps no draft history"})
-        return out
+    if envelope.get("format") != "interstitial-annotation/1":
+        return out  # a format this build does not read: no history to report
+    model = (envelope.get("model") or {}).get("model")
     for draft in envelope.get("drafts") or []:
         out.append({"at": draft.get("created"), "target": "annotation", "action": "fitted",
                     "agent": "llm", "by": model, "status": "unreviewed",
@@ -676,7 +667,7 @@ def annotation_revisions(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     if envelope.get("origin") == "migration":
         out.append({"at": envelope.get("created"), "target": "annotation", "action": "migrated",
                     "agent": "program", "by": envelope.get("migration", {}).get("mapping")
-                    if isinstance(envelope.get("migration"), dict) else "migrate_camo.py",  # removed tool
+                    if isinstance(envelope.get("migration"), dict) else None,
                     "status": "unreviewed",
                     "note": "converted from a saved CAMO annotation, not fitted"})
     if envelope.get("error"):
@@ -832,10 +823,10 @@ def annotation_record(state: dict[str, Any], finding: dict[str, Any], *,
                       with_drafts: bool = False) -> dict[str, Any] | None:
     """The structured knowledge representation this sentence was fitted to.
 
-    Both annotation kinds are carried: a WARP `fragment` (statement drafts and
-    their supporting records) or a legacy CAMO `camo_record` and wrapped
-    `graph`, each with the identifiers it produced, the validation and
-    terminology results, and whether a person accepted it.
+    The representation is a WARP `fragment` (statement drafts and their
+    supporting records), with the identifiers it produced, the validation and
+    terminology results, and whether a person accepted it. An envelope in a
+    format this build does not read is listed without one.
 
     The annotation's own provenance is read from its envelope rather than from a
     run record: the envelope already holds the model it was fitted with, the
@@ -854,7 +845,7 @@ def annotation_record(state: dict[str, Any], finding: dict[str, Any], *,
     record: dict[str, Any] = {
         "format": ANNOTATION_FORMAT, "sentence_id": identifier, "doc_id": doc,
         "paper_id": state.get("id"), "finding_id": finding["finding_id"], "kind": kind,
-        "envelope_format": envelope.get("format") or "camo-legacy",
+        "envelope_format": envelope.get("format"),
         "created": envelope.get("created"),
         "model": envelope.get("model"), "dependency": envelope.get("dependency"),
         "generation": generation_record(envelope["model"], "annotate")
@@ -880,18 +871,8 @@ def annotation_record(state: dict[str, Any], finding: dict[str, Any], *,
             rendering=envelope.get("rendering"), residue=envelope.get("residue"),
             metrics=envelope.get("metrics"))
     else:
-        result = envelope.get("result") or {}
-        record.update(
-            representation={"kind": "camo-record", "camo_record": copy.deepcopy(result.get("camo_record")),
-                            "graph": copy.deepcopy(result.get("graph"))},
-            validation={"valid": None, "checks": result.get("checks"), "fit": result.get("fit")},
-            terminology={"status": (result.get("grounding") or {}).get("status"),
-                         "selected_terms": sorted(term.get("id", "") for term
-                                                  in (result.get("grounding") or {}).get("selected_terms") or [])},
-            rendering=result.get("rosetta"), residue=None, metrics=None)
-        graph_id = (result.get("graph") or {}).get("id")
-        if graph_id and not record["statement_ids"]:
-            record["statement_ids"] = [graph_id]
+        record.update(representation=None, validation=None, terminology=None,
+                      rendering=None, residue=None, metrics=None)
     if with_drafts:
         record["drafts"] = copy.deepcopy(envelope.get("drafts") or [])
     return record

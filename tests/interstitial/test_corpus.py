@@ -371,16 +371,14 @@ def test_an_undated_revision_is_reported_as_a_gap_not_invented(tmp_path):
     assert history[0]["action"] == "generated"
 
 
-def test_a_legacy_camo_annotation_keeps_what_it_has(paper):
+def test_an_annotation_in_an_unread_format_has_no_history(paper):
     state, directory = paper
     corpus.register_extraction(state, directory)
     finding = state["findings"][0]
-    finding["annotation"] = {"revision": 0, "model": {"model": "claude-opus-5-5"},
-                             "created": "2026-11-22T09:00:00+00:00",
-                             "result": {"camo_record": {"edges": []}}}
+    finding["annotation"] = {"revision": 0, "created": "2026-11-22T09:00:00+00:00",
+                             "result": {"record": {}}}
     history = corpus.revisions(state, finding)
-    assert history[-1]["target"] == "annotation" and history[-1]["action"] == "fitted"
-    assert "keeps no draft history" in history[-1]["note"]
+    assert all(entry["target"] != "annotation" for entry in history)
 
 
 # --- coverage ------------------------------------------------------------------------------
@@ -535,24 +533,15 @@ def test_an_annotation_record_links_the_sentence_to_its_representation(paper):
                           include_text=False)["annotations"][0]["drafts"]
 
 
-def test_a_camo_annotation_exports_its_record_and_graph(paper):
+def test_an_annotation_in_an_unread_format_is_listed_without_a_representation(paper):
     state, directory = paper
-    state["schema"] = {"kind": "camo"}
     corpus.register_extraction(state, directory)
     finding = state["findings"][0]
     finding["review"] = "verified"
-    finding["annotation"] = {"revision": 0, "model": "claude-opus-5-5",
-                             "created": "2026-11-22T09:00:00+00:00",
-                             "result": {"camo_record": {"edges": [{"id": "e1"}]},
-                                        "graph": {"id": "camo:graph/1"},
-                                        "grounding": {"status": "complete", "selected_terms": []},
-                                        "rosetta": {"sentence": "Planting causes height."},
-                                        "checks": {"flags": []}}}
+    finding["annotation"] = {"revision": 0, "created": "2026-11-22T09:00:00+00:00",
+                             "result": {"record": {}}}
     record = corpus.records(state, directory, include_text=False)["annotations"][0]
-    assert record["kind"] == "camo" and record["representation"]["kind"] == "camo-record"
-    assert record["representation"]["camo_record"]["edges"][0]["id"] == "e1"
-    assert record["statement_ids"] == ["camo:graph/1"]
-    assert record["rendering"]["sentence"] == "Planting causes height."
+    assert record["envelope_format"] is None and record["representation"] is None
 
 
 def test_records_survive_a_paper_with_no_converted_text(tmp_path):

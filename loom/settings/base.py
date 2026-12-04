@@ -113,7 +113,9 @@ MEDIA_ROOT = BASE_DIR / "media"
 # enforced in the service layer so management commands cannot bypass them.
 MAX_PDF_UPLOAD_BYTES = _positive_env_int("LOOM_MAX_PDF_UPLOAD_MB", 2048) * 1024 * 1024
 MAX_RIS_UPLOAD_BYTES = _positive_env_int("LOOM_MAX_RIS_UPLOAD_MB", 10) * 1024 * 1024
-MAX_WORKBOOK_UPLOAD_BYTES = _positive_env_int("LOOM_MAX_WORKBOOK_UPLOAD_MB", 20) * 1024 * 1024
+MAX_WORKBOOK_UPLOAD_BYTES = (
+    _positive_env_int("LOOM_MAX_WORKBOOK_UPLOAD_MB", 20) * 1024 * 1024
+)
 MAX_BUNDLE_UPLOAD_BYTES = (
     _positive_env_int("LOOM_MAX_BUNDLE_UPLOAD_MB", 2048) * 1024 * 1024
 )

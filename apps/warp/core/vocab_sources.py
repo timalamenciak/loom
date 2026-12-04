@@ -67,7 +67,7 @@ class HttpCache:
                 request = urllib.request.Request(
                     url,
                     headers={
-                        "User-Agent": "EcoSKOS-helper/0.1 (https://github.com/timalamenciak/causalmosaic)",
+                        "User-Agent": "Loom-term-lookup/1 (https://github.com/timalamenciak/loom)",
                         "Accept": "application/json",
                     },
                 )

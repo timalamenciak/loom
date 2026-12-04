@@ -45,8 +45,8 @@ What the language is careful about:
   marking them `validated` only where a person accepted that annotation.
 
 The language is deliberately **independent of any knowledge graph schema**.
-Nothing here mentions CAMO or WARP; converting a record into either is
-`corpus_cnl_adapters.py`'s job, behind an adapter interface, so the controlled
+Nothing here mentions WARP; converting a record into it is
+`research/corpus_cnl_adapters.py`'s job, behind an adapter interface, so the controlled
 language can outlive a schema version.
 """
 from __future__ import annotations

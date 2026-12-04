@@ -22,7 +22,7 @@ Record types, and what each is for:
 | `documents.jsonl` | one paper: ids, DOI, content hashes, the text extraction version, the canonical text itself | the prose side, and the text every offset means |
 | `passages.jsonl` | one source passage: offsets, the article's own characters, the quotation it was located from | shared between every sentence that cites it |
 | `interstitial_sentences.jsonl` | one normalized sentence with its source passages, their surrounding context, its review state and its whole revision history | the parallel corpus record |
-| `annotations.jsonl` | one structured knowledge representation (WARP fragment or CAMO record) and what validated it | the target of the extraction task |
+| `annotations.jsonl` | one structured knowledge representation (a WARP fragment) and what validated it | the target of the extraction task |
 | `alignments.jsonl` | one semantic role of one sentence: which source characters became which sentence characters, and what was done to them | the transformation itself, which is what a symbolic rule is induced from |
 | `parses.jsonl` | one analysed text - an interstitial sentence, or a cited source passage - with every token's lemma, tag, dependency and morphology, and the sentence's tree, voice, arguments and more | the grammar, derived by a parser and never asserted |
 | `patterns.jsonl` | one representation of one sentence at one of six levels of abstraction, with its pattern id | shared ids are recurring structure: the candidates for an executable rule |

@@ -53,5 +53,5 @@ def default_data_dir() -> Path:
 
 
 def default_cache_dir() -> Path:
-    """The CAMO clone and the HTTP caches ($INTERSTITIAL_CACHE_DIR)."""
+    """The HTTP caches ($INTERSTITIAL_CACHE_DIR)."""
     return from_env(CACHE_DIR_ENV, work_dir() / "cache")

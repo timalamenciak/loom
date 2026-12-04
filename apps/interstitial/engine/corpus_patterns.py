@@ -240,17 +240,14 @@ def semantic_pattern(roles: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def ontology_terms(finding: dict[str, Any]) -> dict[str, Any]:
     """The ontology terms the annotation selected, and whether a person accepted it.
 
-    Read from the annotation envelope's grounding - WARP or legacy CAMO - and
-    never invented: a role is ontology-constrained only when a term the fit
+    Read from the annotation envelope's grounding and never invented: a role is ontology-constrained only when a term the fit
     actually selected has a label matching it.
     """
     envelope = finding.get("annotation")
     if not isinstance(envelope, dict):
         return {"terms": [], "status": None, "validated": False,
                 "reason": "this sentence has no annotation"}
-    grounding = envelope.get("grounding")
-    if grounding is None:
-        grounding = (envelope.get("result") or {}).get("grounding") or {}
+    grounding = envelope.get("grounding") or {}
     terms = [term for term in grounding.get("selected_terms") or []
              if term.get("id") and term.get("label")]
     accepted = (envelope.get("review") or {}).get("decision") == "accepted"

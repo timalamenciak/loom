@@ -18,7 +18,7 @@ an induced program you cannot read is not transparent.
 A rule's output is a **controlled sentence** (`corpus_cnl.py`). That is what
 makes the whole path deterministic and checkable: the rule produces controlled
 text, the grammar decides whether it is well formed, the typed record says what
-it claims, and the adapters convert it into CAMO or WARP. A rule that produces
+it claims, and the adapter converts it into WARP. A rule that produces
 something the grammar refuses has failed, loudly, at the point of failure.
 
 Three things this module will not do:
