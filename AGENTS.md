@@ -199,6 +199,58 @@ generic part of `apps/warp/core`, never in a group-specific branch.
 
 ---
 
+## ecoskos (EcoWeaver prototype vocabulary) and term gaps
+
+ecoskos is EcoWeaver's SKOS vocabulary of prototype terms: concepts we need that
+don't yet exist in an ontology. It lives in its own repo (ecoskos) and is the
+single source of truth. CURIE prefix `ecoskos:` expands to
+`https://w3id.org/ecoskos/ECOSKOS_` (OBO-style: ecoskos:0000003 <->
+https://w3id.org/ecoskos/ECOSKOS_0000003). Each release publishes `loom.json`:
+
+{ "scheme": IRI, "version": "0.3.0", "generated": ISO datetime,
+  "concepts": [ {
+    "id": "ecoskos:0000003", "iri": "https://w3id.org/ecoskos/ECOSKOS_0000003",
+    "label": str, "alt_labels": [str], "definition": str, "scope_note": str|null,
+    "status": "proposed"|"submitted"|"accepted"|"deprecated"|"rejected",
+    "deprecated": bool, "replaced_by": IRI|null,
+    "broader": [IRI], "exact_match": [IRI], "close_match": [IRI], "broad_match": [IRI],
+    "target_ontology": str|null,
+    "linked_issues": [URL],   # vocab-repo term request and/or upstream request
+    "created": date, "modified": date|null, "source": str|null } ] }
+
+Lifecycle: proposed -> submitted -> accepted (replaced_by = upstream IRI),
+or deprecated (replaced_by = another ecoskos term), or rejected (no replacement).
+replaced_by can chain (ecoskos -> ecoskos -> upstream); always resolve to the end.
+
+Interstitial-sentence workflow (where term gaps arise):
+source passage -> interstitial sentence (standalone: site, conditions, dose
+pulled in) -> controlled-language form -> structured statement whose slots
+are filled through node templates (e.g. taxon / quality / process / change).
+A gap is a phrase in the interstitial sentence that can't be grounded to a
+term for a specific node-template slot.
+
+Invariants for Loom:
+- Annotators FLAG gaps; curators MINT. Loom never mints ecoskos IRIs. It imports
+  ecoskos releases and sends batched term requests; minting happens in the
+  ecoskos repo.
+- A gap flag is anchored to (statement, slot, phrase span in the interstitial
+  sentence). The interstitial sentence is the context a curator reads, so it
+  is stored with the flag (snapshot, not only a reference).
+- Flags come from people or from the LLM grounding step. Both use the same
+  record, with `origin` set. LLM output never creates terms or proposals
+  silently.
+- Loom pins an ecoskos version (settings) and records which version each
+  statement was grounded against.
+- Concepts are never deleted. A concept missing from a newer release is an
+  import error.
+- Statements are never silently rewritten. Resolving a gap or replacing a
+  deprecated term is a logged, reversible action that keeps the original
+  value.
+- Annotators are undergraduates. Flagging must be one click with no form and
+  no SKOS jargon. Detailed modelling decisions belong to curators and node
+  templates, not annotators.
+- Existing ontology-term behaviour must keep working unchanged.
+
 ## Repo layout
 
 ```
@@ -244,6 +296,11 @@ python manage.py warp acquire --revision <tag>
 python manage.py warp approve <commit> [--default]
 python manage.py warp list|verify|show|groups
 python manage.py warp contract [--scripts]               # every group gets a form, binds, checks, round-trips
+
+# ecoskos releases (prototype terms; minted in the ecoskos repo, never here)
+python manage.py import_ecoskos --source <path-or-URL> --user <user> [--activate] [--dry-run]
+python manage.py ecoskos_sync [--apply --user <user>]       # after a release: minted requests, replacements
+python manage.py convert_legacy_gaps [--apply|--revert]     # stored plain-text values -> gap flags
 
 # The worker: document conversion, interstitial steps, whole-set WARP checks
 python manage.py process_jobs --watch                    # docker: the worker service

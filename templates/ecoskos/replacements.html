@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Release changes — {{ project.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}"><link rel="stylesheet" href="{% static 'css/gaps.css' %}">{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{% url 'project-detail' pk=project.pk %}">{{ project.name }}</a> / <a href="{% url 'ecoskos-queue' pk=project.pk %}">Term gaps</a></div>
+<h1>Release changes</h1>
+<p class="muted">Prototype terms in this project's annotations that the current ecoskos release accepted, retired or rejected. Accepted and retired terms are replaced by the term they now point to. Slots holding a rejected term are flagged as gaps again, not changed to another term.</p>
+{% for g in groups %}
+<section class="ap-section">
+  <h2>{{ g.label }} <span class="muted">{{ g.curie }} · {{ g.status }}</span></h2>
+  <p>{% if g.replacement %}Use <strong>{{ g.replacement.label }}</strong> <span class="muted">{{ g.replacement.id }}</span> instead.{% else %}No replacement: these slots become term gaps.{% endif %}</p>
+  <ul>{% for u in g.uses %}<li>{{ u.document|truncatechars:60 }} · {{ u.handle }} · {{ u.slot }}</li>{% endfor %}</ul>
+</section>
+{% empty %}
+<p>Nothing to change: no annotation uses a term this release accepted, retired or rejected.</p>
+{% endfor %}
+{% if groups %}
+  {% if plan is None %}
+  <a class="btn btn-secondary" href="?preview=1">Preview the changes</a>
+  {% else %}
+  <h2>What changes</h2>
+  <ul class="gq-preview">{% for c in plan %}<li>{{ c.document|truncatechars:50 }} · {{ c.slot }}: <del>{{ c.term }}</del> → <ins>{% if c.replacement %}{{ c.replacement.id }}{% else %}a term gap{% endif %}</ins></li>{% endfor %}</ul>
+  <form method="post">{% csrf_token %}<button class="btn btn-primary">Apply replacements</button></form>
+  {% endif %}
+{% endif %}
+<section class="ap-section">
+  <h2>Earlier runs</h2>
+  <ul class="gq-history">{% for r in runs %}
+    <li>ecoskos {{ r.release_version }}, {{ r.changes|length }} places, {{ r.at|date:"Y-m-d H:i" }}
+      {% if r.reverted_at %}<span class="muted">(undone)</span>{% else %}<form method="post" class="gq-inline">{% csrf_token %}<button name="revert" value="{{ r.pk }}" class="btn btn-secondary btn-sm">Undo</button></form>{% endif %}</li>
+  {% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

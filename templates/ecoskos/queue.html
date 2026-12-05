@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Term gaps — {{ project.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}"><link rel="stylesheet" href="{% static 'css/gaps.css' %}">{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{% url 'project-detail' pk=project.pk %}">{{ project.name }}</a></div>
+<div class="page-header">
+  <h1>Term gaps</h1>
+  <a class="btn btn-secondary" href="{% url 'ecoskos-requests' pk=project.pk %}">Term requests{% if pending %} ({{ pending }} to send){% endif %}</a>
+  <a class="btn btn-secondary" href="{% url 'ecoskos-replacements' pk=project.pk %}">Release changes</a>
+</div>
+<p class="muted">Phrases annotators or the model could not find a term for, gathered by slot type and wording. A cluster is ready when its phrases come from {{ threshold }} or more source documents.</p>
+
+<form method="get" class="gq-filters" aria-label="Filter clusters">
+  <label class="wf-field"><span class="wf-label">Slot type</span>
+    <select name="kind"><option value="">Any</option>{% for value, label in kinds %}<option value="{{ value }}"{% if chosen.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label class="wf-field"><span class="wf-label">Flagged by</span>
+    <select name="origin"><option value="">Anyone</option>{% for value, label in origins %}<option value="{{ value }}"{% if chosen.origin == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label class="wf-field"><span class="wf-label">Documents</span>
+    <select name="document" multiple size="3">{% for d in documents %}<option value="{{ d.pk }}"{% if d.pk in chosen.documents %} selected{% endif %}>{{ d.title|truncatechars:60 }}</option>{% endfor %}</select></label>
+  <label class="wf-field"><span class="wf-label">Show</span>
+    <select name="ready">
+      <option value="">All</option>
+      <option value="ready"{% if chosen.ready == "ready" %} selected{% endif %}>Ready</option>
+      <option value="waiting"{% if chosen.ready == "waiting" %} selected{% endif %}>Not ready yet</option>
+      <option value="priority"{% if chosen.ready == "priority" %} selected{% endif %}>Priority</option>
+    </select></label>
+  <button class="btn btn-secondary btn-sm">Filter</button>
+</form>
+
+<form method="post" action="{% url 'ecoskos-merge' pk=project.pk %}">
+  {% csrf_token %}
+  <table class="gq-table">
+    <caption class="sr-only">Open clusters</caption>
+    <thead><tr><th scope="col"><span class="sr-only">Merge</span></th><th scope="col">Phrases</th><th scope="col">Slot type</th><th scope="col">Documents</th><th scope="col">Flags</th><th scope="col">State</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><input type="checkbox" name="cluster" value="{{ row.cluster.pk }}" id="merge-{{ row.cluster.pk }}" aria-label="Choose “{{ row.variants|first }}” to merge"></td>
+        <td><a href="{% url 'ecoskos-cluster' pk=row.cluster.pk %}">{{ row.variants|join:" · " }}</a></td>
+        <td>{{ row.kind }}</td>
+        <td>{{ row.documents }}</td>
+        <td>{{ row.flags }}</td>
+        <td>{% if row.cluster.priority %}<span class="badge gq-priority">Priority</span> {% endif %}{% if row.ready %}<span class="badge gq-ready">Ready</span>{% else %}<span class="muted">Waiting</span>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="muted">No open term gaps match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if rows %}<button class="btn btn-secondary btn-sm">Merge the chosen clusters</button>{% endif %}
+</form>
+{% endblock %}

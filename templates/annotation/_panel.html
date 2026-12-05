@@ -1,4 +1,4 @@
-<section class="ap-section">
+{% load warp_forms %}<section class="ap-section">
   <h2>Statements</h2>
   {% for g in statement_groups %}
   <h3>{{ g.label }}</h3>
@@ -6,6 +6,7 @@
     <li><a href="#" hx-get="{% url 'annotation-statement' aset.pk s.pk %}" hx-target="#form-panel">
       <span class="badge badge-st-{{ s.status }}">{{ s.get_status_display }}</span>
       {% if s.validation.valid %}<span class="check-ok" title="Passes its check">✓</span>{% else %}<span class="check-bad" title="Does not pass its check yet">✗</span>{% endif %}
+      {% if s.validation.gaps %}<span class="badge badge-gap" title="Some terms are flagged for a curator; you can keep working">partially grounded</span>{% endif %}
       <code>{{ s.handle }}</code> {{ s.label|truncatechars:80 }}
       {% if s.rendering.text %}<span class="ap-rendering">{{ s.rendering.text }}</span>{% endif %}</a></li>{% endfor %}
   </ul>
@@ -14,7 +15,7 @@
 <section class="ap-section">
   <h2>Nodes {% if editable %}<button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'annotation-node-new' aset.pk %}" hx-target="#form-panel" data-with-span>+ New node</button>{% endif %}</h2>
   <ul class="ap-list">{% for n in nodes %}
-    <li><a href="#" hx-get="{% url 'annotation-node' aset.pk n.pk %}" hx-target="#form-panel"><code>{{ n.handle }}</code> {{ n.name }}</a>{% if n.template %} <span class="muted">({{ n.template }})</span>{% endif %}</li>{% empty %}
+    <li><a href="#" hx-get="{% url 'annotation-node' aset.pk n.pk %}" hx-target="#form-panel"><code>{{ n.handle }}</code> {{ n.name }}</a>{% if n|partially_grounded %} <span class="badge badge-gap" title="Some terms are flagged for a curator; you can keep working">partially grounded</span>{% endif %}{% if n.template %} <span class="muted">({{ n.template }})</span>{% endif %}</li>{% empty %}
     <li class="muted">None yet.</li>{% endfor %}
   </ul>
 </section>

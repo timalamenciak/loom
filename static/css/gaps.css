@@ -1,0 +1,15 @@
+/* The curators' term-gap pages. */
+.gq-filters { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: end; margin: .5rem 0 1rem; }
+.gq-table { width: 100%; border-collapse: collapse; margin-bottom: .6rem; }
+.gq-table th, .gq-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.gq-ready { background: #d1fae5; color: #065f46; }
+.gq-priority { background: #fef3c7; color: #92400e; }
+.gq-flags, .gq-preview, .gq-history, .gq-requests { list-style: none; padding: 0; }
+.gq-flags li, .gq-requests li { padding: .4rem 0; border-bottom: 1px solid var(--border); }
+.gq-flags .muted, .gq-note { display: block; font-size: .85rem; margin-left: 1.6rem; }
+.gq-flags mark { background: #fef08a; padding: 0 .1rem; }
+.gq-candidates, .gq-results { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; }
+.gq-inline { display: inline-flex; gap: .4rem; align-items: center; }
+.gq-refused { color: #9a3412; }
+.gq-preview del { color: #9a3412; }
+.gq-preview ins { color: #065f46; text-decoration: none; font-weight: 600; }

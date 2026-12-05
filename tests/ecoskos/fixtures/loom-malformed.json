@@ -1,0 +1,52 @@
+{
+  "scheme": "https://w3id.org/ecoskos",
+  "version": "0.4.0",
+  "generated": "yesterday",
+  "concepts": [
+    {
+      "id": "ecoskos:0000001",
+      "iri": "https://w3id.org/ecoskos/ECOSKOS_0000001",
+      "label": "seed rain density",
+      "alt_labels": [],
+      "definition": "Test definition of seed rain density.",
+      "scope_note": null,
+      "status": "maybe",
+      "deprecated": false,
+      "replaced_by": null,
+      "broader": [],
+      "exact_match": [],
+      "close_match": [],
+      "broad_match": [],
+      "target_ontology": "ENVO",
+      "linked_issues": [],
+      "created": "2026-01-10",
+      "modified": null,
+      "source": null
+    },
+    {
+      "id": "ecoskos:0000002",
+      "iri": "https://w3id.org/ecoskos/ECOSKOS_9999999",
+      "label": "canopy gap age",
+      "alt_labels": [
+        "gap age"
+      ],
+      "definition": "Test definition of canopy gap age.",
+      "scope_note": null,
+      "status": "submitted",
+      "deprecated": false,
+      "replaced_by": null,
+      "broader": [],
+      "exact_match": [],
+      "close_match": [],
+      "broad_match": [],
+      "target_ontology": null,
+      "linked_issues": [
+        "https://github.com/example/ecoskos/issues/2"
+      ],
+      "created": "2026-01-10",
+      "modified": "2026-03-01",
+      "source": null
+    }
+  ],
+  "extra": 1
+}

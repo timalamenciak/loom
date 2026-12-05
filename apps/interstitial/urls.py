@@ -61,6 +61,14 @@ urlpatterns = [
         name="interstitial-api-finding",
     ),
     re_path(
+        PAPER + r"/terms$", views.TermsApi.as_view(), name="interstitial-api-terms"
+    ),
+    re_path(
+        PAPER + r"/findings/(?P<finding_id>[^/]+)/(?P<action>term|gap)$",
+        views.FindingTermApi.as_view(),
+        name="interstitial-api-finding-term",
+    ),
+    re_path(
         PAPER + r"/(?P<step>[a-z]+)$",
         views.StartApi.as_view(),
         name="interstitial-api-start",

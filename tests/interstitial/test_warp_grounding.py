@@ -127,7 +127,9 @@ def test_prefix_mismatch_is_refused_for_the_target(tmp_path, warp_schema):
     taxon = [c for c in result["concepts"] if c["concept"]["label"] == "Alliaria petiolata"]
     assert all(c["decision"]["action"] == "hold" for c in taxon)
     assert any("prefix ENVO not allowed" in p for p in taxon[0]["problems"])
-    assert result["node_definitions"] == []
+    # The held taxon is a gap in its own variable; the rest stays grounded.
+    fillers = {f["var"]: f["value"] for f in result["node_definitions"][0]["fillers"]}
+    assert fillers["action"] == "ELMO:9000001" and fillers["taxon"].startswith("TODO:gap-")
     assert result["status"] == "needs_review"
     eligible = {c["id"]: c["ineligible"] for c in taxon[0]["search"]["candidates"]}
     assert eligible["NCBITaxon:9000002"] == [] and eligible["ENVO:9000003"]
@@ -145,22 +147,45 @@ def test_missing_definition_holds_except_for_taxa(tmp_path, warp_schema):
     assert taxon["decision"]["action"] == "match"  # NCBITaxon record without a definition
 
 
-def test_no_match_proposes_a_draft_only_where_the_target_allows(tmp_path, warp_schema):
+def test_no_match_is_a_gap_never_a_proposal(tmp_path, warp_schema):
     records = {k: v for k, v in RECORDS.items() if k not in ("hand-pulling", "ontario")}
     choose = lambda label, item: ("propose", "") if label in ("hand-pulling", "Ontario") \
         else BEST.get(label.lower(), ("hold", ""))
     grounder, _ = make(tmp_path, warp_schema, choose=choose, gateway=FakeGateway(records))
     result = grounder.ground(FINDING)
-    assert [p["id"] for p in result["proposals"]] == ["place:ontario"]
-    proposal = result["proposals"][0]
-    assert proposal["status"] == "draft" and proposal["review"] == "pending"
-    assert proposal["occurrences"][0]["finding_id"] == "f1"
-    action = next(c for c in result["concepts"] if c["concept"]["label"] == "hand-pulling")
-    assert action["decision"]["action"] == "hold"
-    assert "accepts no local term" in action["decision"]["reason"]
+    assert result["proposals"] == []
+    for label in ("hand-pulling", "Ontario"):
+        decided = next(c for c in result["concepts"] if c["concept"]["label"] == label)
+        assert decided["decision"]["action"] == "hold"
+        assert "definition" not in decided["decision"]
+    gaps = {g["label"]: g for g in result["gaps"]}
+    assert set(gaps) == {"hand-pulling", "Ontario"}
+    assert gaps["hand-pulling"]["node"] == "node:h1"
+    assert gaps["hand-pulling"]["target"]["path"] == "template:intervention_involving_taxon.action"
+    assert SENTENCE[gaps["hand-pulling"]["start"]:gaps["hand-pulling"]["end"]] == "Hand-pulling"
+    assert gaps["Ontario"]["node"] is None
     unresolved = {u["label"]: u for u in result["unresolved"]}
     assert unresolved["hand-pulling"]["lookup_complete"] is True
-    assert unresolved["Ontario"]["proposal"] == "place:ontario"
+    assert unresolved["Ontario"]["gap"] == gaps["Ontario"]["key"]
+    # Only the missing variable is a gap: the taxon is grounded as usual.
+    definition = next(d for d in result["node_definitions"] if d["node"] == "node:h1")
+    assert definition["fillers"] == [
+        {"var": "action", "value": "TODO:gap-" + gaps["hand-pulling"]["key"], "label": "hand-pulling"},
+        {"var": "taxon", "value": "NCBITaxon:9000002", "label": "Alliaria petiolata"}]
+
+
+def test_a_gap_keeps_the_candidates_seen_with_scores(tmp_path, warp_schema):
+    choose = lambda label, item: ("hold", "") if label == "population density" \
+        else BEST.get(label.lower(), ("hold", ""))
+    grounder, _ = make(tmp_path, warp_schema, choose=choose)
+    result = grounder.ground(FINDING)
+    density = next(g for g in result["gaps"] if g["label"] == "population density")
+    assert density["node"] == "node:h2"
+    assert density["candidates"] and all("score" in c for c in density["candidates"])
+    assert density["candidates"][0]["score"] >= density["candidates"][-1]["score"]
+    assert "PATO:9000004" not in {c["id"] for c in density["candidates"]}  # obsolete
+    again, _ = make(tmp_path / "again", warp_schema, choose=choose)
+    assert [g["key"] for g in again.ground(FINDING)["gaps"]] == [g["key"] for g in result["gaps"]]
 
 
 def test_service_failure_is_not_evidence_of_absence(tmp_path, warp_schema):
@@ -172,7 +197,9 @@ def test_service_failure_is_not_evidence_of_absence(tmp_path, warp_schema):
     assert all(u["lookup_complete"] is False for u in result["unresolved"])
     assert any("incomplete" in c["decision"]["reason"] for c in result["concepts"])
     assert result["node_drafts"][1]["entity_term"] == "population density of Alliaria petiolata"
-    assert result["node_definitions"] == []
+    # Every variable is a gap of its own; the definitions hold placeholders.
+    assert all(f["value"].startswith("TODO:gap-")
+               for d in result["node_definitions"] for f in d["fillers"])
 
 
 def test_cached_retry_makes_no_new_calls(tmp_path, warp_schema):

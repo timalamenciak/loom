@@ -18,12 +18,17 @@ The flow for one reviewed finding:
    register in the snapshot). Obsolete records are dropped; candidates outside
    the target's prefixes, of the wrong kind, or without a definition (taxa
    excepted) are marked ineligible.
-3. `reconcile` stage (model), then `guard` (code): match, local, propose or
-   hold, with the target's rules enforced after the model.
+3. `reconcile` stage (model), then `guard` (code): match, local or hold,
+   with the target's rules enforced after the model. The model never
+   proposes a term: a "propose" decision is held like any other gap.
 4. Drafts: a `CausalNode` per planned node (entity_term from a grounded filler
-   or the source's words where the slot allows text), a `NodeDefinition` only
-   when every variable of its template is grounded, local-term proposals
-   (never published), and the unresolved concepts with why.
+   or the source's words where the slot allows text), a `NodeDefinition` when
+   every variable of its template is either grounded or a gap, and the
+   unresolved concepts with why. Each unresolved concept is a **gap** at its
+   own slot (one template variable, never the whole node): a stable key, the
+   phrase and its characters in the sentence, and the best candidates seen
+   with their scores. The slot holds the placeholder `TODO:gap-<key>`, which
+   WARP accepts; Loom records the gap as a flag for a curator.
 
 Targets, prefixes, eligibility and `check_identifiers` live in
 `apps.warp.core.warp_identifiers`; the lookups in `apps.warp.core.warp_terms`.
@@ -36,7 +41,6 @@ decision does, so a recheck refits only when the terminology actually moved.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -46,10 +50,10 @@ from apps.warp.core.policy import SLOT_TARGETS
 from apps.warp.core.vocab_sources import (
     digest,
     normalize,
+    rank,
     write_json,
 )
 from apps.warp.core.warp_identifiers import (
-    LOCAL_PREFIXES,
     PrefixMap,
     Register,
     Target,
@@ -60,7 +64,10 @@ from apps.warp.core.warp_identifiers import (
 )
 from apps.warp.core.warp_terms import TargetedGateway
 
-GROUNDING_VERSION = "warp-grounding/3"
+# /4: gaps at their slots (TODO:gap-<key> placeholders and `gaps`), and no
+# local-term proposals.
+GROUNDING_VERSION = "warp-grounding/4"
+GAP_CANDIDATES = 5
 
 
 def guard(concept: dict[str, Any], decision: dict[str, Any], search: dict[str, Any],
@@ -101,17 +108,33 @@ def guard(concept: dict[str, Any], decision: dict[str, Any], search: dict[str, A
     return decision, problems
 
 
-def proposal(concept: dict[str, Any], decision: dict[str, Any], target: Target,
-             finding_id: str) -> dict[str, Any]:
-    """A draft local term, per WARP's register format. Never published here."""
-    prefix = "term" if target.needs == "class" else ("place" if "place" in target.allowed_prefixes else "concept")
-    slug = re.sub(r"[^a-z0-9]+", "_" if prefix == "term" else "-", concept["label"].lower()).strip("_-")
-    return {"status": "draft", "review": "pending", "id": f"{prefix}:{slug}",
-            "kind": LOCAL_PREFIXES[prefix], "label": concept["label"],
-            "definition": decision.get("definition") or concept.get("definition", ""),
-            "broader": decision.get("broader") or None, "target": target.path,
-            "upstream": {"status": "to_request" if prefix == "term" else "not_checked"},
-            "occurrences": [{"finding_id": finding_id, "evidence_text": concept.get("evidence_text")}]}
+def gap_placeholder(key: str) -> str:
+    return "TODO:gap-" + key
+
+
+def gap(finding: dict[str, Any], record: dict[str, Any], node: str | None) -> dict[str, Any]:
+    """One phrase that could not be grounded for one slot: what a curator
+    needs, and nothing the model made up (no definition, no new term)."""
+    concept, sentence = record["concept"], finding["sentence"]
+    phrase = concept.get("evidence_text") or concept["label"]
+    start = sentence.lower().find(phrase.lower()) if phrase else -1
+    target = record["target"]
+    scored = []
+    for candidate in (record.get("search") or {}).get("candidates") or []:
+        score = rank(concept["label"], candidate.get("label") or "", candidate.get("synonyms") or ())
+        scored.append({"id": candidate.get("id"), "label": candidate.get("label"),
+                       "provider": candidate.get("provider"), "score": round(score, 3),
+                       "ineligible": candidate.get("ineligible") or []})
+    scored.sort(key=lambda c: -c["score"])
+    return {"key": digest({"finding": finding["finding_id"], "node": node or "",
+                           "target": target["path"], "label": concept["label"]})[:16],
+            "node": node, "target": target, "label": concept["label"],
+            "start": start if start >= 0 else None,
+            "end": start + len(phrase) if start >= 0 else None,
+            "searches": [concept["label"], *(concept.get("synonyms") or [])],
+            "candidates": scored[:GAP_CANDIDATES],
+            "why": "; ".join(record.get("problems") or []) or (record.get("decision") or {}).get("reason", "held"),
+            "lookup_complete": record.get("lookup_complete", False)}
 
 
 # --- the grounder -----------------------------------------------------------------------
@@ -245,11 +268,18 @@ class WarpGrounder:
             decisions = {row["item_id"]: row for row in rows}
             if len(rows) != len(to_decide) or set(decisions) != {str(i) for i, _ in to_decide}:
                 raise ValueError("Term reconciliation returned missing, duplicate or unknown item IDs")
-        selected, proposals, unresolved = {}, [], []
+        selected, unresolved, gaps = {}, [], []
         for i, (record, decided) in enumerate(pending):
             concept = record["concept"]
             if decided is not None:
                 decision, problems = guard(concept, decisions[str(i)], record["search"], decided, self.prefixes)
+                if decision["action"] not in ("match", "local"):
+                    # The model never proposes a term or a definition: a phrase
+                    # nothing fits is a gap, flagged for a curator.
+                    decision = {k: v for k, v in decision.items() if k not in ("definition", "broader")}
+                if decision["action"] == "propose":
+                    decision.update(action="hold", reason=(decision.get("reason") or "") +
+                                    "; no term fits: flagged for a curator, not proposed")
                 record.update(decision=decision, problems=problems)
             decision = record["decision"]
             record["lookup_complete"] = bool(record.get("search")) and not record["search"]["errors"]
@@ -259,20 +289,19 @@ class WarpGrounder:
                                                                      "provider", "ontology", "kind",
                                                                      "source_url", "retrieval_url")}
                 record["value"] = chosen["id"]
-            elif decision["action"] == "propose" and decided is not None:  # held items have no target
-                proposals.append(proposal(concept, decision, decided, finding_id))
-                record["proposal"] = proposals[-1]["id"]
+            owner = record.get("owner")
             if "value" not in record:
+                gaps.append(gap(finding, record, owner["handle"] if owner is not None else None))
+                record["gap"] = gaps[-1]["key"]
                 unresolved.append({"label": concept["label"], "target": record["target"]["path"],
-                                   "why": "; ".join(record.get("problems") or []) or decision.get("reason", "held"),
-                                   "lookup_complete": record["lookup_complete"],
-                                   "proposal": record.get("proposal")})
+                                   "why": gaps[-1]["why"], "lookup_complete": record["lookup_complete"],
+                                   "gap": record["gap"]})
                 warnings.append(f"Unresolved: {concept['label']} ({record['target']['path']})")
             warnings += [f"Lookup error for {concept['label']}: {e}" for e in (record.get("search") or {}).get("errors", [])]
-            owner = record.get("owner")
             if owner is not None:
                 owner["fillers"].append({"var": concept["var"], "label": concept["label"],
-                                         "value": record.get("value"), "target": record["target"]["path"]})
+                                         "value": record.get("value"), "target": record["target"]["path"],
+                                         "gap": record.get("gap")})
         node_drafts, definitions = [], []
         for entry in nodes:
             warnings += [f"{entry['label']}: {p}" for p in entry["problems"]]
@@ -286,13 +315,15 @@ class WarpGrounder:
             node_drafts.append(draft)
             if entry["template"]:
                 names = [v["name"] for v in self.schema.templates[entry["template"]].get("vars") or []]
-                filled = {f["var"]: f for f in entry["fillers"] if f["value"]}
+                # A gap holds its own variable, so the rest of the node is kept.
+                filled = {f["var"]: {**f, "value": f["value"] or gap_placeholder(f["gap"])}
+                          for f in entry["fillers"] if f["value"] or f.get("gap")}
                 if set(names) <= set(filled):
                     definitions.append({"node": entry["handle"], "template": entry["template"],
                                         "fillers": [{"var": n, "value": filled[n]["value"],
                                                      "label": filled[n]["label"]} for n in names]})
                 else:
-                    entry["problems"].append("template variables not all grounded: " +
+                    entry["problems"].append("template variables not planned: " +
                                              ", ".join(n for n in names if n not in filled))
         slot_values = [{"target": r["target"]["path"], "label": r["concept"]["label"], "value": r["value"]}
                        for r, _ in pending if r.get("owner") is None and r.get("value")]
@@ -301,8 +332,8 @@ class WarpGrounder:
         result = {"version": GROUNDING_VERSION, "status": "needs_review" if warnings else "complete",
                   "warnings": warnings, "plan": plan, "nodes": nodes, "node_drafts": node_drafts,
                   "node_definitions": definitions, "slot_values": slot_values,
-                  "selected_terms": list(selected.values()), "proposals": proposals,
-                  "unresolved": unresolved, "concepts": [r for r, _ in pending], "calls": calls,
+                  "selected_terms": list(selected.values()), "proposals": [],
+                  "unresolved": unresolved, "gaps": gaps, "concepts": [r for r, _ in pending], "calls": calls,
                   "retrievals": list(getattr(getattr(self.gateway, "http", None), "log", []) or [])}
         write_json(self.directory / "audits" / (digest({"finding_id": finding_id, "sentence": sentence}) + ".json"),
                    result)

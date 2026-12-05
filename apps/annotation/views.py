@@ -9,6 +9,7 @@ write goes through services.py. Nothing here names a predicate group.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -34,9 +35,10 @@ from apps.projects.models import (
 from apps.projects.policies import assignment_is_editable, require_annotation_assignment
 from apps.projects.services import return_notes
 from apps.projects.sessions import open_session
+from apps.warp import terms
 from apps.warp.core import binding, formspec, policy, warp_identifiers
 
-from . import checking, forms, fragments, graph, services, terms, workbook
+from . import checking, forms, fragments, graph, services, workbook
 from .models import AnnotationSet, Node, Statement, SupportingRecord
 
 CHANGED = "loom-set-changed"  # the HX-Trigger event the panel reloads on
@@ -716,6 +718,25 @@ class TermSelectView(LoginRequiredMixin, View):
         return JsonResponse({"ok": True})
 
 
+class GapFlagView(LoginRequiredMixin, View):
+    """POST {target, phrase, note, searches, candidates}: flag a phrase no term
+    fits. Returns the placeholder the slot holds until it is resolved."""
+
+    def post(self, request, set_pk):
+        aset = _set(request, set_pk, write=True)
+        data = {key: request.POST.get(key, "") for key in ("target", "phrase", "note")}
+        for key in ("searches", "candidates"):
+            try:
+                data[key] = json.loads(request.POST.get(key) or "[]")
+            except ValueError:
+                return JsonResponse({"errors": {key: "not JSON"}}, status=400)
+        try:
+            made = services.flag_gap(aset, request.user, data)
+        except services.Invalid as invalid:
+            return JsonResponse({"errors": invalid.errors}, status=400)
+        return JsonResponse({"key": made.key, "placeholder": made.placeholder})
+
+
 # ── WARP's checks of the whole set, submission, export ──────────────────────
 
 
@@ -771,7 +792,13 @@ class ExportView(LoginRequiredMixin, View):
         aset = _set(request, set_pk)
         gold_only = request.GET.get("gold") == "1"
         try:
-            payload, name = checking.export(aset, request.user, gold_only=gold_only)
+            payload, name = checking.export(
+                aset,
+                request.user,
+                gold_only=gold_only,
+                unresolved=request.GET.get("unresolved") == "1",
+                replacements=request.GET.get("replacements") == "1",
+            )
         except checking.ExportError as exc:
             return render(
                 request,

@@ -131,6 +131,7 @@
       </div>
     </div>
     <a href="{% url 'project-members' project.pk %}" class="btn btn-secondary">Members</a>
+    <a href="{% url 'ecoskos-queue' project.pk %}" class="btn btn-secondary">Term gaps</a>
     <div class="menu" x-data="{ open: false }" @keydown.escape="open = false" @click.outside="open = false">
       <button type="button" class="btn btn-secondary" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
         Download<span class="menu-caret" aria-hidden="true">▼</span>

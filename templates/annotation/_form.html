@@ -1,4 +1,4 @@
-{% load warp_forms %}<div class="wf-form" data-terms-url="{{ terms_url }}" data-select-url="{% url 'annotation-term-select' aset.pk %}">
+{% load warp_forms %}<div class="wf-form" data-terms-url="{{ terms_url }}" data-select-url="{% url 'annotation-term-select' aset.pk %}" data-gap-url="{% url 'annotation-gap-flag' aset.pk %}">
   <div class="wf-head">
     <h3>{{ title }}</h3>
     <button type="button" class="wf-close" onclick="document.getElementById('form-panel').innerHTML=''" title="Close">×</button>

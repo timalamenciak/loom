@@ -27,3 +27,11 @@ def problem(item):
 def term_target(field):
     """The term-lookup target of a term field: `<Class>.<slot>`."""
     return f"{field.owner}.{field.name}"
+
+
+@register.filter
+def partially_grounded(node):
+    """Whether a node's values hold a flagged gap (TODO:gap-<key>)."""
+    from apps.ecoskos.gaps import partially_grounded as holds_gap
+
+    return holds_gap(node.record, node.definition)

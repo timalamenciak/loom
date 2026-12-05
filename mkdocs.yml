@@ -23,6 +23,7 @@ nav:
       - Interstitial sentences: user-guide/interstitial.md
       - After submission: user-guide/after-submission.md
       - Review submitted work: user-guide/reviewing.md
+      - Curate term gaps: user-guide/term-gaps.md
       - Run a project: user-guide/project-admin.md
       - Troubleshooting: user-guide/troubleshooting.md
       - Glossary: user-guide/glossary.md
@@ -33,6 +34,7 @@ nav:
       - Development: development.md
       - Architecture: architecture.md
       - Data model: data-model.md
+      - ecoskos: ecoskos.md
       - Interstitial workflow:
           - Overview: interstitial/README.md
           - Parallel corpus: interstitial/CORPUS.md

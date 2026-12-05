@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}When you can’t find a term — Loom{% endblock %}
+{% block content %}
+<div class="page-header"><h1>When you can’t find a term</h1></div>
+<div style="max-width:640px">
+  <h2 style="margin-top:0">Flag it and move on</h2>
+  <p>If nothing in the list fits the words in the paper, choose <strong>Can’t find a term, flag it</strong>. That is all you need to do. Your statement saves as it is and you can keep working. A curator looks at every flag later. If you want, add a short note for them.</p>
+  <p>Don’t pick a term that is nearly right just to fill the box. A flag is more useful than a wrong term.</p>
+  <p>Flag the smallest piece you can’t find. For example, if the plant has a term but its trait doesn’t, flag only the trait.</p>
+
+  <h2>“Prototype term”</h2>
+  <p>A term with this badge is new. It was made by the EcoWeaver team because no ontology had it yet. You can use it like any other term. Point at it or focus it to read what it means and when to use it.</p>
+
+  <h2>“Use X instead”</h2>
+  <p>Some terms have been replaced by a better one. When you search for an old term, the list shows the term to use instead. Choosing that row puts in the new term, so you don’t have to look it up again.</p>
+
+  <p class="muted"><a href="{% url 'docs-index' %}">All help pages</a></p>
+</div>
+{% endblock %}

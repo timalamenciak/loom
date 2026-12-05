@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Term requests — {{ project.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}"><link rel="stylesheet" href="{% static 'css/gaps.css' %}">{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{% url 'project-detail' pk=project.pk %}">{{ project.name }}</a> / <a href="{% url 'ecoskos-queue' pk=project.pk %}">Term gaps</a></div>
+<h1>Term requests</h1>
+<p class="muted">Each request becomes an issue in the ecoskos repository, where the term is made. Loom does not make terms.</p>
+{% if pending %}
+  {% if can_send %}
+  <form method="post">{% csrf_token %}<button class="btn btn-primary">Open {{ pending|length }} issue{{ pending|length|pluralize }}</button></form>
+  {% else %}
+  <p>No GitHub token is set, so the issues are opened by hand: download the text of the issues and the commands to run once they are open.</p>
+  <p><a class="btn btn-secondary" href="{% url 'ecoskos-export' pk=project.pk kind='md' %}">Issues (Markdown)</a>
+     <a class="btn btn-secondary" href="{% url 'ecoskos-export' pk=project.pk kind='sh' %}">Commands (shell)</a></p>
+  {% endif %}
+{% endif %}
+<ul class="gq-requests">
+{% for r in requests %}
+  <li>
+    <strong>{{ r.label }}</strong> <span class="muted">for {{ r.target_ontology|default:"any ontology" }}, under {{ r.nearest_upstream }}</span>
+    <p>{{ r.definition }}</p>
+    {% if r.issue_url %}<a href="{{ r.issue_url }}">{{ r.issue_url }}</a>
+    {% else %}
+    <form method="post" class="gq-inline">{% csrf_token %}
+      <input type="hidden" name="issue_for" value="{{ r.pk }}">
+      <label>Issue address <input type="url" name="url" required></label>
+      <button class="btn btn-secondary btn-sm">Record</button>
+    </form>
+    {% endif %}
+    <a href="{% url 'ecoskos-cluster' pk=r.cluster.pk %}" class="muted">the cluster</a>
+  </li>
+{% empty %}<li class="muted">No terms requested yet.</li>
+{% endfor %}
+</ul>
+{% endblock %}

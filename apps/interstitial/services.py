@@ -19,6 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
+from apps.ecoskos import gaps, picker
 from apps.interstitial.engine.review_service import (
     NO_JUDGE,
     OPTIONAL_PARTS,
@@ -30,7 +31,7 @@ from apps.projects.policies import (
     assignment_is_editable,
     require_annotation_assignment,
 )
-from apps.warp import pins
+from apps.warp import pins, terms
 
 from . import endpoints
 from .models import InterstitialJob, InterstitialPaper
@@ -68,6 +69,10 @@ def build_service(**overrides) -> ReviewService:
     options.update(overrides)
     service = ReviewService(**options)
     service.config_source = None if "config" in overrides else endpoints.model_config
+    # What exports do with term gaps and prototype terms.
+    from apps.ecoskos import export as ecoskos_export
+
+    service.export_terms = ecoskos_export.for_interstitial
     return service
 
 
@@ -351,6 +356,241 @@ def audit(user, action, paper, diff=None):
     )
 
 
+# ── Terms and gaps (the reviewer's picker) ───────────────────────────────────
+
+
+def _paper_state(paper: InterstitialPaper):
+    service = get_service()
+    state = service.read(paper.identifier)
+    warp = service.warp_of(state)
+    if warp is None:
+        raise ServiceError(503, "WARP is not loaded.")
+    return service, state, warp
+
+
+def _finding(state, finding_id):
+    for finding in state.get("findings") or []:
+        if finding["finding_id"] == finding_id:
+            return finding
+    raise ServiceError(404, "Unknown sentence.")
+
+
+def _require_editable(paper: InterstitialPaper):
+    if paper.assignment is None or not assignment_is_editable(paper.assignment):
+        raise ServiceError(
+            409,
+            "This assignment is submitted or reviewed; it is read-only "
+            "unless a reviewer returns it.",
+        )
+
+
+def lookup_terms(paper: InterstitialPaper, target: str, query: str, online: bool):
+    """The shared term lookup (apps.warp.terms), for this paper's release."""
+    _, _, warp = _paper_state(paper)
+    try:
+        return terms.lookup(warp.schema, target, query, online=online)
+    except LookupError as exc:
+        raise ServiceError(400, str(exc))
+
+
+def _node_slot(warp, state, finding, node: str, var: str) -> tuple[str, str]:
+    """(the template variable's target path, what the variable holds now)."""
+    envelope = finding.get("annotation") or {}
+    records = (envelope.get("fragment") or {}).get("records") or {}
+    definition = next(
+        (d for d in records.get("node_definitions") or [] if d.get("node") == node),
+        None,
+    )
+    planned: dict = next(
+        (
+            n
+            for n in (envelope.get("grounding") or {}).get("nodes") or []
+            if n.get("handle") == node
+        ),
+        {},
+    )
+    template = (definition or {}).get("template") or planned.get("template")
+    if not template:
+        raise ServiceError(400, f"{node} has no node template.")
+    current = next(
+        (
+            f.get("value") or ""
+            for f in (definition or {}).get("fillers") or []
+            if f.get("var") == var
+        ),
+        "",
+    )
+    return f"template:{template}.{var}", current
+
+
+def choose_term(paper: InterstitialPaper, user, finding_id: str, body: dict):
+    """Put a term the reviewer chose into one template variable of a node. A
+    prototype term goes in as its placeholder, with its IRI and release
+    version recorded among the grounding's chosen terms."""
+    _require_editable(paper)
+    _, state, warp = _paper_state(paper)
+    finding = _finding(state, finding_id)
+    node, var = str(body.get("node") or ""), str(body.get("var") or "")
+    path, before = _node_slot(warp, state, finding, node, var)
+    value, label = str(body.get("id") or ""), str(body.get("label") or "")
+    if not value:
+        raise ServiceError(400, "Choose a term.")
+    curie = picker.curie_of(value)
+    if curie:
+        try:
+            chosen = picker.selection(curie)
+        except LookupError as exc:
+            raise ServiceError(400, str(exc))
+        label = chosen["label"]
+    else:
+        chosen = {
+            "id": value,
+            "label": label,
+            "source": str(body.get("provider") or ""),
+        }
+    chosen["target"] = path
+    result = perform(
+        paper,
+        user,
+        "correct_annotation",
+        finding_id,
+        {
+            "version": body.get("version"),
+            "corrections": [{"node": node, "var": var, "value": value, "label": label}],
+            "note": f"term chosen for {node} {var}",
+        },
+        selected=[chosen],
+    )
+    for key in gaps.keys_in(before):
+        for made in gaps.GapFlag.objects.filter(key=key):
+            gaps.resolve(made, user, value)
+    return result
+
+
+def node_definition(paper: InterstitialPaper, finding_id: str, node: str):
+    """(the node's definition in a sentence's annotation or None, whether the
+    annotation has that node at all)."""
+    _, state, _ = _paper_state(paper)
+    finding = _finding(state, finding_id)
+    records = ((finding.get("annotation") or {}).get("fragment") or {}).get(
+        "records"
+    ) or {}
+    known = any(n.get("id") == node for n in records.get("nodes") or [])
+    found = next(
+        (d for d in records.get("node_definitions") or [] if d.get("node") == node),
+        None,
+    )
+    return found, known
+
+
+def curate(
+    paper: InterstitialPaper,
+    user,
+    finding_id: str,
+    corrections: list,
+    *,
+    selected=(),
+    note: str = "",
+):
+    """A curator's correction of one sentence's annotation (apps.ecoskos
+    .curation). Unlike a reviewer's, it applies to a submitted paper too: it
+    decides gap flags across papers. It is a manual edit like any other: the
+    earlier fragment is kept, and the sentence must be accepted again."""
+    service = get_service()
+    state = service.read(paper.identifier)
+    with acting(user):
+        result = service.correct_annotation(
+            paper.identifier,
+            finding_id,
+            {
+                "version": state["version"],
+                "corrections": corrections,
+                "note": note,
+            },
+            by=display_name(user),
+            selected=list(selected),
+        )
+    audit(
+        user,
+        "interstitial.curate",
+        paper,
+        {"version": result.get("version"), "finding": finding_id, "note": note},
+    )
+    return result
+
+
+def flag_gap(paper: InterstitialPaper, user, finding_id: str, body: dict):
+    """One click: the phrase no term fits, at its own slot (a node's template
+    variable, or a statement slot). A node variable then holds the flag's
+    placeholder. Returns {state, flag, placed}."""
+    _require_editable(paper)
+    _, state, warp = _paper_state(paper)
+    finding = _finding(state, finding_id)
+    node, var = str(body.get("node") or ""), str(body.get("var") or "")
+    if node:
+        path, current = _node_slot(warp, state, finding, node, var)
+    else:
+        path, current = str(body.get("target") or ""), ""
+    try:
+        slot = terms.target(warp.schema, path)
+    except LookupError as exc:
+        raise ServiceError(400, str(exc))
+    sentence, source = gaps.sentence_context(finding)
+    try:
+        made = gaps.flag(
+            user=user,
+            workflow="interstitial",
+            assignment=paper.assignment,
+            slot_path=slot.path,
+            slot_type=slot.as_dict(),
+            phrase=str(body.get("phrase") or ""),
+            sentence=sentence,
+            source_span=source,
+            note=str(body.get("note") or ""),
+            searches=body.get("searches") or [],
+            candidates=body.get("candidates") or [],
+            paper=paper,
+            finding_id=finding_id,
+            node_handle=node,
+        )
+    except ValueError as exc:
+        raise ServiceError(400, str(exc))
+    placed, result = False, None
+    if node and made.key not in gaps.keys_in(current):
+        try:
+            result = perform(
+                paper,
+                user,
+                "correct_annotation",
+                finding_id,
+                {
+                    "version": body.get("version"),
+                    "corrections": [
+                        {
+                            "node": node,
+                            "var": var,
+                            "value": made.placeholder,
+                            "label": made.phrase,
+                        }
+                    ],
+                    "note": f"gap flagged for {node} {var}",
+                },
+            )
+            placed = True
+        except ServiceError as error:
+            # The flag stands; the node is not changed (its other parts are
+            # not ready). Say so rather than fail the click.
+            result = {"message": error.message}
+    else:
+        placed = made.key in gaps.keys_in(current)
+    return {
+        "state": result if isinstance(result, dict) and "findings" in result else None,
+        "message": (result or {}).get("message") if not placed else None,
+        "flag": {"key": made.key, "placeholder": made.placeholder},
+        "placed": placed,
+    }
+
+
 # ── Jobs (worker side) ───────────────────────────────────────────────────────
 
 
@@ -430,6 +670,9 @@ def run_job(job: InterstitialJob) -> InterstitialJob:
             cache.write_text(made.markdown, encoding="utf-8")
     service.work(paper.identifier, job.step, job.profile)
     state = service.store.read(paper.identifier)
+    if job.step == "annotate":
+        # What the model could not ground, as flags a curator can see.
+        gaps.sync_model(paper, state, job.requested_by)
     if shared and not state.get("error") and cache.exists():
         from apps.interstitial.engine import corpus
 

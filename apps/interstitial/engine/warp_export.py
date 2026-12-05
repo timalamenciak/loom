@@ -52,9 +52,16 @@ def dump(data: Any) -> bytes:
 
 
 def statement_export(pipeline: Any, state: dict[str, Any], *, profile: dict[str, Any] | None = None,
-                     reviewer: str | None = None, workdir: Path | None = None) -> tuple[bytes, dict[str, Any]]:
-    """(the StatementSet's bytes, the assembly record). Raises ExportError."""
-    assembly = pipeline.assemble(state, profile=profile, accepted_only=True, reviewer=reviewer, workdir=workdir)
+                     reviewer: str | None = None, workdir: Path | None = None,
+                     terms: dict[str, Any] | None = None) -> tuple[bytes, dict[str, Any]]:
+    """(the StatementSet's bytes, the assembly record). Raises ExportError.
+    `terms`: what the host says about terms (Loom: apps.ecoskos.export):
+    `kept`, `exclude` and `substitute` for WarpPipeline.assemble, and a
+    comment `header` written before the records."""
+    terms = terms or {}
+    assembly = pipeline.assemble(state, profile=profile, accepted_only=True, reviewer=reviewer, workdir=workdir,
+                                 kept=terms.get("kept"), exclude=terms.get("exclude"),
+                                 substitute=terms.get("substitute"))
     if assembly.get("statement_set") is None:
         raise ExportError("Nothing to export: no annotation is accepted, current and valid.",
                           [f"{s['finding_id']}: {s['status']}" for s in assembly.get("skipped") or []]
@@ -65,7 +72,7 @@ def statement_export(pipeline: Any, state: dict[str, Any], *, profile: dict[str,
                    for m in layer["messages"] if m["severity"] == "error"]
         reasons += [f"{check} did not run" for check in validation.get("not_run") or []]
         raise ExportError("The StatementSet did not pass validation, so it is not offered.", reasons)
-    data = dump(assembly["statement_set"])
+    data = (terms.get("header") or b"") + dump(assembly["statement_set"])
     # Validate exactly what will be written: the bytes, read back.
     reread = yaml.safe_load(data)
     if reread != assembly["statement_set"]:

@@ -16,6 +16,7 @@ urlpatterns = [
     path("annotation/", include("apps.annotation.urls")),
     path("reader/", include("apps.documents.urls")),
     path("interstitial/", include("apps.interstitial.urls")),
+    path("ecoskos/", include("apps.ecoskos.urls")),
     path(
         "docs/",
         login_required(TemplateView.as_view(template_name="docs/index.html")),
@@ -34,6 +35,11 @@ urlpatterns = [
             TemplateView.as_view(template_name="docs/interstitial-sentences.html")
         ),
         name="docs-interstitial-sentences",
+    ),
+    path(
+        "docs/finding-terms/",
+        login_required(TemplateView.as_view(template_name="docs/finding-terms.html")),
+        name="docs-finding-terms",
     ),
     path(
         "",

@@ -130,6 +130,10 @@ All variables live in `.env` (copied from `.env.example`). Never commit `.env`.
 | `LOOM_MAX_BUNDLE_FILES` | No | `1000` | Most files in one RIS/PDF bundle |
 | `LOOM_MAX_ZIP_COMPRESSION_RATIO` | No | `200` | Largest compression ratio a bundle may have |
 | `LOOM_MAX_WORKBOOK_UPLOAD_MB` | No | `20` | WARP workbook import upload limit |
+| `ECOSKOS_VERSION` | No | — | Pin the active ecoskos release (default: the one imported with `--activate`) |
+| `ECOSKOS_MINT_THRESHOLD` | No | `2` | Source documents that make a term-gap cluster ready |
+| `ECOSKOS_REPO` | No | — | `owner/name` of the ecoskos repository term requests open issues in |
+| `ECOSKOS_GITHUB_TOKEN` | No | — | Token that may open those issues; without it curators export the batch |
 | `WARP_CHECKOUT` | No | `../warp` | WARP checkout that `warp acquire` copies releases from |
 | `WARP_CONFIG_DIR` | No | `config/warp` | Where the registry, hints and snapshots live |
 | `WARP_MAX_WORKERS` | No | `2` | WARP script processes kept running, one per pinned release |

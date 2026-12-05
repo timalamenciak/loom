@@ -24,7 +24,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.audit.services import emit
-from apps.warp.core import warp_assemble, warp_fragment, warp_validate
+from apps.warp.core import gap_text, warp_assemble, warp_fragment, warp_validate
 
 from . import fragments
 from .models import AnnotationSet, Statement
@@ -65,10 +65,24 @@ def statements_hash(aset: AnnotationSet, schema, statements) -> str:
     )
 
 
-def assemble(aset: AnnotationSet, schema, statements, *, created=None) -> dict:
+def assemble(
+    aset: AnnotationSet, schema, statements, *, created=None, kept=None, substitute=None
+) -> dict:
+    """The StatementSet of `statements`. `kept` ({placeholder: phrase}): gaps a
+    curator kept as text, which an export does not carry as placeholders."""
     fragment = fragments.build(
         aset, schema, statements, reach_only=True, created=created
     )
+    if kept:
+        fragment = {
+            **fragment,
+            "records": gap_text.keep_as_text(fragment["records"], kept),
+        }
+    if substitute:
+        fragment = {
+            **fragment,
+            "records": gap_text.substitute(fragment["records"], substitute),
+        }
     if fragment["refused"]:
         raise warp_assemble.AssemblyError(
             "; ".join(r["reason"] for r in fragment["refused"])
@@ -82,8 +96,25 @@ def assemble(aset: AnnotationSet, schema, statements, *, created=None) -> dict:
     )
 
 
-def _grounding(aset) -> dict[str, dict]:
-    return {warp_fragment.MANUAL_UNIT: {"selected_terms": aset.selected_terms}}
+def kept_as_text(aset: AnnotationSet) -> dict[str, str]:
+    """{placeholder: phrase} of this set's gaps a curator kept as text."""
+    from apps.ecoskos.models import GapFlag
+
+    return {
+        flag.placeholder: flag.phrase
+        for flag in GapFlag.objects.filter(
+            assignment=aset.assignment, status="kept_as_text"
+        )
+    }
+
+
+def _grounding(aset, substitute=None) -> dict[str, dict]:
+    chosen = list(aset.selected_terms)
+    chosen += [
+        {"id": v, "source": "replacement"}
+        for v in sorted(set((substitute or {}).values()))
+    ]
+    return {warp_fragment.MANUAL_UNIT: {"selected_terms": chosen}}
 
 
 # ── the worker's queue ───────────────────────────────────────────────────────
@@ -274,18 +305,43 @@ def filename(aset: AnnotationSet, gold_only: bool) -> str:
     return f"{stem}{'.gold' if gold_only else ''}.warp.statements.yaml"
 
 
-def export(aset: AnnotationSet, user, *, gold_only: bool = False) -> tuple[bytes, str]:
+def export(
+    aset: AnnotationSet,
+    user,
+    *,
+    gold_only: bool = False,
+    unresolved: bool = False,
+    replacements: bool = False,
+) -> tuple[bytes, str]:
     """(the StatementSet's bytes, a file name). Raises ExportError with every
     reason when there is nothing to export or what would be written does not
-    pass WARP's checks."""
+    pass WARP's checks. Statements with open term gaps are left out unless
+    `unresolved`; `replacements` writes retired prototype terms as their
+    replacements (apps.ecoskos.export)."""
+    from apps.ecoskos import export as ecoskos_export
+
     schema = _schema(aset)
     wanted = (Statement.STATUS_GOLD,) if gold_only else FINISHED
     chosen = [s for s in aset.statements.all() if s.status in wanted]
+    kept = kept_as_text(aset)
+    gapped = [
+        s
+        for s in chosen
+        if {gap_text.GAP + k for k in (s.validation or {}).get("gaps") or []}
+        - set(kept)
+    ]
+    if not unresolved:
+        chosen = [s for s in chosen if s not in gapped]
     if not chosen:
-        raise ExportError(
-            "Nothing to export.",
-            ["no statement is gold" if gold_only else "no statement is complete yet"],
-        )
+        reasons = [
+            "no statement is gold" if gold_only else "no statement is complete yet"
+        ]
+        if gapped:
+            reasons = [
+                f"{len(gapped)} statement(s) have unresolved term gaps; "
+                "include them for review with ?unresolved=1"
+            ]
+        raise ExportError("Nothing to export.", reasons)
     failing = [s.handle for s in chosen if not (s.validation or {}).get("valid")]
     if failing:
         raise ExportError(
@@ -293,14 +349,18 @@ def export(aset: AnnotationSet, user, *, gold_only: bool = False) -> tuple[bytes
             [f"{h} does not pass its check" for h in failing],
         )
     try:
-        built = assemble(aset, schema, chosen)
+        reached = fragments.build(aset, schema, chosen, reach_only=True)["records"]
+        terms = ecoskos_export.context(reached, schema, replacements=replacements)
+        built = assemble(
+            aset, schema, chosen, kept=kept, substitute=terms["substitute"]
+        )
     except Exception as exc:
         raise ExportError("The statements could not be assembled.", [str(exc)])
     validation = warp_validate.validate(
         schema,
         built["statement_set"],
         statement_findings=built["statement_findings"],
-        groundings=_grounding(aset),
+        groundings=_grounding(aset, terms["substitute"]),
     )
     if validation["valid"] is not True:
         reasons = [
@@ -312,7 +372,10 @@ def export(aset: AnnotationSet, user, *, gold_only: bool = False) -> tuple[bytes
         reasons += [f"{check} did not run" for check in validation["not_run"]]
         raise ExportError("The StatementSet does not pass WARP's checks.", reasons)
     data = yaml.safe_dump(built["statement_set"], sort_keys=False, allow_unicode=True)
-    payload = data.encode("utf-8")
+    excluded = 0 if unresolved else len(gapped)
+    payload = ecoskos_export.header(
+        terms, excluded=excluded, unresolved=unresolved
+    ) + data.encode("utf-8")
     if yaml.safe_load(payload) != built["statement_set"]:
         raise ExportError(
             "The written StatementSet does not read back as the checked one."
@@ -330,6 +393,7 @@ def export(aset: AnnotationSet, user, *, gold_only: bool = False) -> tuple[bytes
             "identity_rule": built["identity_rule"],
             "gold_only": gold_only,
             "statements": [s.handle for s in chosen],
+            **ecoskos_export.log(terms, excluded=excluded, unresolved=unresolved),
         },
     )
     return payload, filename(aset, gold_only)

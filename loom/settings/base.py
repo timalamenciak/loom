@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "apps.documents",  # Phase 3
     "apps.interstitial",  # interstitial sentences workflow
     "apps.audit",  # Phase 5
+    "apps.ecoskos",  # imported ecoskos releases (prototype terms)
 ]
 
 MIDDLEWARE = [
@@ -124,6 +125,17 @@ MAX_BUNDLE_UNCOMPRESSED_BYTES = (
 )
 MAX_BUNDLE_FILES = _positive_env_int("LOOM_MAX_BUNDLE_FILES", 1000)
 MAX_ZIP_COMPRESSION_RATIO = _positive_env_int("LOOM_MAX_ZIP_COMPRESSION_RATIO", 200)
+
+# The ecoskos release Loom grounds against (an imported version, e.g. 0.3.0).
+# Blank: the release `import_ecoskos --activate` marked active.
+ECOSKOS_VERSION = os.environ.get("ECOSKOS_VERSION", "")
+# A cluster of gap flags from at least this many source documents is ready
+# for a term (curators can override, and "priority" bypasses it).
+ECOSKOS_MINT_THRESHOLD = _positive_env_int("ECOSKOS_MINT_THRESHOLD", 2)
+# Term requests open issues in this repository ("owner/name"), with this
+# token; without a token, curators export the batch and open them by hand.
+ECOSKOS_REPO = os.environ.get("ECOSKOS_REPO", "")
+ECOSKOS_GITHUB_TOKEN = os.environ.get("ECOSKOS_GITHUB_TOKEN", "")
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"

@@ -21,6 +21,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 
 from apps.audit.services import emit
+from apps.ecoskos import export as ecoskos_export
 from apps.interstitial.engine.paper_store import PaperNotFound
 from apps.interstitial.engine.review_service import ServiceError
 from apps.projects.models import Assignment, Workflow, WorkSession
@@ -205,6 +206,35 @@ class FindingApi(ApiView):
         )
 
 
+class TermsApi(ApiView):
+    """GET .../terms?target=&q=&online=0|1: the shared term lookup."""
+
+    def get(self, request, assignment_pk, identifier):
+        paper = self.paper(request, assignment_pk, identifier)
+        return JsonResponse(
+            services.lookup_terms(
+                paper,
+                request.GET.get("target", ""),
+                request.GET.get("q", ""),
+                request.GET.get("online") == "1",
+            )
+        )
+
+
+class FindingTermApi(ApiView):
+    """POST .../findings/<finding_id>/term (a chosen term for a node's
+    template variable) or .../gap (flag a phrase no term fits)."""
+
+    def post(self, request, assignment_pk, identifier, finding_id, action):
+        paper = self.paper(request, assignment_pk, identifier)
+        body = body_of(request)
+        if action == "term":
+            return JsonResponse(
+                services.choose_term(paper, request.user, finding_id, body)
+            )
+        return JsonResponse(services.flag_gap(paper, request.user, finding_id, body))
+
+
 class CoverageApi(ApiView):
     def get(self, request, assignment_pk, identifier):
         paper = self.paper(request, assignment_pk, identifier)
@@ -243,8 +273,17 @@ class DownloadApi(ApiView):
             request.GET.get("variant", "full"),
             text=request.GET.get("text", "1") != "0",
             drafts=request.GET.get("drafts") == "1",
+            unresolved=request.GET.get("unresolved") == "1",
+            replacements=request.GET.get("replacements") == "1",
         )
         sha256 = hashlib.sha256(download.data).hexdigest()
+        terms = {}
+        if request.GET.get("variant") == "schema":
+            terms = ecoskos_export.for_interstitial(
+                paper.state,
+                unresolved=request.GET.get("unresolved") == "1",
+                replacements=request.GET.get("replacements") == "1",
+            )["log"]
         services.audit(
             request.user,
             "interstitial.export",
@@ -256,6 +295,7 @@ class DownloadApi(ApiView):
                 "warp_commit": paper.warp_commit,
                 "exporter": EXPORTER_VERSION,
                 "paper_version": paper.state.get("version"),
+                **terms,
             },
         )
         response = HttpResponse(download.data, content_type=download.mimetype)

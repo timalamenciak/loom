@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Term gap — {{ variants|first }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/annotate.css' %}"><link rel="stylesheet" href="{% static 'css/gaps.css' %}">{% endblock %}
+{% block extra_body %}<script src="{% static 'js/gap-curation.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="breadcrumb"><a href="{% url 'project-detail' pk=project.pk %}">{{ project.name }}</a> / <a href="{% url 'ecoskos-queue' pk=project.pk %}">Term gaps</a></div>
+<h1>{{ variants|join:" · " }}</h1>
+<p class="muted">{{ kind }} · {{ documents }} source document{{ documents|pluralize }} · {{ flags|length }} flag{{ flags|length|pluralize }} ·
+  {% if cluster.priority %}<span class="badge gq-priority">Priority</span>{% endif %}
+  {% if ready %}<span class="badge gq-ready">Ready</span>{% else %}waiting for {{ threshold }} documents{% endif %}
+  · {{ cluster.get_status_display }}</p>
+
+<form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='mark' %}" class="gq-inline">{% csrf_token %}
+  {% if cluster.priority %}<button name="priority" value="0" class="btn btn-secondary btn-sm">Remove priority</button>
+  {% else %}<button name="priority" value="1" class="btn btn-secondary btn-sm">Tag priority</button>{% endif %}
+  <label>Ready <select name="ready"><option value="">(keep)</option><option value="yes">yes</option><option value="no">no</option><option value="auto">by threshold</option></select></label>
+  <button class="btn btn-secondary btn-sm">Set</button>
+</form>
+
+<section class="ap-section">
+  <h2>Where it was flagged</h2>
+  <form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='split' %}">{% csrf_token %}
+  <ul class="gq-flags">
+  {% for item in flags %}{% with f=item.flag %}
+    <li>
+      <input type="checkbox" name="flag" value="{{ f.key }}" id="flag-{{ f.key }}" aria-label="Choose this flag to split out">
+      <label for="flag-{{ f.key }}"><q>{{ item.text.before }}{% if item.text.phrase %}<mark>{{ item.text.phrase }}</mark>{% endif %}{{ item.text.after }}</q></label>
+      <span class="muted">{{ f.document.title|truncatechars:50 }} · {{ f.slot_path }} · {{ f.get_origin_display }}{% if f.confirmed_by %}, confirmed{% endif %} · {{ f.get_status_display }}</span>
+      {% if f.note %}<span class="gq-note">“{{ f.note }}”</span>{% endif %}
+    </li>
+  {% endwith %}{% endfor %}
+  </ul>
+  {% if flags|length > 1 and cluster.status == "open" %}<button class="btn btn-secondary btn-sm">Split the chosen flags into a new cluster</button>{% endif %}
+  </form>
+</section>
+
+{% if cluster.status == "open" %}
+<section class="ap-section">
+  <h2>Map to an existing term</h2>
+  {% if candidates %}
+  <p class="muted">What annotators and the model saw:</p>
+  <div class="gq-candidates">
+  {% for c in candidates %}
+    <form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='map' %}">{% csrf_token %}
+      <input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="label" value="{{ c.label }}"><input type="hidden" name="provider" value="{{ c.provider }}">
+      <button class="btn btn-secondary btn-sm"{% if c.ineligible %} disabled title="Not from an ontology this slot takes"{% endif %}>{{ c.label|default:c.id }} <span class="muted">{{ c.id }}</span>{% if c.prototype %} <span class="term-badge">Prototype term</span>{% endif %}</button>
+    </form>
+  {% endfor %}
+  </div>
+  {% endif %}
+  <div class="gq-search" data-terms-url="{% url 'ecoskos-cluster-terms' pk=cluster.pk %}" data-map-url="{% url 'ecoskos-action' pk=cluster.pk action='map' %}">
+    <label class="wf-field"><span class="wf-label">Search for a term</span><input type="search" class="gq-q" value="{{ variants|first }}"></label>
+    <div class="gq-results" role="region" aria-live="polite" aria-label="Terms found"></div>
+    <noscript><form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='map' %}">{% csrf_token %}<label>Term identifier <input name="id"></label> <button class="btn btn-secondary btn-sm">Map</button></form></noscript>
+  </div>
+</section>
+
+<section class="ap-section">
+  <h2>Decompose</h2>
+  <p class="muted">The phrase is a node made from a template. Fill its parts once; every flagged node gets this definition. You see the changes before they are made.</p>
+  <form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='decompose' %}">{% csrf_token %}
+    <label class="wf-field"><span class="wf-label">Node template</span>
+      <select name="template" required>{% for t in templates %}<option{% if t == template %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+    <label class="wf-field"><span class="wf-label">Parts, one per line: <code>part = identifier | label</code></span>
+      <textarea name="parts" rows="3" class="gq-parts">{% for var, f in fillers.items %}{{ var }} = {{ f.value }}{% if f.label %} | {{ f.label }}{% endif %}
+{% endfor %}</textarea></label>
+    {% if preview %}
+    <h3>What changes</h3>
+    <ul class="gq-preview">{% for row in preview %}
+      <li>{% if row.refused %}<span class="gq-refused">{{ row.flag.phrase }}: {{ row.refused }}</span>
+      {% else %}<strong>{{ row.flag.phrase }}</strong> in {{ row.flag.document.title|truncatechars:40 }}: <del>{{ row.before }}</del> → <ins>{{ row.after }}</ins>
+        <ul>{% for s in row.statements %}<li>{{ s.handle }}: {{ s.text|truncatechars:160 }}</li>{% endfor %}</ul>{% endif %}</li>
+    {% endfor %}</ul>
+    <input type="hidden" name="confirm" value="1">
+    <button class="btn btn-primary">Apply to every flagged node</button>
+    {% else %}
+    <button class="btn btn-secondary">Preview</button>
+    {% endif %}
+  </form>
+</section>
+
+<section class="ap-section">
+  <h2>Keep as text</h2>
+  <form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='keep' %}">{% csrf_token %}
+    <label class="wf-field"><span class="wf-label">Why no term (required)</span><input type="text" name="note" required maxlength="2000"></label>
+    <button class="btn btn-secondary">Keep as text</button>
+  </form>
+</section>
+
+<section class="ap-section">
+  <h2>Request a new term</h2>
+  <form method="post" action="{% url 'ecoskos-action' pk=cluster.pk action='request' %}">{% csrf_token %}
+    <label class="wf-field"><span class="wf-label">Label</span><input type="text" name="label" required value="{{ variants|first }}"></label>
+    <label class="wf-field"><span class="wf-label">Definition (“A ___ that ___.”)</span><textarea name="definition" rows="2" required placeholder="A … that ….">{{ "" }}</textarea></label>
+    <label class="wf-field"><span class="wf-label">Nearest upstream term</span><input type="text" name="nearest_upstream" required placeholder="PATO:0000001"></label>
+    <label class="wf-field"><span class="wf-label">Target ontology</span><input type="text" name="target_ontology" value="{{ default_target }}"></label>
+    <label class="wf-field"><span class="wf-label">Synonyms, one per line</span><textarea name="synonyms" rows="3">{% for v in variants %}{% if not forloop.first %}{{ v }}
+{% endif %}{% endfor %}</textarea></label>
+    <button class="btn btn-secondary">Request</button>
+  </form>
+</section>
+{% endif %}
+
+{% if term_request %}
+<section class="ap-section">
+  <h2>Requested term</h2>
+  <p><strong>{{ term_request.label }}</strong>: {{ term_request.definition }}
+  {% if term_request.issue_url %}<a href="{{ term_request.issue_url }}">the issue</a>{% else %}<a href="{% url 'ecoskos-requests' pk=project.pk %}">not sent yet</a>{% endif %}</p>
+</section>
+{% endif %}
+
+<section class="ap-section">
+  <h2>History</h2>
+  <ul class="gq-history">{% for a in actions %}
+    <li>{{ a.get_action_display }} by {{ a.by.get_full_name|default:a.by.username }}, {{ a.at|date:"Y-m-d H:i" }}
+      {% if a.reverted_at %}<span class="muted">(undone)</span>
+      {% else %}<form method="post" action="{% url 'ecoskos-revert' pk=a.pk %}" class="gq-inline">{% csrf_token %}<button class="btn btn-secondary btn-sm">Undo</button></form>{% endif %}</li>
+  {% empty %}<li class="muted">Nothing decided yet.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

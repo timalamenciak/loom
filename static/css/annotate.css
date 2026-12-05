@@ -63,7 +63,8 @@
 .term-results { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; border: 1px solid #cbd5e1; border-radius: 4px; max-height: 16rem; overflow: auto; background: #fff; font-size: .83rem; }
 .term-results li { padding: .3rem .5rem; border-bottom: 1px solid #f1f5f9; }
 .term-results .term-ok { cursor: pointer; }
-.term-results .term-ok:hover, .term-results .term-ok:focus { background: #ecfdf5; outline: none; }
+.term-results .term-ok:hover, .term-results .term-ok:focus { background: #ecfdf5; }
+.term-results .term-ok:focus-visible { outline: 2px solid #0f766e; outline-offset: -2px; }
 .term-results .term-no { color: #94a3b8; }
 .term-def { color: #64748b; font-size: .78rem; }
 .term-why { color: #b45309; font-size: .76rem; }
@@ -87,3 +88,13 @@
 .graph-toolbar input, .graph-toolbar select { padding: .25rem .4rem; border: 1px solid #cbd5e1; border-radius: 4px; font-size: .85rem; }
 .graph-network { height: 420px; border: 1px solid var(--border-light); border-radius: 4px; }
 .graph-details pre { max-height: 14rem; overflow: auto; font-size: .78rem; background: #f8fafc; padding: .4rem; }
+
+/* Prototype terms, replacements and gap flags. */
+.term-badge { display: inline-block; padding: 0 .35rem; border-radius: 3px; background: #ede9fe; color: #5b21b6; font-size: .72rem; font-weight: 600; }
+.term-more { display: none; }
+.term-results li:hover .term-more, .term-results li:focus .term-more, .term-results li:focus-within .term-more { display: block; }
+.term-instead { color: #92400e; font-size: .78rem; }
+.term-gap { display: flex; flex-wrap: wrap; gap: .4rem; align-items: start; background: #f8fafc; }
+.term-gap details textarea { width: 100%; }
+.term-status { grid-column: 1 / -1; color: #475569; font-size: .8rem; }
+.badge-gap { background: #f1f5f9; color: #475569; border: 1px dashed #94a3b8; }

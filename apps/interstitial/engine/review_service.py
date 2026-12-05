@@ -148,6 +148,10 @@ class ReviewService:
     OPTIONAL_PARTS are on for a paper (a part it leaves out is on); without
     it every part is on."""
 
+    # A host hook (Loom: apps.ecoskos.export.for_interstitial): state ->
+    # what a StatementSet export does with term gaps and prototype terms.
+    export_terms: Any = None
+
     def __init__(self, *, config, store, engine, submit, warp=None, warp_for=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
                  reviewer=None, logger=None, switches=None) -> None:
@@ -450,14 +454,17 @@ class ReviewService:
             self.store.save(state)
             return self.show(state)
 
-    def correct_annotation(self, identifier, finding_id, body, *, by=None):
+    def correct_annotation(self, identifier, finding_id, body, *, by=None, selected=None):
+        """`selected`: terms the host verified were chosen from a lookup (never
+        taken from the request body)."""
         body = body or {}
         with self.store.lock:
             state, finding = self.editable_annotation(identifier, finding_id, body)
             try:
                 self.warp_of(state).correct(state, finding, by=self.who(by),
                                   corrections=body.get("corrections") or [],
-                                  records=body.get("records"), note=str(body.get("note") or ""))
+                                  records=body.get("records"), note=str(body.get("note") or ""),
+                                  chosen_terms=selected or ())
             except ValueError as exc:
                 raise ServiceError(400, str(exc))
             state["version"] += 1
@@ -656,7 +663,8 @@ class ReviewService:
 
     # -- downloads -----------------------------------------------------------
 
-    def download(self, identifier, variant="full", *, text=True, drafts=False):
+    def download(self, identifier, variant="full", *, text=True, drafts=False, unresolved=False,
+                 replacements=False):
         """The full record, `variant="schema"` for the schema records alone, or
         `variant="corpus"` for this paper's parallel corpus as JSONL.
 
@@ -685,9 +693,9 @@ class ReviewService:
                 note=f"one paper exported from the local annotation interface: {state['filename']}")
             return Download(data, "application/x-ndjson",
                             Path(state["filename"]).stem + corpus_export.STREAM_SUFFIX)
-        return self.download_warp(state, variant)
+        return self.download_warp(state, variant, unresolved=unresolved, replacements=replacements)
 
-    def download_warp(self, state, variant):
+    def download_warp(self, state, variant, *, unresolved=False, replacements=False):
         """`schema`: the WARP StatementSet of accepted annotations, validated as
         written, or 409 with every reason. `full`: the review bundle, always."""
         from apps.interstitial.engine import warp_export
@@ -697,8 +705,13 @@ class ReviewService:
         statements_name, bundle_name = warp_export.filenames(state)
         workdir = self.directory(state["id"])
         try:
+            # The host may say what becomes of term gaps and prototype terms
+            # (Loom does: apps.ecoskos.export).
+            hook = self.export_terms
+            terms = hook(state, unresolved=unresolved, replacements=replacements) if hook else None
             data, export = warp_export.statement_export(warp, state, profile=self.profile_of(state),
-                                                        reviewer=self.reviewer, workdir=workdir)
+                                                        reviewer=self.reviewer, workdir=workdir,
+                                                        terms=terms)
             error = None
         except warp_export.ExportError as exc:
             data, export, error = None, None, exc

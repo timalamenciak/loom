@@ -645,12 +645,113 @@ function agentName(handle, fragment) {
   const agent = (fragment?.records?.agents || []).find(a => a.id === handle);
   return agent?.name || handle;
 }
+// --- the term picker (apps/warp/terms.py, shared with the manual workflow) --------
+// Finds a term for one template variable of a node. A prototype term (defined
+// by EcoWeaver, not yet in an ontology) has a badge, its definition and scope
+// note on hover or focus. "Can't find a term, flag it" records the phrase for
+// a curator in one click, at this variable only; the note is optional.
+let pickerSerial = 0;
+function pickerRow(candidate, onChoose) {
+  const li = element('li', undefined, candidate.ineligible?.length ? 'term-no' : 'term-ok');
+  if (candidate.instead_of)
+    li.append(element('div', `Use “${candidate.label || candidate.id}” instead of “${candidate.instead_of.label}”`, 'term-instead'));
+  li.append(element('strong', candidate.label || candidate.id));
+  if (candidate.prototype) {
+    li.append(' ', element('span', 'Prototype term', 'term-badge'));
+    const more = element('div', undefined, 'term-more'); more.id = `ipick-more-${++pickerSerial}`;
+    if (candidate.definition) more.append(element('div', candidate.definition, 'term-def'));
+    if (candidate.scope_note) more.append(element('div', `Use it for: ${candidate.scope_note}`, 'term-def'));
+    li.append(more); li.setAttribute('aria-describedby', more.id);
+  } else {
+    li.append(element('code', ` ${candidate.id}`));
+    if (candidate.definition) li.append(element('div', candidate.definition, 'term-def'));
+  }
+  if (candidate.ineligible?.length) { li.append(element('div', candidate.ineligible.join('; '), 'term-why')); return li; }
+  li.tabIndex = 0;
+  li.addEventListener('click', () => onChoose(candidate));
+  li.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onChoose(candidate); }
+  });
+  return li;
+}
+function selectedPhrase(finding, fallback) {
+  // The phrase the reviewer selected in this sentence, else the search text.
+  const card = [...document.querySelectorAll('.finding')].find(c => c.dataset.id === finding.finding_id);
+  const field = card?.querySelector('textarea');
+  if (field && field.selectionEnd > field.selectionStart)
+    return field.value.slice(field.selectionStart, field.selectionEnd).trim();
+  return fallback;
+}
+function termPicker(finding, node, variable, template, label) {
+  const box = element('details', undefined, 'ipicker');
+  box.append(element('summary', 'Find a term'));
+  const query = element('input'); query.type = 'search'; query.value = label;
+  query.setAttribute('aria-label', `Look up a term for ${variable} of ${node}`);
+  const results = element('ul', undefined, 'term-results');
+  const status = element('div', undefined, 'term-status'); status.setAttribute('role', 'status');
+  const target = `template:${template}.${variable}`;
+  const searches = []; let shown = [], timer, serial = 0;
+  async function choose(candidate) {
+    await action(async () => {
+      await save();
+      state = await api(endpoint(`/findings/${finding.finding_id}/term`), {method: 'POST', body: {
+        version: state.version, node, var: variable, id: candidate.id, label: candidate.label, provider: candidate.provider}});
+      render();
+    });
+  }
+  async function flag(note) {
+    const phrase = selectedPhrase(finding, query.value.trim());
+    await action(async () => {
+      await save();
+      const made = await api(endpoint(`/findings/${finding.finding_id}/gap`), {method: 'POST', body: {
+        version: state.version, node, var: variable, phrase, note, searches,
+        candidates: shown.slice(0, 5).map(c => ({id: c.id, label: c.label, provider: c.provider, prototype: !!c.prototype}))}});
+      state = made.state || await api(endpoint());
+      render();
+      if (made.message) showError(new Error(`“${phrase}” is flagged for a curator. ${made.message}`));
+    });
+  }
+  function show(data, pending) {
+    shown = data.candidates || [];
+    results.replaceChildren(...shown.map(c => pickerRow(c, choose)));
+    const foot = element('li', pending ? 'Searching online…' : (shown.length ? '' : 'Nothing found.'), 'term-foot');
+    results.append(foot);
+    if (pending) return;
+    const flagRow = element('li', undefined, 'term-gap');
+    const button = element('button', 'Can’t find a term, flag it'); button.type = 'button';
+    const more = element('details'); more.append(element('summary', 'Anything the reviewer should know?'));
+    const note = element('textarea'); note.rows = 2; note.setAttribute('aria-label', 'Anything the reviewer should know? (optional)');
+    more.append(note);
+    button.addEventListener('click', () => flag(note.value));
+    const help = element('a', 'What should I do? (opens a new tab)', 'term-help');
+    help.href = '/docs/finding-terms/'; help.target = '_blank'; help.rel = 'noopener';
+    flagRow.append(button, ' ', help, more); results.append(flagRow);
+  }
+  async function search() {
+    const q = query.value.trim(); if (q.length < 2) return;
+    const mine = ++serial; if (!searches.includes(q)) searches.push(q);
+    const url = online => endpoint(`/terms?target=${encodeURIComponent(target)}&q=${encodeURIComponent(q)}&online=${online}`);
+    try { const offline = await api(url(0)); if (mine === serial) show(offline, true); } catch (error) { status.textContent = error.message; }
+    try { const online = await api(url(1)); if (mine === serial) show(online, false); }
+    catch { if (mine === serial) show({candidates: shown}, false); }
+  }
+  query.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 350); });
+  query.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); search(); } });
+  box.addEventListener('toggle', () => { if (box.open && !results.children.length) search(); });
+  box.append(query, results, status);
+  return box;
+}
 function warpPanel(finding) {
   const box = element('section', undefined, 'warp');
   const freshness = finding.freshness || {};
   const envelope = finding.annotation;
   const head = element('div', undefined, 'warp-head');
   head.append(element('h3', 'WARP annotation'), statusTag(freshness));
+  if (JSON.stringify(envelope?.fragment?.records || {}).includes('TODO:gap-')) {
+    const tag = element('span', 'partially grounded', 'tag partial');
+    tag.title = 'Some terms are flagged for a curator; you can keep working';
+    head.append(tag);
+  }
   box.append(head);
   if (freshness.reasons?.length && freshness.status !== 'accepted')
     box.append(element('div', freshness.reasons.join(' · '), freshness.status === 'current' ? 'muted' : 'warning'));
@@ -694,19 +795,35 @@ function warpPanel(finding) {
       const entry = element('li');
       entry.append(element('strong', `${node.id} `), document.createTextNode(node.name + ' '));
       const definition = definitions[node.id];
-      if (definition) {
-        entry.append(element('span', ` ${definition.template}: `, 'muted'));
-        for (const filler of definition.fillers || []) {
-          entry.append(document.createTextNode(`${filler.var}=`), termLine(rendering.terms, filler.value), document.createTextNode(' '));
+      const planned = (envelope.grounding?.nodes || []).find(n => n.handle === node.id);
+      const template = definition?.template || planned?.template;
+      const fillers = definition?.fillers || (planned?.fillers || []).map(f => ({...f, value: f.value || (f.gap ? `TODO:gap-${f.gap}` : '')}));
+      if (template) {
+        entry.append(element('span', ` ${template}: `, 'muted'));
+        const parts = element('ul', undefined, 'fillers');
+        for (const filler of fillers) {
+          const part = element('li');
+          part.append(document.createTextNode(`${filler.var} = `));
+          const open = !filler.value || filler.value.startsWith('TODO:');
+          if (open) {
+            part.append(element('span', filler.label || 'not grounded', 'unresolved'));
+            if (filler.value?.startsWith('TODO:gap-')) part.append(element('span', ' flagged for a curator', 'muted'));
+            if (!state.busy) part.append(termPicker(finding, node.id, filler.var, template, filler.label || ''));
+          } else part.append(termLine(rendering.terms, filler.value));
+          parts.append(part);
         }
+        entry.append(parts);
+        if (!definition) entry.append(element('span', ' (no node definition yet: source wording only)', 'muted'));
       } else entry.append(element('span', ' (no node definition: source wording only)', 'muted'));
       list.append(entry);
     }
     box.append(list);
   }
   const grounding = envelope.grounding || {};
-  for (const item of grounding.unresolved || [])
-    box.append(element('div', `Terminology: ${item.label} (${item.target}) unresolved — ${item.why}${item.lookup_complete ? '' : ' (lookup incomplete)'}${item.proposal ? `; draft local term ${item.proposal}` : ''}`, 'warning'));
+  for (const item of grounding.unresolved || []) {
+    if (item.gap) box.append(element('div', `Flagged for a curator: ${item.label} (${item.target}) — ${item.why}${item.lookup_complete ? '' : ' (lookup incomplete)'}`, 'muted'));
+    else box.append(element('div', `Terminology: ${item.label} (${item.target}) unresolved — ${item.why}${item.lookup_complete ? '' : ' (lookup incomplete)'}`, 'warning'));
+  }
   // Validation, by layer.
   const validation = envelope.validation || {};
   const problems = (validation.layers || []).flatMap(layer => layer.messages.map(m => ({...m, check: layer.check})))

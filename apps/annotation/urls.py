@@ -69,6 +69,7 @@ urlpatterns = [
         views.TermSelectView.as_view(),
         name="annotation-term-select",
     ),
+    path(S + "terms/gap/", views.GapFlagView.as_view(), name="annotation-gap-flag"),
 ]
 
 urlpatterns += [

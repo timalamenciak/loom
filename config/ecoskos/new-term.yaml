@@ -1,0 +1,31 @@
+# How Loom writes a term request for the ecoskos repository.
+#
+# format loom-ecoskos-issue/1. The fields mirror the ecoskos repository's
+# .github/ISSUE_TEMPLATE/new-term.yml: an issue opened through the API has no
+# form, so its body is written as GitHub renders a form (each field's label as
+# a heading, then its value), which the repository's tools read back. Check
+# the ids and labels against that file when it changes. `from` names what a
+# Loom request supplies: label, definition, target_ontology, nearest_upstream,
+# synonyms, or evidence (the flagged sentences, with how many documents).
+#
+# `cli` is the fallback when no token is set: the shell file of
+# `scripts/ecoskos.py new` commands a curator runs in the ecoskos repository.
+format: loom-ecoskos-issue/1
+title: "New term: {label}"
+labels: [new-term]
+fields:
+  - {id: label, label: Preferred label, from: label}
+  - {id: definition, label: Definition, from: definition}
+  - {id: target_ontology, label: Target ontology, from: target_ontology}
+  - {id: nearest_upstream, label: Nearest upstream term, from: nearest_upstream}
+  - {id: synonyms, label: Synonyms, from: synonyms}
+  - {id: evidence, label: Evidence, from: evidence}
+cli:
+  command: [python, scripts/ecoskos.py, new]
+  options:
+    label: --label
+    definition: --definition
+    target_ontology: --target-ontology
+    nearest_upstream: --broad-match
+    synonyms: --alt-label
+  issue: --issue

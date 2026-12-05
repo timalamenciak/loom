@@ -20,8 +20,9 @@ from django.utils import timezone
 from apps.audit.services import emit
 from apps.documents import text as document_text
 from apps.documents.models import TextSpan
+from apps.ecoskos import gaps, picker
 from apps.projects.models import Assignment
-from apps.warp import pins
+from apps.warp import pins, terms
 from apps.warp.core import binding, formspec, policy, warp_fragment, warp_identifiers
 
 from . import fragments
@@ -184,6 +185,7 @@ def create_statement(
         created_by=user,
     )
     statement.spans.set(spans)
+    gaps.link_manual(statement, user)
     check_statement(statement, schema)
     emit(
         user,
@@ -215,6 +217,7 @@ def update_statement(statement: Statement, user, data, span_ids=None) -> Stateme
         if not spans:
             raise Invalid({"spans": "a statement needs the text it is made from"})
         statement.spans.set(spans)
+    gaps.link_manual(statement, user)
     check_statement(statement, schema)
     emit(
         user,
@@ -272,6 +275,11 @@ def check_statement(statement: Statement, schema=None) -> dict[str, Any]:
         "refused": refused,
         "removed": fragment["removed"],
         "open_items": checked["open_items"],
+        # The prototype terms it uses, each with the ecoskos release it was
+        # chosen from.
+        "prototype_terms": picker.recorded(aset.selected_terms, fragment),
+        # Flagged gaps it uses (TODO:gap-<key>): a "partially grounded" label.
+        "gaps": list(dict.fromkeys(gaps.keys_in(fragment))),
         "checked_at": timezone.now().isoformat(timespec="seconds"),
     }
     statement.save(update_fields=["validation", "updated_at"])
@@ -409,6 +417,7 @@ def create_node(aset: AnnotationSet, user, data, span_ids=None) -> Node:
     spans = _spans(aset, user, span_ids)
     if spans:
         node.spans.set(spans)
+    gaps.link_manual(node, user)
     emit(
         user,
         "annotation.node.create",
@@ -432,6 +441,7 @@ def update_node(node: Node, user, data, span_ids=None) -> Node:
     node.save()
     if spans is not None:
         node.spans.set(spans)
+    gaps.link_manual(node, user)
     _recheck_users(aset, node.handle, schema)
     emit(
         user,
@@ -572,14 +582,86 @@ def delete_record(made: SupportingRecord, user) -> None:
 
 @transaction.atomic
 def select_term(aset: AnnotationSet, user, term: Mapping[str, Any]) -> None:
-    """Record a term the annotator chose from a lookup, so a slot may hold it."""
+    """Record a term the annotator chose from a lookup, so a slot may hold it.
+    A prototype term's IRI and release version come from the database."""
     entry = {k: term.get(k) for k in ("id", "label", "source", "target") if term.get(k)}
     if not entry.get("id"):
         raise Invalid({"term": "a term needs its identifier"})
+    curie = picker.curie_of(str(entry["id"]))
+    if curie:
+        try:
+            entry = {**picker.selection(curie), **{"target": entry.get("target")}}
+        except LookupError as exc:
+            raise Invalid({"term": str(exc)})
+        entry = {k: v for k, v in entry.items() if v}
     if entry not in aset.selected_terms:
         aset.selected_terms = [*aset.selected_terms, entry]
         aset.save(update_fields=["selected_terms", "updated_at"])
         emit(user, "annotation.term.select", "AnnotationSet", aset.pk, entry)
+
+
+def flag_gap(aset: AnnotationSet, user, data: Mapping[str, Any]):
+    """An annotator's one-click flag on a term slot no term fits. Returns the
+    flag; the form puts its placeholder in the slot, and saving the node or
+    statement ties the flag to it (gaps.link_manual)."""
+    try:
+        found = terms.target(schema_of(aset), str(data.get("target") or ""))
+    except LookupError as exc:
+        raise Invalid({"target": str(exc)})
+    try:
+        return gaps.flag(
+            user=user,
+            workflow="manual",
+            assignment=aset.assignment,
+            slot_path=found.path,
+            slot_type=found.as_dict(),
+            phrase=str(data.get("phrase") or ""),
+            note=str(data.get("note") or ""),
+            searches=data.get("searches") or [],
+            candidates=data.get("candidates") or [],
+        )
+    except ValueError as exc:
+        raise Invalid({"phrase": str(exc)})
+
+
+@transaction.atomic
+def curate(owner, user, *, record, definition=None, terms_chosen=(), why=""):
+    """A curator's change to a node or statement, deciding its gap flags
+    (apps.ecoskos.curation, which keeps the before and after to undo it).
+    The values are already decided (terms, a node definition, or the original
+    restored); the statement checks run again, and a complete statement that
+    reaches the change becomes a draft, as with any edit."""
+    aset = owner.annotation_set
+    schema = schema_of(aset)
+    for term in terms_chosen:
+        select_term(aset, user, term)
+    kind = owner.__class__.__name__
+    before = {"record": owner.record, "definition": getattr(owner, "definition", None)}
+    owner.record = record
+    if kind == "Node":
+        owner.definition = definition
+        owner.template = (definition or {}).get("template", "")
+    owner.save()
+    gaps.link_manual(owner, user)
+    if kind == "Node":
+        _recheck_users(aset, owner.handle, schema)
+    else:
+        if owner.status == Statement.STATUS_COMPLETE:
+            owner.status, owner.completed_at = Statement.STATUS_DRAFT, None
+            owner.save(update_fields=["status", "completed_at", "updated_at"])
+        check_statement(owner, schema)
+    emit(
+        user,
+        f"annotation.{kind.lower()}.curate",
+        kind,
+        owner.pk,
+        {
+            "why": why,
+            "before": before,
+            "after": {"record": record, "definition": definition},
+        },
+    )
+    return owner
 
 
 # ── the assignment ───────────────────────────────────────────────────────────

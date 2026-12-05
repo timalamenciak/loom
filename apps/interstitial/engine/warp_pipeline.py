@@ -21,6 +21,7 @@ from apps.interstitial.engine import (
     warp_prompts,
 )
 from apps.warp.core import (
+    gap_text,
     warp_adapter,
     warp_assemble,
     warp_fragment,
@@ -140,11 +141,13 @@ class WarpPipeline:
 
     def correct(self, state: dict[str, Any], finding: dict[str, Any], *, by: str,
                 corrections: Iterable[dict[str, Any]] = (), records: dict[str, Any] | None = None,
-                note: str = "") -> dict[str, Any]:
+                note: str = "", chosen_terms: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
         """A reviewer's correction: practical edits by statement handle and slot
-        path, or a whole replacement of the fragment's records (the structured
-        editor). Stripped of anything the reviewer may not write, then
-        revalidated; the raw drafts and every earlier version stay."""
+        path or by node and template variable, or a whole replacement of the
+        fragment's records (the structured editor). Stripped of anything the
+        reviewer may not write, then revalidated; the raw drafts and every
+        earlier version stay. `chosen_terms` adds terms the person chose from a
+        lookup to the grounding, so the identifier check accepts them."""
         envelope = finding["annotation"]
         fragment = copy.deepcopy(envelope["fragment"])
         removed: list[dict[str, str]] = []
@@ -157,7 +160,19 @@ class WarpPipeline:
                                          "upload the PDF again to use another group.")
             fragment["records"] = _clean_records(self.schema, records, envelope["fragment"]["records"], removed)
         for correction in corrections:
-            _apply(self.schema, fragment, correction, removed)
+            if "node" in correction and "definition" in correction:
+                _set_definition(self.schema, fragment, correction)
+            elif "node" in correction:
+                _set_filler(self.schema, fragment, envelope.get("grounding") or {}, correction)
+            else:
+                _apply(self.schema, fragment, correction, removed)
+        chosen = [dict(term) for term in chosen_terms or () if term.get("id")]
+        if chosen:
+            grounding = envelope.get("grounding") or {}
+            known = {t.get("id") for t in grounding.get("selected_terms") or []}
+            grounding["selected_terms"] = [*(grounding.get("selected_terms") or []),
+                                           *(t for t in chosen if t["id"] not in known)]
+            envelope["grounding"] = grounding
         fragment.setdefault("manual_removed", []).extend(removed)
         review_state.apply_manual_edit(envelope, fragment, by=by, note=note)
         return self.revalidate(state, finding, envelope)
@@ -174,13 +189,21 @@ class WarpPipeline:
 
     def assemble(self, state: dict[str, Any], *, profile: dict[str, Any] | None = None,
                  accepted_only: bool = False, reviewer: str | None = None,
-                 workdir: Path | None = None) -> dict[str, Any]:
+                 workdir: Path | None = None, kept: dict[str, str] | None = None,
+                 exclude: dict[str, str] | None = None,
+                 substitute: dict[str, str] | None = None) -> dict[str, Any]:
         """The paper's StatementSet from its fragments, derived, validated and rendered.
 
         Without `accepted_only` it assembles every valid current fragment, so a
         reviewer sees the paper as it stands; with it, only accepted ones (the
-        export). Excluded findings are listed with their freshness."""
+        export). Excluded findings are listed with their freshness. `kept`
+        ({placeholder: phrase}): gaps a curator kept as text, which do not
+        reach the StatementSet as placeholders (gap_text); `exclude`
+        ({finding_id: reason}): findings the host leaves out (unresolved term
+        gaps); `substitute` ({value: value}): terms written in place of others
+        (replacements of retired terms), accepted by the identifier check."""
         context = self.context(state, profile)
+        leave_out = exclude or {}
         fragments, accepted, findings, groundings, skipped = {}, [], {}, {}, []
         for finding in state.get("findings") or []:
             status = review_state.freshness(state, finding, context)
@@ -193,9 +216,22 @@ class WarpPipeline:
                     skipped.append({"finding_id": finding["finding_id"], "status": status["status"],
                                     "reasons": status["reasons"]})
                 continue
-            fragments[finding["finding_id"]] = {**envelope["fragment"], "fragment_hash": envelope["fragment_hash"]}
+            if finding["finding_id"] in leave_out:
+                skipped.append({"finding_id": finding["finding_id"], "status": status["status"],
+                                "reasons": [leave_out[finding["finding_id"]]]})
+                continue
+            fragment = envelope["fragment"]
+            if kept:
+                fragment = {**fragment, "records": gap_text.keep_as_text(fragment["records"], kept)}
+            grounding = envelope.get("grounding") or {}
+            if substitute:
+                fragment = {**fragment, "records": gap_text.substitute(fragment["records"], substitute)}
+                grounding = {**grounding, "selected_terms": [
+                    *(grounding.get("selected_terms") or []),
+                    *({"id": v, "source": "replacement"} for v in sorted(set(substitute.values())))]}
+            fragments[finding["finding_id"]] = {**fragment, "fragment_hash": envelope["fragment_hash"]}
             findings[finding["finding_id"]] = finding
-            groundings[finding["finding_id"]] = envelope.get("grounding") or {}
+            groundings[finding["finding_id"]] = grounding
             if status["status"] == "accepted":
                 accepted.append(finding["finding_id"])
         record: dict[str, Any] = {"format": warp_assemble.ASSEMBLY_FORMAT, "accepted_only": accepted_only,
@@ -294,3 +330,71 @@ def _apply(schema: warp_adapter.WarpSchema, fragment: dict[str, Any], correction
         holder.pop(parts[-1], None)
     else:
         holder[parts[-1]] = correction["value"]
+
+
+def _set_filler(schema: warp_adapter.WarpSchema, fragment: dict[str, Any], grounding: dict[str, Any],
+                correction: dict[str, Any]) -> None:
+    """{"node": "node:h1", "var": "taxon", "value": ..., "label": ...}: one
+    variable of a node's definition. A node with no definition yet gets one
+    only when every other variable has a value (a term or a gap) in its
+    grounding; otherwise the request is refused, so a whole node is never
+    replaced to fill one part of it."""
+    handle, var = correction.get("node"), correction.get("var")
+    value, label = correction.get("value"), correction.get("label") or ""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("a template variable needs a value")
+    records = fragment["records"]
+    if handle not in {n.get("id") for n in records.get("nodes") or []}:
+        raise ValueError(f"no node {handle!r} in this annotation")
+    definitions = records.setdefault("node_definitions", [])
+    definition = next((d for d in definitions if d.get("node") == handle), None)
+    planned: dict[str, Any] = next((n for n in grounding.get("nodes") or [] if n.get("handle") == handle), {})
+    template = (definition or {}).get("template") or planned.get("template")
+    if not template or template not in schema.templates:
+        raise ValueError(f"{handle} has no node template")
+    names = [v["name"] for v in schema.templates[template].get("vars") or []]
+    if var not in names:
+        raise ValueError(f"{template} has no variable {var!r}")
+    if definition is None:
+        known = {f["var"]: {"var": f["var"], "label": f.get("label") or "",
+                            "value": f.get("value") or ("TODO:gap-" + f["gap"] if f.get("gap") else None)}
+                 for f in planned.get("fillers") or []}
+        known[var] = {"var": var, "value": value, "label": label}
+        missing = [n for n in names if not (known.get(n) or {}).get("value")]
+        if missing:
+            raise ValueError(f"{handle}'s other parts ({', '.join(missing)}) are not grounded or "
+                             "flagged yet, so it has no definition to change")
+        definitions.append({"node": handle, "template": template,
+                            "fillers": [known[n] for n in names]})
+        return
+    fillers = definition.setdefault("fillers", [])
+    for filler in fillers:
+        if filler.get("var") == var:
+            filler.update(value=value, label=label or filler.get("label", ""))
+            return
+    fillers.append({"var": var, "value": value, "label": label})
+
+
+def _set_definition(schema: warp_adapter.WarpSchema, fragment: dict[str, Any],
+                    correction: dict[str, Any]) -> None:
+    """{"node": "node:h1", "definition": {template, fillers} or None}: a
+    curator's decomposition of a node (or its undoing). Every variable of the
+    template must be filled."""
+    handle, definition = correction.get("node"), correction.get("definition")
+    records = fragment["records"]
+    if handle not in {n.get("id") for n in records.get("nodes") or []}:
+        raise ValueError(f"no node {handle!r} in this annotation")
+    kept = [d for d in records.get("node_definitions") or [] if d.get("node") != handle]
+    if definition is not None:
+        template = definition.get("template")
+        if template not in schema.templates:
+            raise ValueError(f"no node template {template!r}")
+        names = [v["name"] for v in schema.templates[template].get("vars") or []]
+        fillers = {f.get("var"): f for f in definition.get("fillers") or []}
+        missing = [n for n in names if not (fillers.get(n) or {}).get("value")]
+        if missing:
+            raise ValueError(f"{template} needs {', '.join(missing)}")
+        kept.append({"node": handle, "template": template,
+                     "fillers": [{"var": n, "value": fillers[n]["value"],
+                                  "label": fillers[n].get("label") or ""} for n in names]})
+    records["node_definitions"] = kept
