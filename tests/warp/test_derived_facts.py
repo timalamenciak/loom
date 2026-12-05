@@ -18,9 +18,15 @@ GOLDEN_COMMIT = "130d694d9247c6bc7679411303f5933f1572160c"
 
 @pytest.fixture
 def golden(warp_schema):
-    if warp_schema.snapshot.commit != GOLDEN_COMMIT:
-        pytest.skip("golden values are for WARP 0.7.0 @ 130d694")
-    return warp_schema
+    """The golden release, approved still, whatever the default is now."""
+    if warp_schema.snapshot.commit == GOLDEN_COMMIT:
+        return warp_schema
+    from apps.warp.core import warp_snapshot
+
+    try:
+        return warp_adapter.open_schema(warp_snapshot.load(commit=GOLDEN_COMMIT))
+    except warp_snapshot.SnapshotError:
+        pytest.skip("golden values are for WARP 0.7.0 @ 130d694 (not acquired)")
 
 
 def fresh(schema):

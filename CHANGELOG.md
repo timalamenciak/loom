@@ -8,6 +8,33 @@ which are pinned per project.
 
 ## [Unreleased]
 
+### Prototype terms as `ecoskos:` CURIEs
+
+WARP 711ae33 (the merge of WARP's ecoskos branch; untagged, approved and now
+the registry default) declares the `ecoskos:` prefix and allows it in every
+node template variable except taxa and assemblage membership. Where an
+annotation's release declares the prefix and the slot takes it, the term
+picker writes a prototype term as `ecoskos:NNNNNNN`; elsewhere it keeps the
+`TODO:ecoskos-NNNNNNN` placeholder. `ecoskos_sync --curies` rewrites
+placeholders stored earlier, as a logged run (`ReplacementRun.kind`
+`curies`, migration `ecoskos.0005`) that `--revert` undoes; the rewrite
+changes notation only, so statements keep their status. Exports say in their
+header and audit event whether the WARP release declares the prefix.
+
+### Term requests match the ecoskos repository
+
+`config/ecoskos/new-term.yaml` now mirrors the repository's actual issue
+form (field labels, the `new term` label, `[term]` titles) and the arguments
+of `scripts/ecoskos.py new` (`--target`, `--alt`, and the required
+`--creator`). A new source, `orcid`, sends the requester's ORCID iD; when
+none is on record, the exported shell file asks for `ECOSKOS_ORCID`.
+
+### Gap clusters without spaCy
+
+Without the `nlp` extra (as in CI), the plural rule turned "biomasses" into
+"biomasse", so phrases spaCy treats alike fell into separate clusters. The
+rule now strips `-es` after `ss`, `sh`, `ch`, `x` and `zz`.
+
 ### Returned work shows the reviewer's note
 
 When a reviewer returns an assignment, the annotator now sees who returned it

@@ -8,7 +8,7 @@
 
 format: warp-registry/1
 repository: https://github.com/timalamenciak/warp
-default: 130d694d9247c6bc7679411303f5933f1572160c
+default: 711ae33e5c21d1d47b9309d2fa74e99a6fb7dfda
 acquisition:
   checkout:
   - ../../../warp
@@ -17,6 +17,39 @@ approved:
 - commit: 130d694d9247c6bc7679411303f5933f1572160c
   tag: draft-0.7.0
   approved_at: '2026-11-24T00:00:00Z'
+  facts:
+    schema_version: 0.7.0
+    camo_version: 0.10.0
+    camo_schema_sha256: 6a2261c6a6c16f1582a6049ba3f6e67c5a231dcb2284a7e18deec3f50595864f
+    upstream:
+      sepio_classes.yaml: 4a174b1e879c1de30b111d0669f6a40faa31107c
+      causalmosaic.yaml: 9a89dcbaa393c21828e5c74137201b2c1d8b5f71
+    renderer_rule: warp-rosetta/2
+    groups:
+    - causal
+    - interaction
+    - recommendation
+    - tolerance
+    - cost
+    - implementation
+    - criteria
+    rule_versions:
+      scripts/derive_projects.py: warp-impl-identity/1
+      scripts/derive_propositions.py: warp-prop-identity/4
+      scripts/derive_strategies.py: warp-strategy-identity/1
+      scripts/render_statements.py: warp-rosetta/2
+  known_limitations:
+  - id: owl-dl-schema
+    summary: The generated WARP schema/relations OWL fails the OWL 2 DL profile in a direct
+      ROBOT check (undeclared annotation properties, object/data property conflicts, a singleton
+      intersection; WARP TODOS.md section 8.3). The logical layer passes OWL EL. `make all`
+      on Windows may skip ROBOT, so it is not evidence of DL compliance. StatementSet YAML
+      work is unaffected; validated OWL export stays unavailable for this revision.
+    affects:
+    - owl_export
+- commit: 711ae33e5c21d1d47b9309d2fa74e99a6fb7dfda
+  tag: null
+  approved_at: '2026-12-05T21:37:34+00:00'
   facts:
     schema_version: 0.7.0
     camo_version: 0.10.0

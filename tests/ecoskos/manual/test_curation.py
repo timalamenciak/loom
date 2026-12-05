@@ -96,6 +96,14 @@ def test_normalize_lowercases_lemmatizes_and_strips():
     assert clusters.describe_kind("class:OBA|PATO") == "a class from OBA or PATO"
 
 
+def test_without_spacy_the_plural_rule_normalizes_alike(monkeypatch):
+    # CI installs no `nlp` extra: the fixtures' phrases must cluster without it.
+    monkeypatch.setattr(clusters, "_nlp", lambda: None)
+    for phrase in ("grass biomass", "Grass-biomasses", "grass  biomass."):
+        assert clusters.normalize(phrase) == "grass biomass"
+    assert clusters.normalize("shrub covers bushes boxes") == "shrub cover bush box"
+
+
 def test_flags_cluster_by_slot_type_and_phrase(project, two_papers, aset, people):
     (one, _, _), (two, _, _), (three, _, _) = two_papers
     cluster = GapCluster.objects.get(project=project)
@@ -354,6 +362,8 @@ class Response:
 
 def test_send_opens_one_issue_per_request(term_request, people, settings, monkeypatch):
     settings.ECOSKOS_REPO, settings.ECOSKOS_GITHUB_TOKEN = "eco/ecoskos", "secret-token"
+    people["owner"].orcid = "0000-0002-1825-0097"
+    people["owner"].save()
     sent = []
 
     def urlopen(request, timeout):
@@ -371,18 +381,19 @@ def test_send_opens_one_issue_per_request(term_request, people, settings, monkey
     assert call.headers["Authorization"] == "Bearer secret-token"
     body = json.loads(call.data)
     assert set(body) == {"title", "body", "labels"}
-    assert body["title"] == "New term: grass's biomass" and body["labels"] == [
-        "new-term"
-    ]
+    # As the ecoskos repository's new-term issue form has them.
+    assert body["title"] == "[term] grass's biomass" and body["labels"] == ["new term"]
     for heading in (
         "Preferred label",
         "Definition",
-        "Target ontology",
-        "Nearest upstream term",
         "Synonyms",
-        "Evidence",
+        "Closest existing terms",
+        "Where should this eventually live?",
+        "Where did you need it?",
+        "Your ORCID",
     ):
         assert f"### {heading}\n\n" in body["body"]
+    assert "### Your ORCID\n\nhttps://orcid.org/0000-0002-1825-0097" in body["body"]
     assert "2 source documents" in body["body"]
     term_request.refresh_from_db()
     assert term_request.issue_url.endswith("/issues/7") and term_request.payload == body
@@ -412,17 +423,17 @@ def test_without_a_token_the_batch_is_exported(term_request, people, settings):
     with pytest.raises(requests.SendError):
         requests.send([term_request], people["owner"])
     batch = requests.export([term_request], people["owner"])
-    assert "## New term: grass's biomass" in batch["markdown"]
+    assert "## [term] grass's biomass" in batch["markdown"]
     assert "### Definition\n\nA biomass that grasses make." in batch["markdown"]
     shell = batch["shell"]
     n = term_request.pk
     assert f'ISSUE_{n}=""' in shell and f'[ -n "$ISSUE_{n}" ]' in shell
     assert "python scripts/ecoskos.py new" in shell
     assert f"--label {shlex.quote(term_request.label)}" in shell
-    assert (
-        "--alt-label 'Grass-biomasses'" in shell
-        or "--alt-label Grass-biomasses" in shell
-    )
+    assert "--alt 'Grass-biomasses'" in shell or "--alt Grass-biomasses" in shell
+    assert "--target PATO" in shell and "--broad-match PATO:0000125" in shell
+    # No ORCID on record: the script asks for the creator the ecoskos CLI needs.
+    assert '--creator "${ECOSKOS_ORCID:?set ECOSKOS_ORCID (--creator)}"' in shell
     assert f'--issue "$ISSUE_{n}"' in shell
     assert AuditEvent.objects.get(action="ecoskos.request.export").diff["sha256"]
     settings.ECOSKOS_REPO = "eco/ecoskos"

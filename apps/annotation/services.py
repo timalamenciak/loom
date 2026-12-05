@@ -590,7 +590,10 @@ def select_term(aset: AnnotationSet, user, term: Mapping[str, Any]) -> None:
     curie = picker.curie_of(str(entry["id"]))
     if curie:
         try:
-            entry = {**picker.selection(curie), **{"target": entry.get("target")}}
+            entry = {
+                **picker.selection(curie, str(entry["id"])),
+                **{"target": entry.get("target")},
+            }
         except LookupError as exc:
             raise Invalid({"term": str(exc)})
         entry = {k: v for k, v in entry.items() if v}
@@ -653,6 +656,53 @@ def curate(owner, user, *, record, definition=None, terms_chosen=(), why=""):
     emit(
         user,
         f"annotation.{kind.lower()}.curate",
+        kind,
+        owner.pk,
+        {
+            "why": why,
+            "before": before,
+            "after": {"record": record, "definition": definition},
+        },
+    )
+    return owner
+
+
+@transaction.atomic
+def renotate(owner, user, *, record, definition=None, why=""):
+    """A change of notation only: the same terms written another way (a
+    prototype term's placeholder as its `ecoskos:` CURIE, apps.ecoskos.sync).
+    The statements it reaches are checked again and keep their status, since
+    what they say is unchanged; a change after which a passing check fails is
+    refused (Invalid) and nothing is kept."""
+    aset = owner.annotation_set
+    schema = schema_of(aset)
+    kind = owner.__class__.__name__
+    if kind == "Node":
+        reached = [
+            s
+            for s in aset.statements.all()
+            if owner.handle in fragments.strings(s.record)
+        ]
+    else:
+        reached = [owner]
+    passing = {s.pk for s in reached if (s.validation or {}).get("valid")}
+    before = {"record": owner.record, "definition": getattr(owner, "definition", None)}
+    owner.record = record
+    if kind == "Node":
+        owner.definition = definition
+    owner.save()
+    broken = [
+        s.handle
+        for s in reached
+        if not check_statement(s, schema)["valid"] and s.pk in passing
+    ]
+    if broken:
+        raise Invalid(
+            {"renotate": f"{', '.join(broken)} would no longer pass its check"}
+        )
+    emit(
+        user,
+        f"annotation.{kind.lower()}.renotate",
         kind,
         owner.pk,
         {

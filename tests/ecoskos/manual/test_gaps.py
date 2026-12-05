@@ -62,7 +62,7 @@ def test_one_click_creates_a_flag_with_what_the_annotator_saw(
     assert flag.created_by == people["annie"] and flag.workflow == "manual"
     assert flag.document == aset.assignment.document
     assert flag.slot_path == QUALITY
-    assert flag.slot_type["allowed_prefixes"] == ["PATO", "OBA"]
+    assert flag.slot_type["allowed_prefixes"] == ["PATO", "OBA", "ecoskos"]
     assert (
         flag.phrase == "grass biomass" and flag.note == "It is the grass, not the plot"
     )

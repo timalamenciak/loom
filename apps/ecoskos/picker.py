@@ -9,9 +9,12 @@ Proposed and submitted terms can be chosen. Accepted and deprecated ones are
 not offered; a search that hits one by label offers the end of its
 replacement chain instead ("use ... instead"). Rejected ones offer nothing.
 
-Until WARP declares the `ecoskos:` prefix, a slot holds a chosen prototype
-term as the placeholder `TODO:ecoskos-NNNNNNN`, which every WARP check
-accepts; the term's IRI and release version are recorded with the choice.
+A slot holds a chosen prototype term as its CURIE (`ecoskos:NNNNNNN`) where
+the release declares the `ecoskos:` prefix and the slot takes it (WARP's
+node template variables, taxa aside), and as the placeholder
+`TODO:ecoskos-NNNNNNN`, which every WARP check accepts, everywhere else.
+Either way the term's IRI and release version are recorded with the choice.
+`sync.rewrite_curies` turns placeholders into CURIEs where they now fit.
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ from .models import PrototypeConcept, VocabRelease
 from .services import active_release
 
 PLACEHOLDER = re.compile(r"^TODO:ecoskos-(\d{7})$")
+# A prototype term in a slot: its placeholder or its CURIE.
+VALUE = re.compile(r"^(?:TODO:ecoskos-|ecoskos:)(\d{7})$")
 SELECTABLE = ("proposed", "submitted")
 REDIRECTED = ("accepted", "deprecated")
 
@@ -37,9 +42,29 @@ def placeholder(curie: str) -> str:
 
 
 def curie_of(value: str) -> str | None:
-    """The ecoskos CURIE a slot value stands for, if it is a prototype term."""
-    found = PLACEHOLDER.match(value or "")
+    """The ecoskos CURIE a slot value stands for, if it is a prototype term
+    (as its placeholder or its CURIE)."""
+    found = VALUE.match(value or "")
     return f"ecoskos:{found.group(1)}" if found else None
+
+
+def takes_curie(target, prefixes) -> bool:
+    """Whether a slot can hold an ecoskos CURIE: the release declares the
+    prefix and the slot allows it."""
+    return prefixes.map.get(
+        contract.PREFIX
+    ) == contract.NAMESPACE and contract.PREFIX in (target.allowed_prefixes or ())
+
+
+def slot_value(curie: str, target, prefixes) -> str:
+    """How a slot holds the prototype term `curie`: as the CURIE where it
+    can, otherwise as its placeholder."""
+    return curie if takes_curie(target, prefixes) else placeholder(curie)
+
+
+def in_form_of(value: str, curie: str) -> str:
+    """`curie` written the way `value` (a prototype term in the same slot) is."""
+    return curie if contract.CURIE.match(value or "") else placeholder(curie)
 
 
 def fit(concept: PrototypeConcept, target, prefixes) -> str | None:
@@ -70,9 +95,9 @@ def concepts(release: VocabRelease | None) -> list[PrototypeConcept]:
     )
 
 
-def _candidate(concept, release, place, score, exact, **extra) -> dict[str, Any]:
+def _candidate(concept, release, place, score, exact, value, **extra) -> dict[str, Any]:
     return {
-        "id": placeholder(concept.curie),
+        "id": value,
         "label": concept.label,
         "definition": (concept.definition or "")[:300],
         "scope_note": concept.scope_note or "",
@@ -123,7 +148,8 @@ def search(query: str, target, prefixes, *, verify=None) -> list[dict[str, Any]]
                 continue
             # A hit in the definition alone is the weakest kind of match.
             score = rank(query, labels[0], labels[1:]) if in_label else 0.0
-            found.append(_candidate(concept, release, place, score, exact))
+            value = slot_value(concept.curie, target, prefixes)
+            found.append(_candidate(concept, release, place, score, exact, value))
         elif concept.status in REDIRECTED and _hits_label(wanted, concept):
             replacement = _redirect(concept, by_iri, target, prefixes, release, verify)
             if replacement is not None:
@@ -151,7 +177,10 @@ def _redirect(concept, by_iri, target, prefixes, release, verify):
         if last is None or last.status not in SELECTABLE:
             return None  # the chain ends at a rejected or retired term
         place = fit(last, target, prefixes)
-        return None if place is None else _candidate(last, release, place, 0.0, False)
+        if place is None:
+            return None
+        value = slot_value(last.curie, target, prefixes)
+        return _candidate(last, release, place, 0.0, False, value)
     curie = prefixes.compact(end)
     record: dict[str, Any] = {"id": curie, "iri": end, "label": curie}
     if verify is not None:
@@ -169,18 +198,21 @@ def _redirect(concept, by_iri, target, prefixes, release, verify):
     }
 
 
-def selection(curie: str) -> dict[str, Any]:
+def selection(curie: str, value: str | None = None) -> dict[str, Any]:
     """What is recorded when an annotator chooses a prototype term: its IRI
     and the release it was chosen from, read from the database, never from
-    the request. Raises LookupError if it cannot be chosen."""
+    the request; `value` is how the slot holds it (its placeholder unless
+    given). Raises LookupError if it cannot be chosen."""
     release = active_release()
     concept = PrototypeConcept.objects.filter(curie=curie).first()
     if release is None or concept is None:
         raise LookupError(f"{curie} is not a term of the active ecoskos release")
     if concept.status not in SELECTABLE:
         raise LookupError(f"{curie} is {concept.status}; it cannot be chosen")
+    if value is not None and curie_of(value) != curie:
+        raise LookupError(f"{value} does not hold {curie}")
     return {
-        "id": placeholder(curie),
+        "id": value or placeholder(curie),
         "label": concept.label,
         "source": "ecoskos",
         "ecoskos_id": curie,
@@ -190,9 +222,10 @@ def selection(curie: str) -> dict[str, Any]:
 
 
 def used_in(value: Any) -> set[str]:
-    """Every prototype-term placeholder in a record (any depth)."""
+    """Every prototype-term value (placeholder or CURIE) in a record (any
+    depth)."""
     if isinstance(value, str):
-        return {value} if PLACEHOLDER.match(value) else set()
+        return {value} if VALUE.match(value) else set()
     if isinstance(value, dict):
         return set().union(*(used_in(v) for v in value.values())) if value else set()
     if isinstance(value, list):
@@ -201,11 +234,15 @@ def used_in(value: Any) -> set[str]:
 
 
 def recorded(selected_terms, value: Any) -> list[dict[str, Any]]:
-    """The prototype-term choices a record uses, with their release versions."""
-    wanted = used_in(value)
+    """The prototype-term choices a record uses, with their release versions.
+    A choice is matched by its term, so a placeholder rewritten as the CURIE
+    keeps the release it was chosen from."""
+    wanted = {curie_of(v) for v in used_in(value)}
     latest = {  # a term chosen again under a later release: the later choice
-        t["id"]: {k: t[k] for k in ("id", "ecoskos_id", "iri", "ecoskos_version")}
+        t["ecoskos_id"]: {
+            k: t[k] for k in ("id", "ecoskos_id", "iri", "ecoskos_version")
+        }
         for t in selected_terms or []
-        if t.get("id") in wanted and t.get("ecoskos_id")
+        if t.get("ecoskos_id") in wanted
     }
     return [latest[key] for key in sorted(latest)]

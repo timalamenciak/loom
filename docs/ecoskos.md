@@ -35,16 +35,33 @@ python manage.py import_ecoskos --source <path-or-URL> --user <user> [--activate
 python manage.py ecoskos_sync [--project <id>] [--minted | --replacements] [--apply --user <user>]
 python manage.py ecoskos_sync --revert <run> --user <user>
 
+# Placeholders stored before WARP declared ecoskos: written as CURIEs, where
+# they now fit. A dry run (a report, with why each one stays) unless --apply;
+# undone with --revert like a replacement run.
+python manage.py ecoskos_sync --curies [--project <id>] [--apply --user <user>]
+
 # Values stored before gap flags existed (plain text, TODO:label) become flags.
 python manage.py convert_legacy_gaps [--apply | --revert] [--user <user>]
 ```
 
 ## How values are stored
 
-- A prototype term sits in a slot as `TODO:ecoskos-NNNNNNN`, a placeholder
-  WARP accepts, with its IRI and the release it was chosen from recorded among
-  the annotation's chosen terms. When WARP declares the `ecoskos:` prefix, a
-  logged, reversible step will rewrite these as `ecoskos:` CURIEs.
+- A prototype term sits in a slot as its CURIE, `ecoskos:NNNNNNN`, where the
+  annotation's WARP release declares the `ecoskos:` prefix and the slot takes
+  it (WARP 711ae33 and later: every node template variable except taxa and
+  assemblage membership). Everywhere else (statement slots, taxa, releases
+  before the prefix) it sits as `TODO:ecoskos-NNNNNNN`, a placeholder WARP
+  accepts. Either way its IRI and the release it was chosen from are recorded
+  among the annotation's chosen terms.
+- `ecoskos_sync --curies` rewrites placeholders stored earlier as CURIEs
+  where they now fit, in the manual workflow. It changes notation only: the
+  IRI is the same, so statements keep their status; their checks are run
+  again, and a rewrite that would make a passing statement fail is not made.
+  Each rewrite is audited (`annotation.node.renotate`, `ecoskos.curies.apply`)
+  and the run keeps every slot before and after, the IRI and the ecoskos
+  release the term was chosen from, so `--revert` puts them back. Interstitial
+  sentences keep their placeholders (a rewrite would need accepting again);
+  choosing the term again in the review writes the CURIE.
 - A flagged slot holds `TODO:gap-<key>`, pointing at its `GapFlag`. A
   statement holding one is *partially grounded*: a label, not a status; it
   can still be completed.
@@ -54,8 +71,9 @@ python manage.py convert_legacy_gaps [--apply | --revert] [--user <user>]
 A StatementSet export writes prototype terms as stored. WARP's StatementSet
 has no prefix map or JSON-LD context, so the file starts with comment lines
 giving the ecoskos release, the prefix
-(`ecoskos: <https://w3id.org/ecoskos/ECOSKOS_>`) and each term's IRI; the
-export's audit event records the same. Statements with unresolved term gaps
+(`ecoskos: <https://w3id.org/ecoskos/ECOSKOS_>`) and whether the WARP release
+declares it, and each term's IRI; the export's audit event records the same
+(`ecoskos_prefix`, `ecoskos_prefix_declared`, `ecoskos_terms`). Statements with unresolved term gaps
 are left out and counted; `?unresolved=1` includes them with their
 placeholders, for review. `?replacements=1` writes a term the release
 accepted or deprecated as the end of its replacement chain, keeping the

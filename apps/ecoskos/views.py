@@ -341,7 +341,9 @@ class ReplacementsView(LoginRequiredMixin, View):
                     ReplacementRun, pk=request.POST["revert"], project=project
                 )
                 sync.revert(run, request.user)
-                messages.success(request, "Undid the replacements.")
+                messages.success(
+                    request, f"Undid the run: {run.get_kind_display().lower()}."
+                )
             else:
                 run = sync.apply_replacements(project, request.user, dry_run=False)[
                     "run"

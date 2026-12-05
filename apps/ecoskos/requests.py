@@ -41,6 +41,7 @@ SOURCES = (
     "nearest_upstream",
     "synonyms",
     "evidence",
+    "orcid",
 )
 EVIDENCE_SENTENCES = 5
 TIMEOUT = 20
@@ -81,6 +82,11 @@ def values(request: TermRequest) -> dict[str, Any]:
         "nearest_upstream": request.nearest_upstream,
         "synonyms": list(request.synonyms),
         "evidence": evidence(request),
+        "orcid": (
+            f"https://orcid.org/{request.requested_by.orcid}"
+            if getattr(request.requested_by, "orcid", None)
+            else ""
+        ),
     }
 
 
@@ -92,7 +98,7 @@ def payload(request: TermRequest, conf: dict[str, Any] | None = None) -> dict[st
     for field in conf["fields"]:
         value = found[field["from"]]
         if isinstance(value, list):
-            value = "\n".join(value)
+            value = ", ".join(value)  # the form asks for a comma-separated list
         sections.append(f"### {field['label']}\n\n{value or '_No response_'}")
     return {
         "title": conf["title"].format(label=request.label),
@@ -203,6 +209,7 @@ def export(requests: Iterable[TermRequest], user) -> dict[str, Any]:
         "",
     ]
     cli = conf["cli"]
+    required = set(cli.get("required") or ())
     command = " ".join(shlex.quote(part) for part in cli["command"])
     for request in requests:
         issue = payload(request, conf)
@@ -228,6 +235,9 @@ def export(requests: Iterable[TermRequest], user) -> dict[str, Any]:
             for item in value if isinstance(value, list) else [value]:
                 if item:
                     args.append(f"{option} {shlex.quote(str(item))}")
+            if not value and source in required:
+                name = f"ECOSKOS_{source.upper()}"
+                args.append(f'{option} "${{{name}:?set {name} ({option})}}"')
         args.append(f'{cli["issue"]} "$ISSUE_{request.pk}"')
         shell.append(command + " \\\n    " + " \\\n    ".join(args))
     files = {"markdown": "\n".join(markdown) + "\n", "shell": "\n".join(shell) + "\n"}

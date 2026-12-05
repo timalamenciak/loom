@@ -346,11 +346,19 @@ class TermRequest(models.Model):
 
 
 class ReplacementRun(models.Model):
-    """Prototype terms a release accepted or retired, replaced in the slots
-    that held them (sync.apply_replacements); rejected ones became gap flags.
-    Each change keeps the slot before and after, the original IRI and the
-    release it was chosen from, so the run can be undone (sync.revert)."""
+    """A logged rewrite of the prototype terms in a project's slots, undone
+    by sync.revert. `replacements` (sync.apply_replacements): terms a release
+    accepted or retired, replaced by the end of their chains; rejected ones
+    became gap flags. `curies` (sync.rewrite_curies): placeholders written as
+    the `ecoskos:` CURIEs of the same terms. Each change keeps the slot
+    before and after, the original IRI and the release it was chosen from."""
 
+    KIND_CHOICES = [
+        ("replacements", "Release replacements"),
+        ("curies", "Placeholders written as ecoskos: CURIEs"),
+    ]
+
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES, default="replacements")
     project = models.ForeignKey(
         "projects.Project",
         on_delete=models.CASCADE,

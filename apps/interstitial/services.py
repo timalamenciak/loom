@@ -425,8 +425,10 @@ def _node_slot(warp, state, finding, node: str, var: str) -> tuple[str, str]:
 
 def choose_term(paper: InterstitialPaper, user, finding_id: str, body: dict):
     """Put a term the reviewer chose into one template variable of a node. A
-    prototype term goes in as its placeholder, with its IRI and release
-    version recorded among the grounding's chosen terms."""
+    prototype term goes in as the lookup offered it (its CURIE where the
+    paper's release and the variable take it, its placeholder otherwise),
+    with its IRI and release version recorded among the grounding's chosen
+    terms."""
     _require_editable(paper)
     _, state, warp = _paper_state(paper)
     finding = _finding(state, finding_id)
@@ -438,7 +440,7 @@ def choose_term(paper: InterstitialPaper, user, finding_id: str, body: dict):
     curie = picker.curie_of(value)
     if curie:
         try:
-            chosen = picker.selection(curie)
+            chosen = picker.selection(curie, value)
         except LookupError as exc:
             raise ServiceError(400, str(exc))
         label = chosen["label"]

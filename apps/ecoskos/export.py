@@ -1,11 +1,13 @@
 """What a StatementSet export says about ecoskos, and which statements it
 leaves out.
 
-Slots hold prototype terms as stored: `TODO:ecoskos-NNNNNNN`, which WARP
-accepts. WARP does not declare the `ecoskos:` prefix yet and a StatementSet
-has no slot for a prefix map or a JSON-LD context, so an export carries the
-release version, the prefix and each term's IRI in comment lines at its head
-(and in the export's audit event), without changing what the file reads as.
+Slots hold prototype terms as stored: `ecoskos:NNNNNNN` where the release
+declares the prefix and the slot takes it, `TODO:ecoskos-NNNNNNN` (which
+WARP accepts) elsewhere. A StatementSet has no slot for a prefix map or a
+JSON-LD context, so an export carries the ecoskos release version, the
+prefix (and whether the WARP release declares it) and each term's IRI in
+comment lines at its head (and in the export's audit event), without
+changing what the file reads as.
 
 Options:
 - `unresolved`: statements with open term gaps (a gap placeholder a curator
@@ -27,8 +29,9 @@ from .services import active_release
 
 
 def context(values: Any, schema, *, replacements: bool = False) -> dict[str, Any]:
-    """{version, prefix, namespace, terms, substitute} for the prototype terms
-    used in `values`."""
+    """{version, prefix, namespace, declared, terms, substitute} for the
+    prototype terms used in `values`; `declared`: whether the WARP release
+    declares the prefix."""
     from . import sync
 
     release = active_release()
@@ -37,41 +40,45 @@ def context(values: Any, schema, *, replacements: bool = False) -> dict[str, Any
     by_curie = {c.curie: c for c in by_iri.values()}
     prefixes = warp_identifiers.PrefixMap(schema)
     terms, mapping = [], {}
-    for placeholder in sorted(used):
-        concept = by_curie.get(picker.curie_of(placeholder) or "")
+    for value in sorted(used):
+        curie = picker.curie_of(value) or ""
+        concept = by_curie.get(curie)
         entry: dict[str, Any] = {
-            "placeholder": placeholder,
-            "curie": picker.curie_of(placeholder),
-            "iri": (
-                concept.iri
-                if concept
-                else contract.expand(picker.curie_of(placeholder) or "")
-            ),
+            "value": value,
+            "curie": curie,
+            "iri": concept.iri if concept else contract.expand(curie),
             "label": concept.label if concept else "",
             "status": concept.status if concept else "unknown",
         }
         if replacements and concept and concept.status in ("accepted", "deprecated"):
-            found = sync.replacement(concept, by_iri, prefixes)
+            found = sync.replacement(concept, by_iri, prefixes, value)
             if found is not None:
-                mapping[placeholder] = found["id"]
+                mapping[value] = found["id"]
                 entry["written_as"] = found["id"]
         terms.append(entry)
     return {
         "version": release.version if release else "",
         "prefix": contract.PREFIX,
         "namespace": contract.NAMESPACE,
+        "declared": prefixes.map.get(contract.PREFIX) == contract.NAMESPACE,
         "terms": terms,
         "substitute": mapping,
     }
 
 
 def header(found: dict[str, Any], *, excluded: int, unresolved: bool) -> bytes:
+    declared = (
+        "declared by this WARP release"
+        if found["declared"]
+        else "not declared by this WARP release: TODO:ecoskos-NNNNNNN stands for "
+        "ecoskos:NNNNNNN"
+    )
     lines = [
         f"ecoskos {found['version'] or '(no release)'}: "
-        f"prefix {found['prefix']}: <{found['namespace']}>"
+        f"prefix {found['prefix']}: <{found['namespace']}> ({declared})"
     ]
     for term in found["terms"]:
-        line = f"  {term['placeholder']} = {term['iri']} ({term['label'] or '?'}, {term['status']})"
+        line = f"  {term['value']} = {term['iri']} ({term['label'] or '?'}, {term['status']})"
         if term.get("written_as"):
             line += f", written as {term['written_as']}"
         lines.append(line)
@@ -88,7 +95,9 @@ def log(found: dict[str, Any], *, excluded: int, unresolved: bool) -> dict[str, 
     """What the export's audit event records about ecoskos."""
     return {
         "ecoskos_version": found["version"],
-        "ecoskos_terms": {t["placeholder"]: t["iri"] for t in found["terms"]},
+        "ecoskos_prefix": f"{found['prefix']}: {found['namespace']}",
+        "ecoskos_prefix_declared": found["declared"],
+        "ecoskos_terms": {t["value"]: t["iri"] for t in found["terms"]},
         "replacements": {
             t["iri"]: t["written_as"] for t in found["terms"] if t.get("written_as")
         },

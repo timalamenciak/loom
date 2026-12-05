@@ -66,3 +66,16 @@ or use **Release changes** on the Term gaps page. Terms the release accepted
 or deprecated are replaced by where their chain ends; slots holding a
 *rejected* term become term gaps again (flagged "rejected prototype term")
 rather than being changed to something else. A run can be undone.
+
+Prototype terms chosen before the project's WARP release declared the
+`ecoskos:` prefix sit in their slots as `TODO:ecoskos-NNNNNNN`. Once the
+project is on a release that declares it, an admin can write them as
+`ecoskos:` CURIEs:
+
+```bash
+python manage.py ecoskos_sync --curies                      # what would change, and why the rest stays
+python manage.py ecoskos_sync --curies --apply --user <you>  # write them; --revert <run> undoes it
+```
+
+Statements keep their status: the term is the same, only its notation
+changes.

@@ -12,11 +12,17 @@ the prototype terms annotations already hold.
   becomes a gap flag (origin "rejected_term") instead. The run keeps every
   slot before and after, the original IRI and the release it was chosen
   from, and `revert` undoes it.
+- `rewrite_curies`: a dry run by default. Applied, a placeholder
+  (`TODO:ecoskos-NNNNNNN`) becomes the term's CURIE (`ecoskos:NNNNNNN`) in
+  each manual slot whose annotation's WARP release declares the prefix and
+  whose slot takes it. A change of notation only: statements keep their
+  status. Logged as a run (kind `curies`) that `revert` undoes.
 
-A prototype term sits in a slot as its placeholder (`TODO:ecoskos-NNNNNNN`)
-with its IRI recorded among the chosen terms, until WARP declares the
-`ecoskos:` prefix. Values change through the annotations' own services, so
-their checks (and WARP's rendering) are redone and each change is audited.
+A prototype term sits in a slot as its CURIE where the release declares the
+`ecoskos:` prefix and the slot takes it, otherwise as its placeholder, with
+its IRI recorded among the chosen terms. Values change through the
+annotations' own services, so their checks (and WARP's rendering) are redone
+and each change is audited.
 """
 
 from __future__ import annotations
@@ -31,7 +37,7 @@ from django.utils import timezone
 
 from apps.audit.services import emit
 from apps.warp import pins, terms
-from apps.warp.core import policy, warp_identifiers
+from apps.warp.core import policy, warp_adapter, warp_identifiers, warp_snapshot
 
 from . import contract, curation, gaps, picker
 from .models import GapCluster, GapFlag, PrototypeConcept, ReplacementRun, TermRequest
@@ -48,7 +54,7 @@ class Use:
     where: str  # node | statement | interstitial
     owner: Any  # the Node or Statement, or the InterstitialPaper
     slot: str  # template:<id>.<var> or <Class>.<slot>
-    placeholder: str
+    placeholder: str  # the value: a placeholder or an ecoskos: CURIE
     project: Any
     document: str
     handle: str
@@ -69,7 +75,7 @@ class Use:
 def _in_definition(definition: Any) -> Iterator[tuple[str, str]]:
     for filler in (definition or {}).get("fillers") or []:
         value = filler.get("value")
-        if isinstance(value, str) and picker.PLACEHOLDER.match(value):
+        if isinstance(value, str) and picker.VALUE.match(value):
             yield f"template:{definition.get('template')}.{filler.get('var')}", value
 
 
@@ -80,7 +86,8 @@ def _in_record(class_name: str, record: Any) -> Iterator[tuple[str, str]]:
 
 
 def uses(project) -> list[Use]:
-    """Every prototype-term placeholder in the project's annotations."""
+    """Every prototype term (placeholder or CURIE) in the project's
+    annotations."""
     from apps.annotation.models import Node, Statement
     from apps.interstitial.models import InterstitialPaper
 
@@ -163,9 +170,10 @@ def _concepts() -> dict[str, PrototypeConcept]:
     return {c.iri: c for c in picker.concepts(release)}
 
 
-def replacement(concept, by_iri, prefixes) -> dict[str, Any] | None:
+def replacement(concept, by_iri, prefixes, like: str = "") -> dict[str, Any] | None:
     """Where an accepted or deprecated concept's chain ends, if that can be
-    put in a slot: an upstream term, or a prototype term still choosable."""
+    put in a slot: an upstream term, or a prototype term still choosable,
+    written the way `like` (the value it replaces) is."""
     records = {
         iri: {"iri": iri, "replaced_by": c.replaced_by} for iri, c in by_iri.items()
     }
@@ -180,7 +188,7 @@ def replacement(concept, by_iri, prefixes) -> dict[str, Any] | None:
         if last is None or last.status not in picker.SELECTABLE:
             return None
         return {
-            "id": picker.placeholder(last.curie),
+            "id": picker.in_form_of(like, last.curie),
             "iri": end,
             "label": last.label,
             "kind": "prototype",
@@ -217,7 +225,7 @@ def report(project) -> list[dict[str, Any]]:
                 "replacement": (
                     None
                     if concept.status == "rejected"
-                    else replacement(concept, by_iri, prefixes)
+                    else replacement(concept, by_iri, prefixes, use.placeholder)
                 ),
                 "uses": [],
             }
@@ -339,7 +347,8 @@ def apply_replacements(project, user=None, *, dry_run: bool = True) -> dict[str,
                 if target is not None:
                     value = target["id"]
                     if target["kind"] == "prototype":
-                        chosen.append(picker.selection(target["curie"]))
+                        value = picker.in_form_of(use.placeholder, target["curie"])
+                        chosen.append(picker.selection(target["curie"], value))
                     else:
                         chosen.append(
                             {
@@ -447,6 +456,9 @@ def revert(run: ReplacementRun, user) -> None:
                 f"{change['ref']} was changed after the run; it is not overwritten"
             )
     for owner, change in reversed(owners):
+        if run.kind == "curies":
+            _renotate(owner, change, change["before"], user, "ecoskos: CURIEs undone")
+            continue
         curation._write(
             owner,
             change["where"],
@@ -458,7 +470,186 @@ def revert(run: ReplacementRun, user) -> None:
         GapFlag.objects.filter(key__in=change["flags"]).delete()
     run.reverted_at, run.reverted_by = timezone.now(), user
     run.save()
-    emit(user, "ecoskos.replacements.revert", "ReplacementRun", run.pk, {})
+    emit(user, f"ecoskos.{run.kind}.revert", "ReplacementRun", run.pk, {})
+
+
+# ── placeholders written as CURIEs ───────────────────────────────────────────
+
+
+def _commit_of(use: Use) -> str:
+    """The WARP release the use's annotation was made on."""
+    if use.where == "interstitial":
+        return use.owner.warp_commit or pins.commit_for(use.project)
+    return use.owner.annotation_set.warp_commit
+
+
+def _why_not(use: Use, schema, commit: str) -> str:
+    """Why a placeholder stays one ("" if it can become its CURIE)."""
+    if use.where == "interstitial":
+        return (
+            "an interstitial sentence would have to be accepted again; "
+            "choose the term again in the review to write its CURIE"
+        )
+    prefixes = warp_identifiers.PrefixMap(schema)
+    if prefixes.map.get(contract.PREFIX) != contract.NAMESPACE:
+        return (
+            f"WARP {commit[:12]} (the annotation's release) does not declare ecoskos:"
+        )
+    try:
+        target = terms.target(schema, use.slot)
+    except LookupError as exc:
+        return str(exc)
+    if not picker.takes_curie(target, prefixes):
+        allowed = " ".join(target.allowed_prefixes) or "no prefixed terms"
+        return f"{use.slot} takes {allowed}, not ecoskos:"
+    if not picker.recorded(use.chosen, use.placeholder):
+        return "no recorded choice of this term: its IRI cannot be checked"
+    return ""
+
+
+def curie_plan(project) -> list[dict[str, Any]]:
+    """Every prototype-term placeholder in the project's annotations, with
+    its CURIE and whether it can be written as it ("rewrite") or stays a
+    placeholder ("keep", with the reason)."""
+    schemas: dict[str, Any] = {}
+    planned = []
+    for use in uses(project):
+        if not picker.PLACEHOLDER.match(use.placeholder):
+            continue  # already a CURIE
+        commit = _commit_of(use)
+        if commit not in schemas:
+            schemas[commit] = warp_adapter.open_schema(
+                warp_snapshot.load(commit=commit or None)
+            )
+        reason = _why_not(use, schemas[commit], commit)
+        curie = picker.curie_of(use.placeholder) or ""
+        planned.append(
+            {
+                "use": use,
+                "where": use.where,
+                "ref": use.ref,
+                "slot": use.slot,
+                "document": use.document,
+                "handle": use.handle,
+                "value": use.placeholder,
+                "curie": curie,
+                "iri": contract.expand(curie),
+                "version": _version(use),
+                "warp_commit": commit,
+                "action": "keep" if reason else "rewrite",
+                "reason": reason,
+            }
+        )
+    return planned
+
+
+def _at(after: dict[str, Any], slot: str, old: str, new: str) -> None:
+    """Write `new` for `old` in one slot of a node or statement, in place."""
+    if slot.startswith("template:"):
+        var = slot.rpartition(".")[2]
+        for filler in (after.get("definition") or {}).get("fillers") or []:
+            if filler.get("var") == var and filler.get("value") == old:
+                filler["value"] = new
+        return
+    key = slot.partition(".")[2]
+    record = after["record"]
+    record[key] = curation._replace(record.get(key), old, new)
+
+
+def _renotate(owner, change, value, user, why) -> None:
+    from apps.annotation import services as annotation
+
+    held = owner.node or owner.statement
+    try:
+        annotation.renotate(
+            held,
+            user,
+            record=value["record"],
+            definition=value.get("definition"),
+            why=why,
+        )
+    except annotation.Invalid as exc:
+        raise curation.Refused(f"{change['ref']}: {exc}") from exc
+
+
+def rewrite_curies(project, user=None, *, dry_run: bool = True) -> dict[str, Any]:
+    """{changes, run}: `changes` is the plan (curie_plan, without the uses);
+    applied, each "rewrite" is written in its slot, and one that would make a
+    passing statement fail its check is kept, with the reason."""
+    planned = curie_plan(project)
+    shown = [{k: v for k, v in p.items() if k != "use"} for p in planned]
+    if dry_run:
+        return {"changes": shown, "run": None}
+    if user is None:
+        raise ValueError("rewriting placeholders needs a person to record")
+    by_owner: dict[tuple, list[dict[str, Any]]] = {}
+    for item, entry in zip(planned, shown):
+        if item["action"] == "rewrite":
+            by_owner.setdefault(_key(item["use"]), []).append({**item, "shown": entry})
+    with transaction.atomic():
+        changes = []
+        for items in by_owner.values():
+            first = items[0]["use"]
+            owner = _owner(first)
+            before = curation._read(owner, first.where)
+            after = copy.deepcopy(before)
+            for item in items:
+                _at(after, item["slot"], item["value"], item["curie"])
+            change = {"where": first.where, "ref": first.ref, "slot": first.slot}
+            try:
+                with transaction.atomic():
+                    _renotate(
+                        owner, change, after, user, "ecoskos: placeholders as CURIEs"
+                    )
+            except curation.Refused as exc:
+                for item in items:
+                    item["shown"].update(action="keep", reason=str(exc))
+                continue
+            changes.append(
+                {
+                    **change,
+                    "before": before,
+                    "after": curation._read(owner, first.where),
+                    "warp_commit": items[0]["warp_commit"],
+                    "rewritten": [
+                        {
+                            "slot": i["slot"],
+                            "from": i["value"],
+                            "to": i["curie"],
+                            "iri": i["iri"],
+                            "version": i["version"],
+                        }
+                        for i in items
+                    ],
+                    "flags": [],
+                }
+            )
+        run = None
+        if changes:
+            release = active_release()
+            run = ReplacementRun.objects.create(
+                project=project,
+                kind="curies",
+                by=user,
+                changes=changes,
+                release_version=release.version if release else "",
+            )
+            emit(
+                user,
+                "ecoskos.curies.apply",
+                "ReplacementRun",
+                run.pk,
+                {
+                    "project": project.pk,
+                    "owners": len(changes),
+                    "slots": sum(len(c["rewritten"]) for c in changes),
+                    "terms": sorted(
+                        {r["iri"] for c in changes for r in c["rewritten"]}
+                    ),
+                    "prefix": f"{contract.PREFIX}: {contract.NAMESPACE}",
+                },
+            )
+    return {"changes": shown, "run": run}
 
 
 # ── requested terms, minted ──────────────────────────────────────────────────

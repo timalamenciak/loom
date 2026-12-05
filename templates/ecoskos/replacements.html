@@ -27,7 +27,7 @@
 <section class="ap-section">
   <h2>Earlier runs</h2>
   <ul class="gq-history">{% for r in runs %}
-    <li>ecoskos {{ r.release_version }}, {{ r.changes|length }} places, {{ r.at|date:"Y-m-d H:i" }}
+    <li>{{ r.get_kind_display }}: ecoskos {{ r.release_version }}, {{ r.changes|length }} places, {{ r.at|date:"Y-m-d H:i" }}
       {% if r.reverted_at %}<span class="muted">(undone)</span>{% else %}<form method="post" class="gq-inline">{% csrf_token %}<button name="revert" value="{{ r.pk }}" class="btn btn-secondary btn-sm">Undo</button></form>{% endif %}</li>
   {% empty %}<li class="muted">None.</li>{% endfor %}</ul>
 </section>

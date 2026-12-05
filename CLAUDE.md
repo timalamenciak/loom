@@ -248,6 +248,7 @@ python manage.py warp contract [--scripts]               # every group gets a fo
 # ecoskos releases (prototype terms; minted in the ecoskos repo, never here)
 python manage.py import_ecoskos --source <path-or-URL> --user <user> [--activate] [--dry-run]
 python manage.py ecoskos_sync [--apply --user <user>]       # after a release: minted requests, replacements
+python manage.py ecoskos_sync --curies [--apply --user <user>]  # TODO:ecoskos-N placeholders -> ecoskos: CURIEs (--revert <run>)
 python manage.py convert_legacy_gaps [--apply|--revert]     # stored plain-text values -> gap flags
 
 # The worker: document conversion, interstitial steps, whole-set WARP checks

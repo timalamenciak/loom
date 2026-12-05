@@ -48,16 +48,18 @@ def offline(monkeypatch):
 
 def test_a_prototype_term_is_offered_only_where_it_fits(schema, ecoskos_release):
     quality = ids(terms.lookup(schema, QUALITY, "garlic mustard", online=False))
-    assert "TODO:ecoskos-0000011" in quality  # target_ontology PATO
+    # As its CURIE: this release declares ecoskos: and the variable takes it.
+    assert "ecoskos:0000011" in quality  # target_ontology PATO
     taxon = ids(terms.lookup(schema, TAXON, "garlic mustard", online=False))
-    assert "TODO:ecoskos-0000011" not in taxon
+    assert not {"ecoskos:0000011", "TODO:ecoskos-0000011"} & set(taxon)
     # An ENVO term is not offered for a quality.
     assert not ids(terms.lookup(schema, QUALITY, "woodlot edge", online=False))
     # broad_match under PATO places a term as target_ontology does.
-    assert "TODO:ecoskos-0000014" in ids(
+    assert "ecoskos:0000014" in ids(
         terms.lookup(schema, QUALITY, "openness of the", online=False)
     )
-    # A term that names no ontology is offered everywhere.
+    # A term that names no ontology is offered everywhere: as its placeholder
+    # where the slot does not take ecoskos: (taxa are NCBITaxon only).
     assert "TODO:ecoskos-0000013" in ids(
         terms.lookup(schema, TAXON, "canopy openness", online=False)
     )
@@ -67,13 +69,13 @@ def test_alt_labels_and_definitions_are_searched(schema, ecoskos_release):
     found = terms.lookup(schema, QUALITY, "invasive plant", online=False)
     assert ids(found) == []  # the scope note is not searched, only shown
     found = terms.lookup(schema, QUALITY, "a test term: garlic", online=False)
-    assert ids(found) == ["TODO:ecoskos-0000011"]
+    assert ids(found) == ["ecoskos:0000011"]
 
 
 def test_exact_label_first_whatever_its_source(schema, ecoskos_release, offline):
     offline.append(upstream("PATO:9100002", "openness of canopy layer"))
     found = terms.lookup(schema, QUALITY, "openness of the canopy", online=False)
-    assert ids(found)[:2] == ["TODO:ecoskos-0000014", "PATO:9100002"]
+    assert ids(found)[:2] == ["ecoskos:0000014", "PATO:9100002"]
     assert found["candidates"][0]["exact"] is True
 
 
@@ -82,13 +84,13 @@ def test_ontology_terms_rank_above_prototype_terms_at_equal_relevance(
 ):
     offline.append(upstream("PATO:9100003", "garlic mustard performance"))
     found = terms.lookup(schema, QUALITY, "garlic mustard performance", online=False)
-    assert ids(found)[:2] == ["PATO:9100003", "TODO:ecoskos-0000011"]
+    assert ids(found)[:2] == ["PATO:9100003", "ecoskos:0000011"]
 
 
 def test_a_term_that_names_no_ontology_ranks_last(schema, ecoskos_release, offline):
     offline.append(upstream("PATO:9100004", "canopy cover"))
     found = terms.lookup(schema, QUALITY, "canopy", online=False)
-    assert ids(found)[-1] == "TODO:ecoskos-0000013"
+    assert ids(found)[-1] == "ecoskos:0000013"
     assert found["candidates"][-1]["unscoped"] is True
 
 
@@ -145,7 +147,7 @@ def test_a_replaced_term_offers_the_end_of_its_chain(
 
 def test_a_chain_to_a_prototype_term_offers_it(schema, ecoskos_release):
     found = terms.lookup(schema, QUALITY, "mustard performance", online=False)
-    assert ids(found) == ["TODO:ecoskos-0000011"]
+    assert ids(found) == ["ecoskos:0000011"]
     assert found["candidates"][0]["instead_of"]["id"] == "ecoskos:0000018"
 
 
