@@ -28,8 +28,8 @@ documents to annotators. Each project is **pinned to one approved WARP
 release**. Loom tracks who is responsible for each file and what they have
 done to it, including active time on task.
 
-Each assignment uses one of two workflows, chosen by the admin per annotator
-and per document:
+Each project uses one of two workflows, chosen by its owner for every
+document in it (`Project.workflow`, locked once work starts):
 
 - **Manual** (`apps/annotation`): the annotator selects passages in the
   paper's text and fills WARP forms: statements, nodes (from node templates),

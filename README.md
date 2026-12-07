@@ -291,7 +291,7 @@ loom/
 |---|---|
 | `annotator` | Annotate assigned documents; mark statements complete; submit work |
 | `reviewer` | See every annotation in the project; review statements (complete → reviewed → gold, or back to draft); mark work reviewed or return it |
-| `admin` | All reviewer capabilities, plus documents, members, assignments, workflows and the time-on-task report |
+| `admin` | All reviewer capabilities, plus documents, members, assignments and the time-on-task report |
 
 Roles are per-project. A user can be an admin in one project and an annotator
 in another. The project's creator is its *owner*: only the owner (or a

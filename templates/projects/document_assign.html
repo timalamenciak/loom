@@ -64,16 +64,8 @@
       <div class="help">Assign two or more people to compare their annotations on the review page.</div>
       {% if field.errors %}<div class="field-error">{{ field.errors|join:" " }}</div>{% endif %}
     </fieldset>
-    {% if project.interstitial_enabled %}
-    <div class="field">
-      <label for="{{ form.workflow.id_for_label }}">{{ form.workflow.label }}</label>
-      {{ form.workflow }}
-      <div class="help">{{ form.workflow.help_text }} Interstitial sentences needs the paper's PDF.</div>
-      {% if form.workflow.errors %}<div class="field-error">{{ form.workflow.errors|join:" " }}</div>{% endif %}
-    </div>
-    {% elif form.workflow.errors %}
-    <div class="field-error">{{ form.workflow.errors|join:" " }}</div>
-    {% endif %}
+    <p class="help">Workflow: {{ project.get_workflow_display }}, set for the whole project.{% if project.workflow == "interstitial" %} It needs the paper's PDF.{% endif %}</p>
+    {% if form.non_field_errors %}<div class="field-error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Assign</button>
       <a href="{% url 'document-detail' project.pk document.pk %}" class="btn btn-secondary">Cancel</a>

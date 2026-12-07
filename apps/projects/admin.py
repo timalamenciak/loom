@@ -14,7 +14,7 @@ class ProjectAdmin(admin.ModelAdmin):
     list_display = [
         "name",
         "created_by",
-        "interstitial_enabled",
+        "workflow",
         "created_at",
     ]
     search_fields = ["name"]

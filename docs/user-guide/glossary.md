@@ -70,5 +70,5 @@ ecological evidence. Each project uses one WARP release.
 **WARP's checks**: WARP's own scripts run over the whole annotation, which
 also write each statement's rendering.
 
-**Workflow**: how an assignment is annotated: *Manual WARP annotation* or
-*Interstitial sentences*.
+**Workflow**: how a project's documents are annotated: *Manual WARP
+annotation* or *Interstitial sentences*. One per project.

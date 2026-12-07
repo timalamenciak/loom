@@ -13,12 +13,10 @@
     <h2>Workflow</h2>
     <p class="muted">A model-assisted workflow: a model writes one sentence per finding from the
     sections an annotator chooses and fits each to a WARP statement; the annotator verifies every
-    sentence and accepts every statement, and a reviewer reviews the submission. It has its own
-    switch.</p>
-    <div class="field checkbox-field">
-      {{ form.interstitial_enabled }}
-      <label for="{{ form.interstitial_enabled.id_for_label }}">{{ form.interstitial_enabled.label }} in this project</label>
-    </div>
+    sentence and accepts every statement, and a reviewer reviews the submission.</p>
+    <p>This project's workflow: <strong>{{ project.get_workflow_display }}</strong>.
+    {% if project.workflow != "interstitial" %}The settings below apply once the project uses
+    interstitial sentences, which the owner chooses in <a href="{% url 'project-settings' project.pk %}">Settings</a>.{% endif %}</p>
   </section>
 
   <section class="settings-card">

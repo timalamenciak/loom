@@ -466,10 +466,11 @@ def test_project_list_counts_are_not_multiplied_by_joins(client, project, admin_
 def test_create_project_view(client, admin_user):
     client.force_login(admin_user)
     response = client.post(
-        reverse("project-create"), {"name": "New Project", "description": ""}
+        reverse("project-create"),
+        {"name": "New Project", "description": "", "workflow": "manual"},
     )
     assert response.status_code == 302
-    assert Project.objects.filter(name="New Project").exists()
+    assert Project.objects.get(name="New Project").workflow == "manual"
 
 
 @pytest.mark.django_db

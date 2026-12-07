@@ -47,6 +47,8 @@ from .services import (
     import_ris_file,
     import_zipped_ris_bundle,
     return_notes,
+    set_project_workflow,
+    workflow_locked,
 )
 from .sessions import close_session, heartbeat
 
@@ -209,8 +211,6 @@ class ProjectDetailView(LoginRequiredMixin, View):
             "membership": membership,
             "is_admin": admin,
             "is_owner": owner,
-            "interstitial_enabled": project.interstitial_enabled,
-            "workflows": Workflow.choices,
         }
 
         if not admin:
@@ -288,15 +288,27 @@ class ProjectSettingsView(LoginRequiredMixin, View):
 
     def get(self, request, pk):
         project = self._project(request, pk)
-        form = ProjectSettingsForm(instance=project)
+        form = ProjectSettingsForm(
+            instance=project, workflow_locked=workflow_locked(project)
+        )
         return render(request, self.template_name, self._context(project, form))
 
     def post(self, request, pk):
         project = self._project(request, pk)
         old = {"name": project.name, "description": project.description}
-        form = ProjectSettingsForm(request.POST, instance=project)
+        form = ProjectSettingsForm(
+            request.POST, instance=project, workflow_locked=workflow_locked(project)
+        )
         if not form.is_valid():
             return render(request, self.template_name, self._context(project, form))
+        try:
+            set_project_workflow(project, form.cleaned_data["workflow"], request.user)
+        except ValueError as exc:
+            form.add_error("workflow", str(exc))
+            return render(request, self.template_name, self._context(project, form))
+        # The service saved the workflow; keep the form's instance in step so
+        # saving the rest does not write the old value back.
+        project.workflow = form.cleaned_data["workflow"]
         configured = form.save()
         AuditEvent.objects.create(
             actor=request.user,
@@ -331,10 +343,7 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
 
     def post(self, request, pk):
         project = self._project(request, pk)
-        before = {
-            "interstitial_enabled": project.interstitial_enabled,
-            "interstitial_settings": dict(project.interstitial_settings or {}),
-        }
+        before = {"interstitial_settings": dict(project.interstitial_settings or {})}
         form = InterstitialSettingsForm(request.POST, instance=project)
         if not form.is_valid():
             return render(
@@ -348,10 +357,7 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
             target_id=str(project.pk),
             diff={
                 "before": before,
-                "after": {
-                    "interstitial_enabled": configured.interstitial_enabled,
-                    "interstitial_settings": configured.interstitial_settings,
-                },
+                "after": {"interstitial_settings": configured.interstitial_settings},
             },
         )
         messages.success(request, "Interstitial sentences settings saved.")
@@ -464,7 +470,6 @@ class ProjectMembersView(LoginRequiredMixin, View):
         if form.is_valid():
             user = form.cleaned_data["username"]  # cleaned to User instance
             role = form.cleaned_data["role"]
-            workflow = form.cleaned_data["workflow"]
             if (
                 user.pk == project.created_by_id
                 and role != ProjectMembership.ROLE_ADMIN
@@ -475,24 +480,20 @@ class ProjectMembersView(LoginRequiredMixin, View):
                     "projects/members.html",
                     {"project": project, "members": members, "form": form},
                 )
-            membership, created = ProjectMembership.objects.update_or_create(
+            _, created = ProjectMembership.objects.update_or_create(
                 project=project,
                 user=user,
-                defaults={"role": role, "workflow": workflow},
+                defaults={"role": role},
             )
             AuditEvent.objects.create(
                 actor=request.user,
                 action="membership.update",
                 target_type="Project",
                 target_id=str(project.pk),
-                diff={"user": user.pk, "role": role, "workflow": workflow},
+                diff={"user": user.pk, "role": role},
             )
             verb = "Added" if created else "Updated"
-            messages.success(
-                request,
-                f"{verb} {user.username} as {role} "
-                f"({membership.get_workflow_display().lower()}).",
-            )
+            messages.success(request, f"{verb} {user.username} as {role}.")
             return redirect("project-members", pk=project.pk)
 
         return render(
@@ -771,15 +772,11 @@ class AssignDocumentView(LoginRequiredMixin, View):
             return self._render(request, project, doc, form)
         annotators = list(form.cleaned_data["annotators"])
         created, _, problems = assign_documents(
-            project,
-            [doc],
-            annotators,
-            request.user,
-            workflow=form.cleaned_data.get("workflow") or None,
+            project, [doc], annotators, request.user
         )
         if not created:
             for problem in problems:
-                form.add_error("workflow", problem)
+                form.add_error(None, problem)
             return self._render(request, project, doc, form)
         for problem in problems:
             messages.error(request, f"Not assigned: {problem}")
@@ -811,11 +808,8 @@ class BulkAssignView(LoginRequiredMixin, View):
             )
             return redirect("project-detail", pk=project.pk)
 
-        workflow = request.POST.get("workflow") or None
-        if workflow and workflow not in Workflow.values:
-            workflow = None
         created, skipped, problems = assign_documents(
-            project, documents, annotators, request.user, workflow=workflow
+            project, documents, annotators, request.user
         )
         summary = f"Created {created} assignment{pluralize(created)}"
         if skipped:

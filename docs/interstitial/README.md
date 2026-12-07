@@ -34,9 +34,9 @@ The workflow began as a stand-alone tool and was merged into Loom in November
 
 ## A paper, end to end in Loom
 
-1. **Assignment.** A project admin assigns a document with the
-   *interstitial* workflow. The project must have the workflow switched on
-   (`Project.interstitial_enabled`) and the document must have a PDF.
+1. **Assignment.** A project admin assigns a document in a project whose
+   workflow is *interstitial* (`Project.workflow`, chosen by the owner). The
+   document must have a PDF.
 2. **First open.** `services.open_paper` creates the `InterstitialPaper` from
    the document's PDF, pinned to the project's WARP release
    (`InterstitialPaper.warp_commit`), applies the project's defaults

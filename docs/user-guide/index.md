@@ -25,8 +25,8 @@ Every annotator should also read [Receive an assignment](assignments.md) and
 
 ## Two workflows
 
-Your project admin chooses one of two workflows for each paper you are
-assigned. **My queue** shows which, in the **Workflow** column.
+Your project's owner chooses one of two workflows for every paper in the
+project. **My queue** shows which, in the **Workflow** column.
 
 - **Manual WARP annotation.** You read the paper, select passages, and fill in
   the WARP forms yourself: nodes, statements and supporting records. No model

@@ -3,8 +3,9 @@ from django.db import models
 
 
 class Workflow(models.TextChoices):
-    """How an annotator works a document. Set per membership by an admin and
-    copied to each assignment, where the admin can override it per document."""
+    """How a project's documents are annotated. Set once for the whole project
+    by its owner and copied to each assignment as the record of how its work
+    was done."""
 
     MANUAL = "manual", "Manual WARP annotation"
     INTERSTITIAL = "interstitial", "Interstitial sentences"
@@ -25,12 +26,13 @@ class Project(models.Model):
         on_delete=models.PROTECT,
         related_name="owned_projects",
     )
-    # The interstitial workflow's own switch (CLAUDE.md, principle 5): it is
-    # model-assisted by design, so it is off until the owner turns it on.
-    interstitial_enabled = models.BooleanField(
-        default=False,
-        help_text="Allow assignments in the model-assisted interstitial "
-        "sentences workflow.",
+    # Every assignment in the project uses this workflow. It is also the
+    # interstitial workflow's switch (CLAUDE.md, principle 6): model-assisted
+    # by design, so a project is manual until the owner chooses otherwise.
+    # Changed only through services.set_project_workflow, which refuses once
+    # work has started.
+    workflow = models.CharField(
+        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
     )
     # Defaults for new interstitial papers: predicate_group, and the model
     # profile for each step (extract, annotate, judge) by name.
@@ -76,11 +78,6 @@ class ProjectMembership(models.Model):
         related_name="project_memberships",
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_ANNOTATOR)
-    # The workflow this member's new assignments use. Separate from the role:
-    # it says how they annotate, not what they may do.
-    workflow = models.CharField(
-        max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
-    )
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -194,8 +191,8 @@ class Assignment(models.Model):
     )
     has_validation_issues = models.BooleanField(default=False)
     validation_issues = models.JSONField(default=list, blank=True)
-    # Copied from the annotator's membership when assigned; an admin may
-    # override it for this document. Each workflow's views refuse the other's.
+    # Copied from the project when assigned: the record of how this work is
+    # done. Each workflow's views refuse the other's.
     workflow = models.CharField(
         max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
     )

@@ -20,26 +20,52 @@ def _validated_upload(upload, validator):
     return upload
 
 
+WORKFLOW_HELP = (
+    "How every document in this project is annotated. Interstitial sentences "
+    "is model-assisted and reads each paper's PDF. The workflow can change "
+    "only until work starts."
+)
+
+
 class ProjectForm(forms.ModelForm):
     class Meta:
         model = Project
-        fields = ["name", "description"]
+        fields = ["name", "description", "workflow"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
+        help_texts = {"workflow": WORKFLOW_HELP}
 
 
 class ProjectSettingsForm(forms.ModelForm):
+    """Name, description and workflow. The workflow is not saved by the form:
+    the view moves it through services.set_project_workflow, and it is
+    disabled once work has started."""
+
+    workflow = forms.ChoiceField(
+        choices=Workflow.choices, label="Workflow", help_text=WORKFLOW_HELP
+    )
+
     class Meta:
         model = Project
         fields = ["name", "description"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
+    def __init__(self, *args, workflow_locked=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.setdefault("workflow", self.instance.workflow)
+        if workflow_locked:
+            self.fields["workflow"].disabled = True
+            self.fields["workflow"].help_text = (
+                "Work has started in this project, so its workflow can no "
+                "longer change."
+            )
+
 
 class InterstitialSettingsForm(forms.ModelForm):
-    """The interstitial workflow's switch, the parts of its pipeline that may
-    be switched off, and the defaults for new papers. All but the switch are
-    kept in Project.interstitial_settings."""
+    """The parts of the interstitial pipeline that may be switched off, and
+    the defaults for new papers, kept in Project.interstitial_settings. The
+    workflow itself is chosen in the project settings."""
 
     judge_enabled = forms.BooleanField(
         required=False,
@@ -68,8 +94,7 @@ class InterstitialSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Project
-        fields = ["interstitial_enabled"]
-        labels = {"interstitial_enabled": "Allow interstitial sentences assignments"}
+        fields: list[str] = []
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -207,12 +232,6 @@ class AssignmentForm(forms.Form):
             widget=forms.CheckboxSelectMultiple,
             error_messages={"required": "Choose at least one person."},
         )
-        self.fields["workflow"] = forms.ChoiceField(
-            choices=[("", "The member's default")] + list(Workflow.choices),
-            required=False,
-            label="Workflow",
-            help_text="Overrides the member's default for this document only.",
-        )
 
 
 class AddMemberForm(forms.Form):
@@ -220,11 +239,6 @@ class AddMemberForm(forms.Form):
     role = forms.ChoiceField(
         choices=ProjectMembership.ROLE_CHOICES,
         initial=ProjectMembership.ROLE_ANNOTATOR,
-    )
-    workflow = forms.ChoiceField(
-        choices=Workflow.choices,
-        initial=Workflow.MANUAL,
-        help_text="How this member annotates the documents assigned to them.",
     )
 
     def clean_username(self):

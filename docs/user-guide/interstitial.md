@@ -9,7 +9,7 @@ statement once it says what the paper says.
 The models only propose. Nothing is exported that you have not verified and
 accepted, and a reviewer reviews your work after you submit.
 
-Your project admin chooses the workflow for each assignment. In **My queue**
+Your project's owner chooses the workflow for the whole project. In **My queue**
 the **Workflow** column says *Interstitial sentences*, and **Open** takes you
 straight to the paper's page. The first time you open it, Loom sets up the
 paper with the project's default predicate group and models, and your

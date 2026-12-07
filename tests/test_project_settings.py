@@ -24,7 +24,7 @@ def test_owner_can_update_project_settings(client, owner, configured_project):
     client.force_login(owner)
     response = client.post(
         reverse("project-settings", args=[configured_project.pk]),
-        {"name": "Renamed project", "description": "Updated"},
+        {"name": "Renamed project", "description": "Updated", "workflow": "manual"},
     )
     assert response.status_code == 302
     configured_project.refresh_from_db()

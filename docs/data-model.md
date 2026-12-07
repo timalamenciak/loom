@@ -15,12 +15,14 @@ written there.
 
 **Project** (`projects`): `name`, `description`, `created_by` (the owner,
 who alone changes the project's settings),
-`warp_commit` (the pinned WARP release), `interstitial_enabled`,
+`warp_commit` (the pinned WARP release), `workflow` (`manual` or
+`interstitial`: how every document in the project is annotated; it changes
+only until work starts, through `services.set_project_workflow`),
 `interstitial_settings` (JSONB: default predicate group, models, judge and
 controlled-language switches).
 
 **ProjectMembership**: `project`, `user`, `role` (`annotator`, `reviewer`,
-`admin`), `workflow` (the member's default: `manual` or `interstitial`).
+`admin`).
 
 **Document**: `project`, `source` (PDF upload, RIS import, manual), `pdf_file`,
 `sha256`, bibliographic fields (`title`, `authors`, `year`, `doi`, `journal`,
@@ -29,7 +31,8 @@ a PDF upload, the fields Crossref establishes replace the uploaded ones once
 the PDF is converted (`apps/documents/bibliography.py`).
 
 **Assignment**: `project`, `document`, `annotator`, `assigned_by`,
-`workflow`, `status` (`assigned`, `in_progress`, `submitted`, `reviewed`,
+`workflow` (copied from the project when assigned: the record of how this
+work is done), `status` (`assigned`, `in_progress`, `submitted`, `reviewed`,
 `returned`), `has_validation_issues` and `validation_issues` (what the
 annotator's submission flagged, for the reviewer).
 

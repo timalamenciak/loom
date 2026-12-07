@@ -23,7 +23,7 @@
 <div class="table-wrap" style="max-width:760px;margin-bottom:2rem">
 <table class="data-table">
   <thead>
-    <tr><th>Username</th><th>Name</th><th>Role and workflow</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr>
+    <tr><th>Username</th><th>Name</th><th>Role</th><th>Added</th><th><span class="sr-only">Actions</span></th></tr>
   </thead>
   <tbody>
     {% for m in members %}
@@ -31,7 +31,7 @@
       <td>{{ m.user.username }}{% if m.user_id == project.created_by_id %} <span class="muted">(owner)</span>{% endif %}</td>
       <td class="muted">{{ m.user.get_full_name }}</td>
       <td>
-        <form method="post" class="role-form" x-data="{ role: '{{ m.role }}', workflow: '{{ m.workflow }}' }">
+        <form method="post" class="role-form" x-data="{ role: '{{ m.role }}' }">
           {% csrf_token %}
           <input type="hidden" name="username" value="{{ m.user.username }}">
           <label class="sr-only" for="role-{{ m.pk }}">Role for {{ m.user.username }}</label>
@@ -45,16 +45,8 @@
             <option value="admin">Admin</option>
           </select>
           {% endif %}
-          {% if project.interstitial_enabled or m.workflow == "interstitial" %}
-          <label class="sr-only" for="wf-{{ m.pk }}">Workflow for {{ m.user.username }}</label>
-          <select id="wf-{{ m.pk }}" name="workflow" x-model="workflow">
-            {% for value, label in form.fields.workflow.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-          </select>
-          {% else %}
-          <input type="hidden" name="workflow" value="{{ m.workflow }}">
-          {% endif %}
           <button type="submit" class="btn btn-secondary btn-sm"
-                  x-show="role !== '{{ m.role }}' || workflow !== '{{ m.workflow }}'" x-cloak>Save</button>
+                  x-show="role !== '{{ m.role }}'" x-cloak>Save</button>
         </form>
       </td>
       <td class="muted">{{ m.added_at|date:"Y-m-d" }}</td>
@@ -91,12 +83,12 @@
 </div>
 
 <p class="roles-help">
-  The workflow is copied to each new assignment, and you can change it per document when assigning.
-  {% if not project.interstitial_enabled %}Interstitial sentences is switched off for this project; the owner can turn it on in Settings.{% endif %}
+  Every member annotates in the project's workflow: {{ project.get_workflow_display }}. The owner
+  chooses it in Settings, until work starts.
 </p>
 <dl class="roles-help">
   <dt>Annotator</dt><dd>Annotates the documents assigned to them.</dd>
   <dt>Reviewer</dt><dd>Also sees every annotation, moves statements to reviewed and gold or back to draft, and marks work reviewed or returns it.</dd>
-  <dt>Admin</dt><dd>Also adds documents and members, assigns work and chooses workflows. The owner, who created the project, also changes its settings.</dd>
+  <dt>Admin</dt><dd>Also adds documents and members, and assigns work. The owner, who created the project, also changes its settings.</dd>
 </dl>
 {% endblock %}

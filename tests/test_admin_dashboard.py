@@ -153,32 +153,35 @@ def test_bulk_assign_reports_interstitial_without_pdf(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
     project, admin, annotator, reviewer, doc, *_ = submitted_work
-    project.interstitial_enabled = True
-    project.save(update_fields=["interstitial_enabled"])
+    project.workflow = "interstitial"
+    project.save(update_fields=["workflow"])
     no_pdf = Document.objects.create(project=project, source="manual", title="No PDF")
     client.force_login(admin)
     resp = client.post(
         reverse("project-bulk-assign", args=[project.pk]),
-        {
-            "documents": [no_pdf.pk],
-            "annotators": [reviewer.pk],
-            "workflow": "interstitial",
-        },
+        {"documents": [no_pdf.pk], "annotators": [reviewer.pk]},
         follow=True,
     )
     assert not Assignment.objects.filter(document=no_pdf).exists()
     assert "attach one first" in resp.content.decode()
 
 
-def test_bulk_assign_ignores_unknown_workflow(client, submitted_work):
+def test_bulk_assign_uses_the_project_workflow(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
     project, admin, annotator, reviewer, doc, *_ = submitted_work
     doc2 = Document.objects.create(project=project, source="manual", title="Second")
     client.force_login(admin)
+    resp = client.get(reverse("project-detail", args=[project.pk]))
+    assert 'name="workflow"' not in resp.content.decode()
+    # A posted workflow is not a choice any more; the project's is used.
     client.post(
         reverse("project-bulk-assign", args=[project.pk]),
-        {"documents": [doc2.pk], "annotators": [reviewer.pk], "workflow": "bogus"},
+        {
+            "documents": [doc2.pk],
+            "annotators": [reviewer.pk],
+            "workflow": "interstitial",
+        },
     )
     assert Assignment.objects.get(document=doc2).workflow == "manual"
 
@@ -187,14 +190,18 @@ def test_assign_view_shows_workflow_error(client, submitted_work):
     from apps.projects.models import Assignment, Document
 
     project, admin, annotator, reviewer, doc, *_ = submitted_work
+    project.workflow = "interstitial"
+    project.save(update_fields=["workflow"])
     no_pdf = Document.objects.create(project=project, source="manual", title="No PDF")
     client.force_login(admin)
+    page = client.get(reverse("document-assign", args=[project.pk, no_pdf.pk]))
+    assert "Interstitial sentences, set for the whole project" in page.content.decode()
     resp = client.post(
         reverse("document-assign", args=[project.pk, no_pdf.pk]),
-        {"annotators": [reviewer.pk], "workflow": "interstitial"},
+        {"annotators": [reviewer.pk]},
     )
     assert resp.status_code == 200  # form shown again with the reason
-    assert "turned off for this project" in resp.content.decode()
+    assert "attach one first" in resp.content.decode()
     assert not Assignment.objects.filter(document=no_pdf).exists()
 
 
@@ -218,14 +225,75 @@ def test_each_workflow_links_to_its_own_review(client, submitted_work):
     assert urls["annotator_u"].endswith(f"/documents/{doc.pk}/review/")
 
 
-def test_member_row_updates_role_and_workflow(client, submitted_work):
+def test_member_row_updates_role(client, submitted_work):
     from apps.projects.models import ProjectMembership
 
     project, admin, annotator, *_ = submitted_work
     client.force_login(admin)
     client.post(
         reverse("project-members", args=[project.pk]),
-        {"username": "annotator_u", "role": "reviewer", "workflow": "interstitial"},
+        {"username": "annotator_u", "role": "reviewer"},
     )
     m = ProjectMembership.objects.get(project=project, user=annotator)
-    assert (m.role, m.workflow) == ("reviewer", "interstitial")
+    assert m.role == "reviewer"
+
+
+# ── The project's workflow ────────────────────────────────────────────────────
+
+
+def _settings(project, workflow):
+    return {"name": project.name, "description": "", "workflow": workflow}
+
+
+def test_a_new_project_takes_the_chosen_workflow(client, submitted_work):
+    from apps.projects.models import Project
+
+    _, admin, *_ = submitted_work
+    client.force_login(admin)
+    client.post(
+        reverse("project-create"),
+        {"name": "Sentences", "description": "", "workflow": "interstitial"},
+    )
+    assert Project.objects.get(name="Sentences").workflow == "interstitial"
+
+
+def test_owner_changes_the_workflow_until_work_starts(client, submitted_work):
+    from apps.audit.models import AuditEvent
+    from apps.projects.models import Assignment
+
+    project, admin, annotator, reviewer, doc, submitted = submitted_work
+    submitted.delete()
+    untouched = Assignment.objects.create(
+        project=project, document=doc, annotator=reviewer, assigned_by=admin
+    )
+    client.force_login(admin)
+    url = reverse("project-settings", args=[project.pk])
+    resp = client.post(url, _settings(project, "interstitial"))
+    assert resp.status_code == 302
+    project.refresh_from_db()
+    untouched.refresh_from_db()
+    assert project.workflow == untouched.workflow == "interstitial"
+    event = AuditEvent.objects.get(action="project.workflow.update")
+    assert event.diff["after"] == {"workflow": "interstitial"}
+    assert event.diff["assignments_moved"] == 1
+
+    # Once an assignment has started, the workflow is locked.
+    Assignment.objects.filter(pk=untouched.pk).update(status="in_progress")
+    page = client.get(url)
+    assert page.context["form"].fields["workflow"].disabled
+    assert "can no longer change" in page.content.decode()
+    client.post(url, _settings(project, "manual"))  # a disabled field is ignored
+    project.refresh_from_db()
+    assert project.workflow == "interstitial"
+
+
+def test_the_workflow_service_refuses_once_work_started(submitted_work):
+    from apps.projects.services import set_project_workflow, workflow_locked
+
+    project, admin, *_ = submitted_work
+    assert workflow_locked(project)
+    with pytest.raises(ValueError, match="can no longer change"):
+        set_project_workflow(project, "interstitial", admin)
+    with pytest.raises(ValueError, match="Unknown workflow"):
+        set_project_workflow(project, "graph", admin)
+    assert set_project_workflow(project, "manual", admin) == 0

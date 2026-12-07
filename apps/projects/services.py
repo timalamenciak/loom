@@ -10,12 +10,12 @@ from pathlib import Path
 import rispy
 from django.conf import settings
 from django.core.files.base import File
-from django.db import transaction
+from django.db import models, transaction
 
 from apps.audit.models import AuditEvent
 from apps.documents import text as document_text
 
-from .models import Assignment, Document, Project, ProjectMembership, Workflow
+from .models import Assignment, Document, Project, Workflow
 from .upload_validation import (
     validate_bundle_upload,
     validate_pdf_upload,
@@ -338,29 +338,17 @@ def assign_document(
     document: Document,
     annotator,
     assigned_by,
-    workflow: str | None = None,
 ) -> Assignment:
     """Create or replace an assignment for (document, annotator).
 
-    The workflow is the annotator's membership default unless the admin
-    chose one for this document. The interstitial workflow needs the project
-    switch on and a PDF to read; ValueError says which is missing.
+    The assignment takes the project's workflow. The interstitial workflow
+    reads the paper's PDF; ValueError says when it is missing.
     """
-    if not workflow:
-        membership = ProjectMembership.objects.filter(
-            project=project, user=annotator
-        ).first()
-        workflow = membership.workflow if membership else str(Workflow.MANUAL)
-    if workflow == Workflow.INTERSTITIAL:
-        if not project.interstitial_enabled:
-            raise ValueError(
-                "The interstitial workflow is turned off for this project. "
-                "The project owner can turn it on in Settings."
-            )
-        if not document.has_pdf:
-            raise ValueError(
-                "The interstitial workflow reads the paper's PDF; attach one first."
-            )
+    workflow = project.workflow
+    if workflow == Workflow.INTERSTITIAL and not document.has_pdf:
+        raise ValueError(
+            "The interstitial workflow reads the paper's PDF; attach one first."
+        )
     assignment, _ = Assignment.objects.update_or_create(
         document=document,
         annotator=annotator,
@@ -379,16 +367,14 @@ def assign_documents(
     documents,
     annotators,
     assigned_by,
-    workflow: str | None = None,
 ) -> tuple[int, int, list[str]]:
     """Assign every document to every annotator, leaving existing work alone.
 
     Unlike ``assign_document`` (which resets an existing pair to ``assigned``),
     pairs that already exist are skipped so a bulk action can never wipe an
-    annotator's submitted status. ``workflow`` overrides each member's default.
-    A pair the workflow refuses (e.g. interstitial without a PDF) is left out
-    and described in the returned problems. Returns
-    ``(created, skipped, problems)``.
+    annotator's submitted status. A pair the project's workflow refuses (e.g.
+    interstitial without a PDF) is left out and described in the returned
+    problems. Returns ``(created, skipped, problems)``.
     """
     existing = set(
         Assignment.objects.filter(
@@ -403,14 +389,63 @@ def assign_documents(
                 skipped += 1
                 continue
             try:
-                assign_document(
-                    project, document, annotator, assigned_by, workflow=workflow
-                )
+                assign_document(project, document, annotator, assigned_by)
             except ValueError as exc:
                 problems.append(f"{document.title[:60]} ({annotator.username}): {exc}")
             else:
                 created += 1
     return created, skipped, problems
+
+
+def started_assignments(project: Project):
+    """The project's assignments that hold work in either workflow: past
+    ``assigned``, or with a manual annotation set or an interstitial paper."""
+    return project.assignments.filter(
+        ~models.Q(status=Assignment.STATUS_ASSIGNED)
+        | models.Q(annotation_set__isnull=False)
+        | models.Q(interstitial_paper__isnull=False)
+    )
+
+
+def workflow_locked(project: Project) -> bool:
+    """Whether the project's workflow can no longer change: once work has
+    started, moving it would strand that work where its views refuse it."""
+    return started_assignments(project).exists()
+
+
+def set_project_workflow(project: Project, workflow: str, actor) -> int:
+    """Move the project, and every assignment in it, to ``workflow``.
+
+    Refused (ValueError) once any assignment has started. Returns how many
+    assignments moved.
+    """
+    if workflow not in Workflow.values:
+        raise ValueError(f"Unknown workflow: {workflow!r}.")
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=project.pk)
+        before = project.workflow
+        if workflow == before:
+            return 0
+        if workflow_locked(project):
+            raise ValueError(
+                "Work has started in this project, so its workflow can no "
+                "longer change."
+            )
+        moved = project.assignments.exclude(workflow=workflow).update(workflow=workflow)
+        project.workflow = workflow
+        project.save(update_fields=["workflow", "updated_at"])
+        AuditEvent.objects.create(
+            actor=actor,
+            action="project.workflow.update",
+            target_type="Project",
+            target_id=str(project.pk),
+            diff={
+                "before": {"workflow": before},
+                "after": {"workflow": workflow},
+                "assignments_moved": moved,
+            },
+        )
+    return moved
 
 
 def return_notes(assignments) -> dict[int, dict]:

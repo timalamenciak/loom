@@ -16,6 +16,22 @@ drop = importlib.import_module("apps.projects.migrations.0002_drop_camo_data")
 manual = importlib.import_module("apps.projects.migrations.0003_workflow_manual")
 
 
+class _WithoutMembershipWorkflow:
+    """The current models, for a migration written when memberships had a
+    workflow: projects.0006 removed it, so its update matches nothing."""
+
+    class _NoMemberships:
+        class objects:
+            @staticmethod
+            def filter(**_):
+                return Assignment.objects.none()
+
+    def get_model(self, app_label, name):
+        if name == "ProjectMembership":
+            return self._NoMemberships
+        return apps.get_model(app_label, name)
+
+
 @pytest.fixture
 def owner(django_user_model):
     return django_user_model.objects.create_user("owner")
@@ -84,14 +100,12 @@ def test_graph_assignments_become_manual_and_start_again(owner):
         validation_issues=["edge e1: missing predicate"],
     )
     Assignment.objects.filter(pk=old.pk).update(workflow="graph")
-    project.memberships.create(user=owner, role="admin", workflow="graph")
 
-    manual.to_manual(apps, None)
+    manual.to_manual(_WithoutMembershipWorkflow(), None)
 
     old.refresh_from_db()
     assert (old.workflow, old.status) == ("manual", "assigned")
     assert old.validation_issues == [] and not old.has_validation_issues
-    assert project.memberships.get().workflow == "manual"
     event = AuditEvent.objects.get(action="assignment.reset_for_warp")
     assert event.target_id == str(old.pk)
     assert event.diff["before"]["status"] == "submitted"

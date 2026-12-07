@@ -14,7 +14,6 @@ import logging
 import threading
 from contextlib import contextmanager
 
-from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
@@ -170,15 +169,14 @@ def display_name(user) -> str:
 
 
 def require_interstitial_assignment(assignment: Assignment, user) -> Assignment:
-    """The annotator's own interstitial assignment, or PermissionDenied."""
-    assignment = require_annotation_assignment(
+    """The annotator's own interstitial assignment, or PermissionDenied.
+
+    An assignment is interstitial only if its project's workflow was when it
+    was made (projects.services), so the project's choice is the switch.
+    """
+    return require_annotation_assignment(
         assignment.document, user, workflow=Workflow.INTERSTITIAL
     )
-    if not assignment.project.interstitial_enabled:
-        raise PermissionDenied(
-            "The interstitial workflow is turned off for this project."
-        )
-    return assignment
 
 
 def can_review(project, user) -> bool:

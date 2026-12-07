@@ -30,7 +30,11 @@ from apps.projects.models import (
     Workflow,
     WorkSession,
 )
-from apps.projects.services import assign_document
+from apps.projects.services import (
+    assign_document,
+    set_project_workflow,
+    workflow_locked,
+)
 from tests.interstitial import warp_fixtures as fx
 
 PDF = b"%PDF-1.4\nfixture"
@@ -76,18 +80,16 @@ def people(db):
 @pytest.fixture
 def project(people):
     project = Project.objects.create(
-        name="Grassland", created_by=people["owner"], interstitial_enabled=True,
+        name="Grassland", created_by=people["owner"], workflow=Workflow.INTERSTITIAL,
         interstitial_settings={"predicate_group": "causal"},
     )
-    for name, role, workflow in (
-        ("owner", ProjectMembership.ROLE_ADMIN, Workflow.MANUAL),
-        ("writer", ProjectMembership.ROLE_ANNOTATOR, Workflow.INTERSTITIAL),
-        ("grapher", ProjectMembership.ROLE_ANNOTATOR, Workflow.MANUAL),
-        ("checker", ProjectMembership.ROLE_REVIEWER, Workflow.MANUAL),
+    for name, role in (
+        ("owner", ProjectMembership.ROLE_ADMIN),
+        ("writer", ProjectMembership.ROLE_ANNOTATOR),
+        ("grapher", ProjectMembership.ROLE_ANNOTATOR),
+        ("checker", ProjectMembership.ROLE_REVIEWER),
     ):
-        ProjectMembership.objects.create(
-            project=project, user=people[name], role=role, workflow=workflow
-        )
+        ProjectMembership.objects.create(project=project, user=people[name], role=role)
     return project
 
 
@@ -142,22 +144,15 @@ def verify_all(client, assignment, paper, state):
 # ── Assignment and access ────────────────────────────────────────────────────
 
 
-def test_assignment_takes_the_members_workflow_unless_overridden(project, document, people):
+def test_every_assignment_takes_the_projects_workflow(project, document, people):
     assert assign_document(project, document, people["writer"], people["owner"]).workflow == "interstitial"
-    assert assign_document(project, document, people["grapher"], people["owner"]).workflow == "manual"
-    overridden = assign_document(project, document, people["grapher"], people["owner"],
-                                 workflow=Workflow.INTERSTITIAL)
-    assert overridden.workflow == "interstitial"
+    assert assign_document(project, document, people["grapher"], people["owner"]).workflow == "interstitial"
 
 
-def test_interstitial_needs_the_project_switch_and_a_pdf(project, people):
+def test_interstitial_needs_a_pdf(project, people):
     bare = Document.objects.create(project=project, source=Document.SOURCE_RIS_IMPORT,
                                    title="Abstract only")
     with pytest.raises(ValueError, match="attach one"):
-        assign_document(project, bare, people["writer"], people["owner"])
-    project.interstitial_enabled = False
-    project.save()
-    with pytest.raises(ValueError, match="turned off"):
         assign_document(project, bare, people["writer"], people["owner"])
 
 
@@ -166,18 +161,23 @@ def test_each_workflows_views_refuse_the_others_assignments(client, project, doc
     client.force_login(people["writer"])
     graph_view = client.get(reverse("annotate", kwargs={"pk": project.pk, "doc_pk": document.pk}))
     assert graph_view.status_code == 403
-    grapher = assign_document(project, document, people["grapher"], people["owner"])
+    # A manual assignment, as a project's started work keeps after projects.0006.
+    grapher = Assignment.objects.create(project=project, document=document,
+                                        annotator=people["grapher"], assigned_by=people["owner"],
+                                        workflow=Workflow.MANUAL)
     client.force_login(people["grapher"])
     assert client.get(reverse("interstitial-review", args=[grapher.pk])).status_code == 403
     # Nor may anyone open another person's assignment.
     assert client.get(reverse("interstitial-review", args=[assignment.pk])).status_code == 403
 
 
-def test_the_project_switch_closes_open_assignments(client, project, people, assignment, service):
-    project.interstitial_enabled = False
-    project.save()
+def test_an_open_paper_locks_the_projects_workflow(client, project, people, assignment, service):
+    assert not workflow_locked(project)
     client.force_login(people["writer"])
-    assert client.get(reverse("interstitial-review", args=[assignment.pk])).status_code == 403
+    assert client.get(reverse("interstitial-review", args=[assignment.pk])).status_code == 200
+    assert workflow_locked(project)
+    with pytest.raises(ValueError, match="can no longer change"):
+        set_project_workflow(project, Workflow.MANUAL, people["owner"])
 
 
 # ── The page and its API ─────────────────────────────────────────────────────
@@ -434,11 +434,10 @@ def test_owner_switches_pipeline_parts_from_the_settings_page(client, project, p
     detail = client.get(reverse("project-detail", args=[project.pk])).content.decode()
     assert url in detail
 
-    response = client.post(url, {"interstitial_enabled": "on", "predicate_group": "",
-                                 "cnl_enabled": "on"})
+    response = client.post(url, {"predicate_group": "", "cnl_enabled": "on"})
     assert response.status_code == 302
     project.refresh_from_db()
-    assert project.interstitial_enabled
+    assert project.workflow == Workflow.INTERSTITIAL
     assert project.interstitial_settings["steps"] == {"judge": False, "cnl": True}
     event = AuditEvent.objects.get(action="project.interstitial_settings.update")
     assert event.diff["after"]["interstitial_settings"]["steps"]["judge"] is False

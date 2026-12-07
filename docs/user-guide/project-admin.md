@@ -10,13 +10,23 @@ in the technical [site administration](../admin-guide.md) guide.*
 |---|---|
 | **Annotator** | Annotate the documents assigned to them, mark their statements complete, and submit |
 | **Reviewer** | Everything an annotator can, plus see every annotation in the project, move statements to reviewed and gold or back to draft, and mark assignments reviewed or return them |
-| **Admin** | Everything a reviewer can, plus add documents and members, assign work, choose workflows and download the time-on-task report |
-| **Owner** | The admin who created the project. Only the owner (or a site admin) can change the project's settings: its name, the interstitial workflow, its WARP release, and deleting it |
+| **Admin** | Everything a reviewer can, plus add documents and members, assign work and download the time-on-task report |
+| **Owner** | The admin who created the project. Only the owner (or a site admin) can change the project's settings: its name, its workflow, the interstitial workflow's options, its WARP release, and deleting it |
 
 Roles belong to one project: someone can be an admin in one project and an
 annotator in another. Anyone with an account can create a project
 (**Projects → + New project**) and becomes its owner. A new project uses the
-default WARP release.
+default WARP release, and the workflow you choose when you create it.
+
+## The project's workflow
+
+Every document in a project is annotated in one **workflow**: **Manual WARP
+annotation** (select passages and fill in WARP forms) or **Interstitial
+sentences** (check sentences and statements a model proposes). New projects
+use manual annotation unless the owner chooses otherwise. The owner can change
+it under **Settings → Workflow** until work starts: the change moves every
+assignment to the new workflow. Once anyone has opened an assignment, the
+workflow is locked, so no work is left in a workflow it cannot be opened in.
 
 ## The project page
 
@@ -68,33 +78,25 @@ the full text.
 
 ## Members
 
-**Members** lists everyone in the project with their role and default
-workflow.
+**Members** lists everyone in the project with their role.
 
-- **Add a member** by username, with a role and a workflow.
-- To change someone's role or workflow, choose the new value and select
-  **Save** on their row.
+- **Add a member** by username, with a role.
+- To change someone's role, choose the new value and select **Save** on their
+  row.
 - **Remove** takes someone out of the project. You cannot remove yourself or
   the owner, who is always an admin.
-
-The **workflow** is how a member annotates by default: **Manual WARP annotation** (select
-passages and fill in WARP forms) or **Interstitial sentences** (check sentences
-and statements a model proposes). It is copied to each new assignment, and you
-can choose differently per document. Interstitial sentences can be chosen
-only once the owner has switched it on.
 
 ## Assign documents
 
 **Several documents at once.** Tick documents in the list (the box in the
 header ticks every document shown). A bar appears at the bottom: tick the
-people under **Assign to**, optionally choose a **Workflow** (**Each person's
-default** or one workflow for all), and select **Assign**. Loom reports how
+people under **Assign to**, and select **Assign**. Every assignment uses the
+project's workflow. Loom reports how
 many assignments it created, leaves existing ones unchanged, and lists any it
 refused, for example an interstitial assignment of a document without a PDF.
 
 **One document.** **Assign** on a document's row opens a page listing who is
-already assigned. Tick the people to add, optionally choose a **Workflow**
-for this document only, and select **Assign**.
+already assigned. Tick the people to add and select **Assign**.
 
 Assign two or more people to one document to compare their annotations on
 the review page. Each makes their own annotation of the same text.
@@ -105,10 +107,10 @@ opened it. After that, the work is kept.
 
 ## The interstitial workflow
 
-The owner switches the workflow on under **Settings → Interstitial
+A project uses it when the owner chooses **Interstitial sentences** under
+**Settings → Workflow**. Its options are under **Settings → Interstitial
 sentences**:
 
-- **Workflow**: whether the project uses it at all.
 - **Pipeline**: two optional parts. **LLM-as-a-judge** has a second model
   read each sentence against its passage, and each annotation against its
   sentence, and give advice the annotator may accept or set aside.
