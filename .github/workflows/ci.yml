@@ -36,7 +36,9 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev]"
+        # nlp: the spaCy model the linguistic-layer tests parse with; without
+        # it about a hundred tests skip and the coverage floor fails.
+        run: pip install -e ".[dev,nlp]"
 
       # The WARP releases Loom is approved to run on, copied from WARP's Git
       # objects and verified, so the tests that need a release run instead of
@@ -72,6 +74,9 @@ jobs:
       - name: Dependency vulnerability scan
         run: pip install pip-audit && pip-audit
         continue-on-error: true
+
+      - name: spaCy model present
+        run: python -c "import en_core_web_sm"
 
       - name: Lint (ruff)
         run: ruff check .
@@ -128,7 +133,9 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev]"
+        # nlp: the spaCy model the linguistic-layer tests parse with; without
+        # it about a hundred tests skip and the coverage floor fails.
+        run: pip install -e ".[dev,nlp]"
 
       # The WARP releases Loom is approved to run on, copied from WARP's Git
       # objects and verified, so the tests that need a release run instead of
