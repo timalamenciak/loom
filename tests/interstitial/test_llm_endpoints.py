@@ -95,6 +95,37 @@ def test_caller_gets_the_current_key(monkeypatch):
         endpoints.make_caller(profile, "extract")
 
 
+def test_extraction_uses_the_callers_key_not_a_keyless_one(monkeypatch, tmp_path):
+    """Generating sentences once built its own caller from the profile, which
+    carries no key, so a keyed OpenAI-compatible endpoint (LiteLLM) was sent
+    the placeholder key and refused it. The service's caller must be used."""
+    from apps.interstitial.engine import pipeline, warp_extract
+
+    def keyless(profile, step, api_key=None):
+        raise AssertionError("extraction built a caller without the stored key")
+
+    seen = {}
+
+    def run(caller, *args, **kwargs):
+        seen["caller"] = caller
+        return {"extraction": {}}
+
+    monkeypatch.setattr(pipeline, "make_caller", keyless)
+    monkeypatch.setattr(pipeline, "convert_pdf", lambda *a, **k: "# Title\n\nText.\n")
+    monkeypatch.setattr(pipeline, "lookup_source", lambda *a: {"record": {}})
+    monkeypatch.setattr(warp_extract, "run", run)
+    profile = endpoint("keyed", backend=LLMEndpoint.BACKEND_OPENAI).profile()
+    result = pipeline.Pipeline().extract_warp(
+        tmp_path,
+        profile,
+        lambda message: None,
+        predicate_group="g",
+        caller="keyed-caller",
+    )
+    assert seen["caller"] == "keyed-caller"
+    assert result["extraction"]["model"] == profile
+
+
 def test_api_key_falls_back_to_the_named_variable(monkeypatch):
     monkeypatch.setenv("LOOM_TEST_KEY", "from-env")
     row = endpoint("beta", api_key_env="LOOM_TEST_KEY")
@@ -174,3 +205,40 @@ def test_admin_changelist_renders(client):
     assert page.status_code == 200 and b"Alpha" in page.content
     page = client.get(f"/admin/interstitial/llmendpoint/{LLMEndpoint.objects.get().pk}/change/")
     assert page.status_code == 200 and b"sk-secret" not in page.content
+
+
+def test_openai_compatible_calls_stream_and_assemble_the_reply():
+    """A long extraction sent as one blocking request outlived Brine's gateway
+    and came back as a 504. The request is streamed and its pieces joined."""
+    from types import SimpleNamespace as NS
+
+    from apps.interstitial.engine.model_support import OpenAICompatCaller
+
+    def chunk(content=None, finish=None, usage=None, choices=True):
+        delta = NS(content=content, reasoning_content=None)
+        return NS(
+            choices=[NS(delta=delta, finish_reason=finish)] if choices else [],
+            usage=usage,
+        )
+
+    sent = {}
+
+    def create(**kwargs):
+        sent.update(kwargs)
+        return iter(
+            [
+                chunk('{"a": '),
+                chunk("1}"),
+                chunk(finish="stop"),
+                chunk(choices=False, usage=NS(prompt_tokens=7, completion_tokens=3)),
+            ]
+        )
+
+    client = NS(chat=NS(completions=NS(create=create)))
+    caller = OpenAICompatCaller(client, model="m", max_tokens=100, verbose=False)
+    response = caller._stream(caller._kwargs("system", "user"))
+    assert sent["stream"] is True
+    assert sent["stream_options"] == {"include_usage": True}
+    assert response.content[0].text == '{"a": 1}'
+    assert response.stop_reason == "end_turn"
+    assert (response.usage.input_tokens, response.usage.output_tokens) == (7, 3)

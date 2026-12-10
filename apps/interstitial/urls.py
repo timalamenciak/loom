@@ -56,9 +56,14 @@ urlpatterns = [
     re_path(
         PAPER
         + r"/findings/(?P<finding_id>[^/]+)/"
-        + r"(?P<action>review|correct|alignments|alignments/review|judgement/review)$",
+        + r"(?P<action>review|correct|split|alignments|alignments/review|judgement/review)$",
         views.FindingApi.as_view(),
         name="interstitial-api-finding",
+    ),
+    re_path(
+        PAPER + r"/design/review$",
+        views.DesignApi.as_view(),
+        name="interstitial-api-design",
     ),
     re_path(
         PAPER + r"/terms$", views.TermsApi.as_view(), name="interstitial-api-terms"

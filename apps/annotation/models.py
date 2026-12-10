@@ -18,9 +18,11 @@ class AnnotationSet(models.Model):
     assignment = models.OneToOneField(
         "projects.Assignment", on_delete=models.CASCADE, related_name="annotation_set"
     )
-    # The text every span of this set indexes.
+    # The text every span of this set indexes. RESTRICT, not PROTECT: the
+    # text can't be deleted out from under the set, but deleting the project
+    # or document (which cascades to both) still works.
     document_text = models.ForeignKey(
-        "documents.DocumentText", on_delete=models.PROTECT, related_name="+"
+        "documents.DocumentText", on_delete=models.RESTRICT, related_name="+"
     )
     # The WARP release the records were bound against; moves with the project.
     warp_commit = models.CharField(max_length=40)

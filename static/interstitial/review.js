@@ -346,6 +346,12 @@ function updateControls() {
   $('activity').hidden = !state.busy; $('message').textContent = state.message;
   $('empty').hidden = state.findings.length > 0;
   for (const el of document.querySelectorAll('.finding button, .finding textarea')) el.disabled = state.busy;
+  const design = state.design && !state.design.error;
+  $('design').disabled = state.busy || !(state.corpus && state.corpus.document);
+  for (const id of ['design-save', 'design-verify', 'design-reset']) $(id).disabled = state.busy || !design;
+  $('design-verify').hidden = !design || state.design.review === 'verified';
+  $('design-reset').hidden = !design || state.design.review !== 'verified';
+  for (const el of document.querySelectorAll('#design-body textarea, #design-body input')) el.disabled = state.busy;
 }
 // The SourceDocument slots, in reading order, with the label to show. Study
 // fields come after the bibliographic ones because only the article can answer
@@ -517,6 +523,193 @@ function renderAlignmentNote() {
     : 'Semantic alignments have not been proposed for these sentences yet. ';
 }
 
+// The prompt the sentences came from, exactly as the run recorded it
+// (corpus.prompt_record). Read-only: prompts change in their versioned file.
+function promptText(record) {
+  // The article text is recorded by hash, not copied, so it is named here.
+  return record.user_template.replace(/\{\{(\w+)\}\}/g, (whole, name) => {
+    const value = record.variables?.[name];
+    if (value === undefined) return whole;
+    if (typeof value === 'object' && value?.elided)
+      return `[${name}: ${value.characters} characters, SHA-256 ${value.sha256.slice(0, 12)}…, not shown]`;
+    return String(value);
+  });
+}
+
+function promptBlock(title, text) {
+  const block = element('div');
+  const pre = element('pre', text); pre.tabIndex = 0; pre.setAttribute('aria-label', title);
+  block.append(element('h3', title), pre);
+  return block;
+}
+
+function renderPrompt() {
+  const extraction = state.extraction, panel = $('prompt-panel'), body = $('prompt-body');
+  panel.hidden = !extraction;
+  if (!extraction) return;
+  const record = extraction.prompt;
+  const sections = (extraction.sections_synthesized || []).map(entry => entry.heading).join('; ');
+  const facts = [`Prompt ${extraction.prompt_version || 'unrecorded'}`,
+                 extraction.model?.model && `model ${extraction.model.model}`,
+                 extraction.predicate_group && `predicate group ${extraction.predicate_group}`,
+                 extraction.characters_sent && `${extraction.characters_sent} characters sent`]
+    .filter(Boolean).join(' · ');
+  body.replaceChildren(element('p', facts, 'muted'));
+  if (sections) body.append(element('p', `Sections sent: ${sections}`, 'muted'));
+  if (!record?.system) {
+    body.append(element('p', 'Only the prompt version was recorded for this run, not its text.', 'muted'));
+    return;
+  }
+  body.append(promptBlock('System prompt (with the output schema the model was held to)', record.system),
+              promptBlock('User prompt', promptText(record)),
+              element('p', `SHA-256 of the prompt as sent: ${record.rendered_sha256}`, 'muted'));
+}
+
+// Signs that a sentence holds more than one statement (warp_extract.shape_flags).
+function shapeWarnings(flags) {
+  return flags.map(flag => {
+    const [name, detail] = flag.split(/:(.*)/s);
+    if (name === 'object_lists_several' || name === 'subject_lists_several')
+      return `The ${name.split('_')[0]} names several things. A WARP statement has one: consider one sentence for each.`;
+    if (name === 'reasoning_phrase')
+      return `The sentence reports reasoning (“${detail}”). The observation and the inference may be two statements.`;
+    if (name === 'triple_missing') return 'The model gave no subject–relationship–object reading for this sentence.';
+    if (name === 'predicate_not_in_group') return `The model read this as “${detail}”, which is not a relationship of the selected group.`;
+    if (name === 'value_list') return `The sentence lists several values (${detail}). A WARP statement holds one: consider one sentence for each value.`;
+    return null;
+  }).filter(Boolean);
+}
+
+function renderShape(card, finding) {
+  // The reading and the checks describe the sentence the model wrote; once a
+  // person rewords it they no longer apply.
+  if (finding.sentence !== finding.original_sentence) return;
+  const triple = finding.triple;
+  if (triple?.subject) card.append(element('p',
+    `Reads as: ${triple.subject} — ${String(triple.predicate || '?').replaceAll('_', ' ')} — ${triple.object}`, 'muted triple'));
+  // A suggested split says the same about a list of values, with the parts.
+  const flags = (finding.checks?.flags || []).filter(flag => !(finding.split_suggestion && flag.startsWith('value_list')));
+  for (const text of shapeWarnings(flags)) card.append(element('div', text, 'warning'));
+}
+
+// --- splitting (review_service.split_finding) -------------------------------------------
+// One sentence becomes several, each reviewed on its own. For a list of values
+// the server suggests the parts (warp_extract.suggest_split); the person always
+// sees, edits and confirms them, and can split any sentence by hand.
+function splitControls(finding, card, buttons) {
+  const suggestion = finding.split_suggestion;
+  const sentenceBox = card.querySelector('textarea');
+  if (suggestion) card.append(element('div',
+    `The sentence lists ${suggestion.sentences.length} values (${suggestion.values.map(v => v.join(', ')).join('; ')}). `
+    + 'A WARP statement holds one value. If the paper reports a result at each value, split it into one sentence per value; '
+    + 'if it reports one result pooled across them, keep it and say so.', 'warning'));
+  const toggle = element('button', suggestion ? `Split into ${suggestion.sentences.length}` : 'Split…');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', 'false');
+  const box = element('div', undefined, 'split-editor'); box.hidden = true;
+  box.setAttribute('role', 'group'); box.setAttribute('aria-label', `Split sentence ${finding.finding_id}`);
+  const parts = element('div', undefined, 'split-parts');
+  const addPart = text => {
+    const row = element('div', undefined, 'split-part');
+    const area = element('textarea'); area.value = text; area.rows = 2;
+    area.setAttribute('aria-label', `New sentence ${parts.children.length + 1}`);
+    const remove = element('button', 'Remove'); remove.type = 'button';
+    remove.setAttribute('aria-label', `Remove new sentence ${parts.children.length + 1}`);
+    remove.addEventListener('click', () => { row.remove(); toggle.focus(); });
+    row.append(area, remove); parts.append(row);
+    return area;
+  };
+  const fill = () => {
+    parts.replaceChildren();
+    // A suggestion answers the saved wording; after an unsaved edit, start
+    // from what is in the box instead.
+    const current = sentenceBox.value;
+    for (const text of (suggestion && current === finding.sentence ? suggestion.sentences : [current, current])) addPart(text);
+  };
+  const add = element('button', 'Add a sentence'); add.type = 'button';
+  add.addEventListener('click', () => addPart(sentenceBox.value).focus());
+  const confirm = element('button', 'Confirm split', 'primary'); confirm.type = 'button';
+  confirm.addEventListener('click', () => action(async () => {
+    const sentences = [...parts.querySelectorAll('textarea')].map(area => area.value.trim()).filter(Boolean);
+    const unchanged = suggestion && JSON.stringify(sentences) === JSON.stringify(suggestion.sentences);
+    await save();
+    state = await api(endpoint(`/findings/${finding.finding_id}/split`), {method: 'POST',
+      body: {version: state.version, sentences, ...(unchanged ? {suggested: suggestion.rule} : {})}});
+    render();
+  }));
+  const cancel = element('button', 'Cancel'); cancel.type = 'button';
+  const close = () => { box.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); };
+  cancel.addEventListener('click', close);
+  toggle.addEventListener('click', () => {
+    if (!box.hidden) { close(); return; }
+    fill(); box.hidden = false; toggle.setAttribute('aria-expanded', 'true');
+    parts.querySelector('textarea')?.focus();
+  });
+  const controls = element('div', undefined, 'actions'); controls.append(add, confirm, cancel);
+  box.append(element('p', 'Each sentence below replaces this one and is verified on its own. Each keeps this sentence’s quotation. Edit the wording so each states one statement.', 'muted'), parts, controls);
+  buttons.append(toggle);
+  return box;
+}
+
+// --- the study design (warp_design.py) -----------------------------------------------
+// Read once per paper from the methods. Only a verified record reaches the
+// fits, as the basis for evidence lines and for conditions a sentence leaves
+// implicit; verifying or changing it makes existing annotations stale.
+function renderDesign() {
+  const design = state.design, body = $('design-body');
+  $('design-panel').hidden = !state.sections;
+  body.replaceChildren();
+  $('design').textContent = design ? 'Read the methods again' : 'Read the methods';
+  const status = $('design-status');
+  status.hidden = !design || !!design.error;
+  status.textContent = design?.review === 'verified' ? 'verified' : 'pending';
+  status.className = `tag ${design?.review === 'verified' ? 'status-accepted' : ''}`;
+  if (!design) {
+    body.append(element('p', 'No study design yet. It is read from the methods when sentences are generated, or now with the button below.', 'muted'));
+    return;
+  }
+  if (design.error) { body.append(element('div', `The study design could not be read: ${design.error}`, 'warning')); return; }
+  const sent = (design.sections_sent || []).map(entry => entry.heading).join('; ');
+  if (sent) body.append(element('p', `Read from: ${sent}`, 'muted'));
+  const label = element('label', 'Summary'); label.htmlFor = 'design-summary';
+  const summary = element('textarea'); summary.id = 'design-summary'; summary.rows = 2; summary.value = design.summary || '';
+  body.append(label, summary);
+  if (!design.facts.length) body.append(element('p', 'The model reported no facts.', 'muted'));
+  for (const fact of design.facts) {
+    const row = element('div', undefined, `design-fact${fact.included ? '' : ' left-out'}`);
+    row.dataset.id = fact.fact_id;
+    const head = element('div', undefined, 'design-fact-head');
+    const aspect = element('strong', fact.aspect.replaceAll('_', ' '));
+    const use = element('label', undefined, 'inline');
+    const box = element('input'); box.type = 'checkbox'; box.checked = fact.included;
+    box.addEventListener('change', () => row.classList.toggle('left-out', !box.checked));
+    use.append(box, document.createTextNode(' Use this fact'));
+    head.append(aspect, use);
+    const text = element('textarea'); text.rows = 2; text.value = fact.text;
+    text.setAttribute('aria-label', `Design fact ${fact.fact_id}: ${fact.aspect.replaceAll('_', ' ')}`);
+    row.append(head, text, element('blockquote', `${fact.source_span.section}: “${fact.source_span.text}”`));
+    if (fact.checks?.span_status !== 'exact') row.append(element('div',
+      fact.checks?.span_status === 'fuzzy' ? 'Source quotation is an approximate match. Check the wording.'
+        : 'Source quotation was not found in the converted PDF. Please check the original.', 'warning'));
+    body.append(row);
+  }
+  if (state.findings.some(f => f.annotation)) body.append(element('p',
+    'Annotations made before this record was verified, or before it last changed, read as stale. Annotate again to use it.', 'muted'));
+}
+function designEdits() {
+  const edits = {facts: [...document.querySelectorAll('.design-fact')].map(row => ({
+    fact_id: row.dataset.id, text: row.querySelector('textarea').value,
+    included: row.querySelector('input[type=checkbox]').checked}))};
+  if ($('design-summary')) edits.summary = $('design-summary').value;
+  return edits;
+}
+async function reviewDesign(extra) {
+  await save();
+  state = await api(endpoint('/design/review'), {method: 'POST',
+    body: {version: state.version, ...designEdits(), ...extra}});
+  render();
+}
+
 function render() {
   $('document').hidden = false; $('filename').textContent = state.filename;
   $('predicate-group').value = state.predicate_group || state.extraction?.predicate_group || '';
@@ -549,14 +742,19 @@ function render() {
     `WARP ${state.schema.dependency.schema_version} · release ${state.schema.dependency.commit.slice(0, 8)} · prompts ${state.schema.dependency.prompt_version}`;
   renderSource();
   renderSections();
+  renderPrompt();
+  renderDesign();
   $('findings').replaceChildren();
   $('annotation-results').replaceChildren();
   for (const finding of state.findings) {
-    const card = element('article', undefined, `finding ${finding.review}`);
+    const split = finding.split_into?.length;
+    const card = element('article', undefined, `finding ${finding.review}${split ? ' split' : ''}`);
     card.dataset.id = finding.finding_id; card.dataset.review = finding.review;
     const head = element('div', undefined, 'card-head');
-    head.append(element('span', `${finding.finding_id.toUpperCase()} · ${finding.kind.replaceAll('_', ' ')}`), element('span', finding.review, 'tag'));
-    const field = element('textarea'); field.value = finding.sentence;
+    head.append(element('span', `${finding.finding_id.toUpperCase()} · ${finding.kind.replaceAll('_', ' ')}`
+                                + (finding.split_from ? ` · split from ${finding.split_from.toUpperCase()}` : '')),
+                element('span', split ? 'split' : finding.review, 'tag'));
+    const field = element('textarea'); field.value = finding.sentence; field.readOnly = !!split;
     field.setAttribute('aria-label', `Sentence ${finding.finding_id}`);
     field.addEventListener('input', () => {
       card.dataset.review = 'pending'; card.className = 'finding pending'; card.querySelector('.tag').textContent = 'pending';
@@ -567,7 +765,8 @@ function render() {
     if (finding.checks.span_status !== 'exact') card.append(element('div',
       finding.checks.span_status === 'fuzzy' ? 'Source quotation is an approximate match. Check the wording.' : 'Source quotation was not found in the converted PDF. Please check the original.', 'warning'));
     const buttons = element('div', undefined, 'actions');
-    for (const [decision, label] of [['verified', 'Verify'], ['ignored', 'Ignore'], ['pending', 'Reset']]) {
+    if (split) card.append(element('p', `Split into ${finding.split_into.map(id => id.toUpperCase()).join(', ')}, which are reviewed instead.`, 'muted'));
+    else for (const [decision, label] of [['verified', 'Verify'], ['ignored', 'Ignore'], ['pending', 'Reset']]) {
       const button = element('button', label, decision === 'verified' ? 'primary' : '');
       button.addEventListener('click', () => action(async () => {
         await save();
@@ -577,7 +776,10 @@ function render() {
       }));
       buttons.append(button);
     }
+    renderShape(card, finding);
+    const splitBox = split || finding.review === 'ignored' ? null : splitControls(finding, card, buttons);
     card.append(buttons);
+    if (splitBox) card.append(splitBox);
     if (finding.alignments) card.append(alignmentPanel(finding));
     if (finding.judgement) card.append(judgementPanel(finding.judgement, finding, 'sentence'));
     const annotation = finding.annotation;
@@ -923,7 +1125,10 @@ for (const [id, keep] of [['sections-default', entry => entry.role === 'title' |
                           ['sections-findings', entry => entry.role === 'title' || FINDINGS_SECTIONS.includes(entry.section)],
                           ['sections-all', () => true]])
   $(id).addEventListener('click', () => action(() => { setSections(keep); return save(); }, false));
-for (const step of ['convert', 'extract', 'annotate', 'assemble', 'align', 'judge']) $(step).addEventListener('click', () => action(async () => {
+$('design-save').addEventListener('click', () => action(() => reviewDesign({})));
+$('design-verify').addEventListener('click', () => action(() => reviewDesign({review: 'verified'})));
+$('design-reset').addEventListener('click', () => action(() => reviewDesign({review: 'pending'})));
+for (const step of ['convert', 'extract', 'design', 'annotate', 'assemble', 'align', 'judge']) $(step).addEventListener('click', () => action(async () => {
   await save(); $('error').hidden = true;
   state = await api(endpoint('/' + step), {method: 'POST', body: {version: state.version}}); render();
 }));

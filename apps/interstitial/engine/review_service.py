@@ -38,6 +38,8 @@ from apps.interstitial.engine import (
     corpus_parse,
     corpus_text,
     review_state,
+    warp_design,
+    warp_extract,
     warp_judge,
 )
 from apps.interstitial.engine.paper_store import PaperNotFound, now
@@ -54,7 +56,15 @@ NO_JUDGE = "none"
 # judgement and the controlled sentences. Both are evidence beside the work,
 # never inputs to it, so a paper is complete without them.
 OPTIONAL_PARTS = ("judge", "cnl")
-STEPS = ("convert", "extract", "annotate", "assemble", "align", "judge")
+STEPS = ("convert", "extract", "design", "annotate", "assemble", "align", "judge")
+# A split makes at most this many sentences (f7a ... f7z).
+SPLIT_LIMIT = 26
+# What a sentence made by splitting keeps from the one it came from: its
+# quotation, the passages it was located at, and what the extraction said
+# about it. Not the model's reading (`triple`), alignments, parses or a fit:
+# those describe the old wording.
+SPLIT_INHERITS = ("source_span", "source_spans", "kind", "topics", "attribution", "cited_source",
+                  "hedging", "run_id", "passage_ids", "unresolved_spans", "original_sentence")
 DEFAULT_REVIEWER = "local reviewer"
 CHANGED = "This document changed in another tab. Reload before editing."
 BUSY = "Wait for the current job to finish."
@@ -110,8 +120,15 @@ def current_annotation(finding, state=None, context=None):
 
 
 def reply(state, context=None):
-    """A paper as the browser sees it: with the server's freshness on every finding."""
-    return review_state.with_freshness(state, context)
+    """A paper as the browser sees it: with the server's freshness on every
+    finding, and a split suggestion (warp_extract.suggest_split) on each one
+    still under review, computed from its current wording and never stored."""
+    shown = review_state.with_freshness(state, context)
+    for finding in shown.get("findings") or []:
+        live = finding.get("review") != "ignored" and not finding.get("split_into")
+        finding["split_suggestion"] = (warp_extract.suggest_split(finding.get("sentence", ""))
+                                       if live else None)
+    return shown
 
 
 def selected_sections(state):
@@ -343,6 +360,11 @@ class ReviewService:
                 finding = by_id[edit["finding_id"]]
                 sentence = edit.get("sentence", finding["sentence"])
                 decision = edit.get("review", finding["review"])
+                if finding.get("split_into") and (sentence != finding["sentence"]
+                                                  or decision != finding["review"]):
+                    raise ServiceError(409, f"{finding['finding_id']} was split into "
+                                            f"{', '.join(finding['split_into'])}; review those "
+                                            "sentences instead.")
                 if not isinstance(sentence, str) or not sentence.strip() or len(sentence) > 30000:
                     raise ServiceError(400, "Sentences must contain between 1 and 30,000 characters.")
                 if decision not in ("pending", "verified", "ignored"):
@@ -470,6 +492,89 @@ class ReviewService:
             state["version"] += 1
             if state.get("assembly"):
                 state["assembly"]["stale"] = True
+            self.store.save(state)
+            return self.show(state)
+
+    def split_finding(self, identifier, finding_id, body, *, by=None):
+        """Replace one sentence by several, each a sentence of its own to review.
+
+        The person sends the parts (`sentences`), edited or as the page
+        suggested them; `suggested` names the rule of a suggestion they took
+        unchanged, so the record says whether code or a person worded them.
+        Each part gets the id of the parent plus a letter (f7a, f7b), inherits
+        its quotation and passages, starts pending and records the split. The
+        parent is set aside (ignored) with `split_into`, and keeps its own
+        history; it can no longer be verified or edited.
+        """
+        body = body or {}
+        parts = body.get("sentences")
+        if (not isinstance(parts, list) or not 2 <= len(parts) <= SPLIT_LIMIT
+                or not all(isinstance(p, str) and p.strip() and len(p) <= 30000 for p in parts)):
+            raise ServiceError(400, f"A split needs between 2 and {SPLIT_LIMIT} sentences, each "
+                                    "between 1 and 30,000 characters.")
+        parts = [" ".join(p.split()) for p in parts]
+        if len(set(parts)) != len(parts):
+            raise ServiceError(400, "Two of the sentences are the same.")
+        suggested = body.get("suggested")
+        if suggested is not None and suggested != warp_extract.SPLIT_RULE:
+            raise ServiceError(400, "Unknown split rule.")
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            parent = finding_or_404(state, finding_id)
+            if parent.get("split_into"):
+                raise ServiceError(409, f"{finding_id} was already split into "
+                                        f"{', '.join(parent['split_into'])}.")
+            if suggested and parts != (warp_extract.suggest_split(parent["sentence"]) or {}).get(
+                    "sentences"):
+                suggested = None  # edited after it was suggested: a person's wording
+            taken = {f["finding_id"] for f in state["findings"]}
+            letters = (chr(code) for code in range(ord("a"), ord("z") + 1))
+            ids = []
+            for letter in letters:
+                if f"{finding_id}{letter}" not in taken:
+                    ids.append(f"{finding_id}{letter}")
+                if len(ids) == len(parts):
+                    break
+            if len(ids) < len(parts):
+                raise ServiceError(409, "This sentence cannot be split into that many parts.")
+            who = self.who(by)
+            note = f"split from {finding_id}" + (f" as suggested by {suggested}" if suggested else "")
+            children = []
+            for new_id, text in zip(ids, parts):
+                child = {key: copy.deepcopy(parent[key]) for key in SPLIT_INHERITS if key in parent}
+                checks = {key: value for key, value in (parent.get("checks") or {}).items()
+                          if key not in ("flags", "near_duplicate_of", "near_duplicate_ratio")}
+                checks["flags"] = []
+                child.update(finding_id=new_id, sentence=text, split_from=finding_id,
+                             review="pending", revision=parent.get("revision", 0) + 1,
+                             annotation=None, alignments=None, cnl=None, revisions=[],
+                             checks=checks)
+                corpus.log_revision(child, action="split", agent="human", by=who,
+                                    before=parent["sentence"], after=text, status="corrected",
+                                    note=note)
+                children.append(child)
+            parent.update(review="ignored", split_into=ids)
+            corpus.log_revision(parent, action="split", agent="human", by=who,
+                                status="corrected", note="split into " + ", ".join(ids)
+                                + (f" as suggested by {suggested}" if suggested else ""))
+            at = state["findings"].index(parent) + 1
+            state["findings"][at:at] = children
+            state["version"] += 1
+            if state.get("assembly"):
+                state["assembly"]["stale"] = True
+            self.store.save(state)
+            return self.show(state)
+
+    def review_design(self, identifier, body, *, by=None):
+        """Edit, leave out, verify or reset the study design record (warp_design.update)."""
+        body = body or {}
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            try:
+                warp_design.update(state.get("design"), body, by=self.who(by))
+            except ValueError as exc:
+                raise ServiceError(400, str(exc))
+            state["version"] += 1
             self.store.save(state)
             return self.show(state)
 
@@ -625,6 +730,9 @@ class ReviewService:
                     raise ServiceError(400, "Choose a predicate group before generating "
                                             "sentences.")
                 state["predicate_group_locked"] = True
+            if step == "design" and (state.get("corpus") or {}).get("document") is None:
+                raise ServiceError(409, "Convert the PDF first: the study design is read from "
+                                        "its converted text.")
             if step == "annotate" and not any(f["review"] == "verified" for f in state["findings"]):
                 raise ServiceError(400, "Verify at least one sentence first.")
             if step == "align":
@@ -652,7 +760,7 @@ class ReviewService:
             if step not in ("convert", "assemble", "judge"):
                 # Alignment reads the article and the sentence, which is the
                 # extraction model's job, not the annotation model's.
-                model_key = state["models"]["extract" if step == "align" else step]
+                model_key = state["models"]["extract" if step in ("align", "design") else step]
                 if model_key not in config["models"]:
                     raise ServiceError(400, "Select an available model first.")
                 profile = copy.deepcopy(config["models"][model_key])
@@ -1005,7 +1113,8 @@ class ReviewService:
                 result = engine.extract_warp(directory, profile, self.reporter(identifier),
                                              include, conversion,
                                              predicate_group=saved["predicate_group"],
-                                             schema=warp.schema, prompts=warp.prompts)
+                                             schema=warp.schema, prompts=warp.prompts,
+                                             caller=self.caller_for(profile, "extract"))
                 with store.lock:
                     state = store.read(identifier)
                     state.update(result)
@@ -1033,6 +1142,9 @@ class ReviewService:
                 # their alignment, and costs nothing to collect.
                 message += " " + self.parse_sentences(identifier, directory)
                 message += " " + self.write_controlled_sentences(identifier, directory, profile)
+                # The study design comes from the Methods, once per paper; the
+                # sentences do not depend on it, only their fits (once verified).
+                message += " " + self.design_paper(identifier, directory, profile)
                 # A second model reads the sentences the first one wrote. Last
                 # in the job and reported rather than raised: the sentences,
                 # their alignments and their parses are already saved, so a
@@ -1051,6 +1163,8 @@ class ReviewService:
                 message += " " + self.parse_sentences(identifier, directory)
                 message += " " + self.write_controlled_sentences(identifier, directory, profile,
                                                                  refresh=True)
+            elif step == "design":
+                message = self.design_paper(identifier, directory, profile)
             elif step == "assemble":
                 message = self.assemble_paper(identifier)
             else:
@@ -1066,6 +1180,38 @@ class ReviewService:
                 state.update(busy=False, error=str(exc), message="The job failed. You can retry.",
                              version=state["version"] + 1)
                 store.save(state)
+
+    def design_paper(self, identifier, directory, profile):
+        """Extract the study design record from the converted text; never raises.
+
+        A record already there (verified or not) is kept in `design_history`;
+        a failure is saved as a record with its error, so the page says why."""
+        with self.store.lock:
+            state = self.store.read(identifier)
+        markdown = corpus.read_canonical(directory, state)
+        if not markdown:
+            return "Study design not extracted: the converted text is missing."
+        self.progress(identifier, "Reading the methods for the study design.")
+        try:
+            warp = self.warp_of(state)
+            record = warp_design.extract(self.caller_for(profile, "extract"), markdown,
+                                         citation=state.get("citation") or "",
+                                         label=f"{identifier}-design",
+                                         prompts=warp.prompts if warp is not None else None)
+            record["model"] = copy.deepcopy(profile)
+            message = (f"Study design: {len(record['facts'])} facts read from the methods. "
+                       "Check and verify it before annotating.")
+        except Exception as exc:  # recorded, never raised: the sentences are saved
+            self.log.exception("Study design extraction failed")
+            record = warp_design.failed(str(exc))
+            message = f"Study design not extracted: {exc}"
+        with self.store.lock:
+            saved = self.store.read(identifier)
+            if saved.get("design"):
+                saved.setdefault("design_history", []).append(saved["design"])
+            saved["design"] = record
+            self.store.save(saved)
+        return message
 
     def assemble_paper(self, identifier):
         """The paper's draft StatementSet from current annotations; no model."""

@@ -186,6 +186,7 @@ class FindingApi(ApiView):
         "correct": "correct_annotation",
         "alignments/review": "review_alignments",
         "judgement/review": "review_judgement",
+        "split": "split_finding",
     }
 
     def get(self, request, assignment_pk, identifier, finding_id, action):
@@ -203,6 +204,17 @@ class FindingApi(ApiView):
         paper = self.paper(request, assignment_pk, identifier)
         return JsonResponse(
             services.perform(paper, request.user, method, finding_id, body_of(request))
+        )
+
+
+class DesignApi(ApiView):
+    """POST .../design/review: edit, leave out, verify or reset the paper's
+    study design record. Extracting it again is the `design` step."""
+
+    def post(self, request, assignment_pk, identifier):
+        paper = self.paper(request, assignment_pk, identifier)
+        return JsonResponse(
+            services.perform(paper, request.user, "review_design", body_of(request))
         )
 
 

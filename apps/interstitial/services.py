@@ -298,6 +298,8 @@ CHANGES = {
     "confirm_coverage",
     "review_alignments",
     "review_judgement",
+    "split_finding",
+    "review_design",
     "start",
 }
 # Methods that take `by=`: who acted is recorded in the paper's own history.
@@ -308,6 +310,8 @@ TAKES_BY = {
     "confirm_coverage",
     "review_alignments",
     "review_judgement",
+    "split_finding",
+    "review_design",
 }
 
 

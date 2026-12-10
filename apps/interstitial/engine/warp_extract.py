@@ -15,7 +15,15 @@ What the code adds to each finding, never removing one:
   and a certainty word the sentence added;
 - near-duplicates, flagged for a person (similarity cannot tell a sibling
   outcome from a repetition);
-- an aim recorded as a result is flagged.
+- an aim recorded as a result is flagged;
+- the statement shape: a missing reading (`triple`), a relationship outside
+  the selected group, a subject or object that lists several things, and a
+  sentence that reports reasoning ("indicated that", "because") rather than
+  one statement are flagged, so a person can split it;
+- a list of values ("at 7, 9 and 11 ramets/m2") anywhere in the sentence is
+  flagged too, and `suggest_split` proposes one sentence per value. Only a
+  person splits: the suggestion is computed from the current wording and
+  shown, never applied.
 
 Section scope: in the web app the reviewer's section choice is the authority
 and nothing is excluded after extraction. On the command line
@@ -42,8 +50,9 @@ from apps.interstitial.engine.extract_findings import (
     split_sentences,
     verify_span,
 )
+from apps.warp.core import policy
 
-CODE_VERSION = "warp-extract/3"
+CODE_VERSION = "warp-extract/5"
 DEFAULT_SECTIONS = ("methods", "results", "discussion", "conclusion")
 DUPLICATE_THRESHOLD = 0.90
 SCOPE_EXEMPT_KINDS = ("aim",)
@@ -56,6 +65,28 @@ CITATION = re.compile(r"\(([A-Z][A-Za-z'\-]+(?: et al\.?| and [A-Z][A-Za-z'\-]+)
 KINDS = ("result", "null_result", "association", "mechanism", "prediction", "general_claim",
          "guidance", "method_report", "aim", "other")
 OTHER_TOPIC = "other"
+# A sentence that reports how a claim was reached usually holds two statements
+# (the observation and the inference) and is flagged for a person to split.
+REASONING = ("indicated that", "indicates that", "indicating that", "means that", "meant that",
+             "showed that", "shows that", "demonstrated that", "found that", "because")
+# Several things joined in one role: "B, C and D", "B and C", "B or C".
+SHAPE_FLAGS = ("triple_missing", "predicate_not_in_group", "subject_lists_several",
+               "object_lists_several", "reasoning_phrase", "value_list")
+LISTED = re.compile(r",[^,]+,|,\s*(?:and|or)\s|\s(?:and|or|as well as)\s")
+# A list of numbers: "7, 9, 11, 15, and 20", "2016 and 2017", "5, 10, 20". A
+# comma must be followed by a space, so "1,000" is one number, and a list must
+# end with and/or or have three items, so "df = 1, 20" is not one.
+SPLIT_RULE = "value-list-split/1"
+_NUMBER = r"[-\u2212]?\d+(?:\.\d+)?"
+VALUE_LIST = re.compile(
+    rf"(?<![\w.,\u2212-])(?:{_NUMBER}(?:\s*,\s+{_NUMBER})*\s*,?\s+(?:and|or)\s+{_NUMBER}"
+    rf"|{_NUMBER}(?:\s*,\s+{_NUMBER}){{2,}})(?![\d]|[.,]\d)")
+# What a list must not follow: a range ("between 7 and 20") is one condition,
+# and figure, table or equation numbers are references, not values.
+NOT_A_LIST_AFTER = re.compile(
+    r"(?:\bbetween|\bfrom|\b(?:fig(?:ure)?s?|tables?|appendi(?:x|ces)|eqs?|equations?|"
+    r"refs?|references?|sections?)\.?)\s*$", re.IGNORECASE)
+RESPECTIVELY = re.compile(r",?\s*\brespectively\b", re.IGNORECASE)
 
 
 def topics(schema) -> tuple[str, ...]:
@@ -105,7 +136,23 @@ def group_description(predicate_group: str, schema=None) -> str:
         lines.append("Relationships in this group:")
         for name, value in schema.enum_values(group.predicate_enum).items():
             lines.append(f"- {name}: {value.get('description') or name}")
+    # The shape of one statement, from the release: the parts every sentence
+    # names, then the qualifiers this group adds to the frame's statement
+    # (place, time and conditions are shared, and the system prompt asks for them).
+    shared = {view.name for view in schema.authoring_slots(policy.STATEMENT_CLASS)}
+    slots = schema.authoring_slots(group.statement_class)
+    required = [view for view in slots if view.required]
+    own = [view for view in slots if not view.required and view.name not in shared]
+    lines.append("One statement of this group has:")
+    lines += [f"- {view.name}: {_first_sentence(view.description)}" for view in required]
+    if own:
+        lines.append("and may also carry, when the source gives them:")
+        lines += [f"- {view.name}: {_first_sentence(view.description)}" for view in own]
     return "\n".join(lines)
+
+
+def _first_sentence(text: str) -> str:
+    return re.split(r"(?<=[.!?])\s", " ".join(str(text or "").split()), maxsplit=1)[0]
 
 
 def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | None,
@@ -124,8 +171,11 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
     # model is held to is filled in here rather than written in the prompt file.
     allowed = topics(schema)
     output = copy.deepcopy(stage.schema)
-    output["properties"]["findings"]["items"]["properties"]["topics"]["items"] = {
-        "enum": list(allowed)}
+    items = output["properties"]["findings"]["items"]["properties"]
+    items["topics"]["items"] = {"enum": list(allowed)}
+    predicates = list(schema.group(predicate_group).predicates)
+    if predicates:
+        items["triple"]["properties"]["predicate"] = {"enum": predicates}
     system = support.with_output_schema(stage.system, output)
     variables = {"citation": citation, "full_text": text, "predicate_group": predicate_group,
                  "sentence_type": description, "topics": topic_lines(schema)}
@@ -143,6 +193,7 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
                                                   "completed_at": corpus.now(),
                                                   "predicate_group": predicate_group,
                                                   "topics": list(allowed),
+                                                  "predicates": predicates,
                                                   "sentence_type": description,
                                                   "sections_sent": chosen,
                                                   "characters_sent": len(text)}
@@ -151,12 +202,16 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
 def postprocess(findings: list[dict[str, Any]], markdown: str,
                 scope: Iterable[str] | None = None,
                 duplicate_threshold: float = DUPLICATE_THRESHOLD,
-                allowed_topics: Iterable[str] | None = None) -> dict[str, Any]:
+                allowed_topics: Iterable[str] | None = None,
+                allowed_predicates: Iterable[str] | None = None) -> dict[str, Any]:
     """The code checks, in place, and a coverage summary. Idempotent.
 
     `allowed_topics` (the release's, from `topics`) drops a topic the model
-    invented; without it any topic named by a string is kept."""
+    invented; without it any topic named by a string is kept.
+    `allowed_predicates` (the selected group's) flags a reading whose
+    relationship is not one of them; without it any relationship passes."""
     allowed = None if allowed_topics is None else set(allowed_topics)
+    predicates = None if allowed_predicates is None else set(allowed_predicates)
     doc_norm = support.normalize(markdown)
     sentences = [support.normalize(s) for s in split_sentences(markdown)]
     spans = section_spans(markdown)
@@ -174,7 +229,10 @@ def postprocess(findings: list[dict[str, Any]], markdown: str,
         span = finding.get("source_span") or {}
         quoted = span.get("text", "")
         status, ratio = verify_span(quoted, doc_norm, sentences)
-        cited = str(span.get("section", "")).strip()
+        # The model may copy the whole "[SECTION: results | heading: ...]"
+        # marker; the section is its first part.
+        cited = re.sub(r"^\[?SECTION:\s*", "", str(span.get("section", "")).strip(),
+                       flags=re.IGNORECASE).split("|")[0].strip(" ]")
         resolved = section_of_span(quoted, markdown, spans)
         flags: list[str] = []
         if status not in ("exact", "fuzzy"):
@@ -195,6 +253,7 @@ def postprocess(findings: list[dict[str, Any]], markdown: str,
             flags.append(f"hedge_not_in_sentence:{hedge}")
         for word in sorted(set(CERTAINTY_WORDS) & sentence_words - span_words):
             flags.append(f"certainty_word_not_in_source:{word}")
+        flags += shape_flags(finding, predicates)
         if finding.get("kind") not in KINDS:
             flags.append(f"unknown_kind:{finding.get('kind')}")
         section = resolved or cited or None
@@ -219,6 +278,69 @@ def postprocess(findings: list[dict[str, Any]], markdown: str,
     return summarize(findings, scope)
 
 
+def shape_flags(finding: dict[str, Any], predicates: set[str] | None) -> list[str]:
+    """Signs that a sentence holds more than one statement. Advice, never edits."""
+    flags = []
+    triple = finding.get("triple")
+    if not isinstance(triple, dict) or not all(
+            str(triple.get(part) or "").strip() for part in ("subject", "predicate", "object")):
+        flags.append("triple_missing")
+    else:
+        if predicates is not None and triple["predicate"] not in predicates:
+            flags.append(f"predicate_not_in_group:{triple['predicate']}")
+        for part in ("subject", "object"):
+            if LISTED.search(str(triple[part])):
+                flags.append(f"{part}_lists_several")
+    sentence = " ".join(str(finding.get("sentence", "")).lower().split())
+    for phrase in REASONING:
+        if re.search(rf"\b{phrase}\b", sentence):
+            flags.append(f"reasoning_phrase:{phrase}")
+    for found in value_lists(str(finding.get("sentence", ""))):
+        flags.append("value_list:" + ", ".join(found["values"]))
+    return flags
+
+
+def value_lists(sentence: str) -> list[dict[str, Any]]:
+    """The lists of values in a sentence: where each sits and its values."""
+    out = []
+    for match in VALUE_LIST.finditer(sentence):
+        if NOT_A_LIST_AFTER.search(sentence[:match.start()]):
+            continue
+        values = re.findall(_NUMBER, match.group(0))
+        if len(values) >= 2:
+            out.append({"start": match.start(), "end": match.end(), "values": values})
+    return out
+
+
+def suggest_split(sentence: str) -> dict[str, Any] | None:
+    """One sentence per value of the sentence's list, or None.
+
+    A single list gives one sentence per value. Several lists split together
+    only when they are parallel: the same length and the sentence says
+    "respectively" (the word is dropped from each part). Anything else is left
+    to the person, who sees the flag. A suggestion, never an edit: the wording
+    of each part ("densities of 7 ramets/m2") is for the person to fix.
+    """
+    lists = value_lists(sentence)
+    if not lists:
+        return None
+    respectively = RESPECTIVELY.search(sentence)
+    if len(lists) > 1 and not (respectively and len({len(f["values"]) for f in lists}) == 1):
+        return None
+    if len(lists) == 1 and respectively:
+        return None  # its partner list is words, which code does not split
+    parts = []
+    for index in range(len(lists[0]["values"])):
+        text = sentence
+        for found in reversed(lists):
+            text = text[:found["start"]] + found["values"][index] + text[found["end"]:]
+        if respectively:
+            text = RESPECTIVELY.sub("", text, count=1)
+        parts.append(" ".join(text.split()))
+    return {"rule": SPLIT_RULE, "values": [found["values"] for found in lists],
+            "sentences": parts}
+
+
 def summarize(findings: list[dict[str, Any]], scope: tuple[str, ...] | None) -> dict[str, Any]:
     kinds = Counter(f.get("kind", "?") for f in findings)
     topics = Counter(t for f in findings for t in f.get("topics") or [])
@@ -230,7 +352,10 @@ def summarize(findings: list[dict[str, Any]], scope: tuple[str, ...] | None) -> 
             "span_not_found": sum(1 for f in findings
                                   if (f.get("checks") or {}).get("span_status") not in ("exact", "fuzzy")),
             "cited": sum(1 for f in findings if f.get("attribution") == "cited"),
-            "near_duplicates": sum(1 for f in findings if (f.get("checks") or {}).get("near_duplicate_of"))}
+            "near_duplicates": sum(1 for f in findings if (f.get("checks") or {}).get("near_duplicate_of")),
+            "shape_flagged": sum(1 for f in findings
+                                 if any(flag in SHAPE_FLAGS or flag.split(":")[0] in SHAPE_FLAGS
+                                        for flag in (f.get("checks") or {}).get("flags") or []))}
 
 
 def run(caller: Any, markdown: str, sections: list[tuple[str, str]], depths: list[int] | None,
@@ -243,7 +368,8 @@ def run(caller: Any, markdown: str, sections: list[tuple[str, str]], depths: lis
     progress("Extracting findings.")
     findings, record = extract(caller, sections, depths, include, citation, label, prompts,
                                predicate_group=predicate_group, schema=schema)
-    coverage = postprocess(findings, markdown, scope, allowed_topics=record["topics"])
+    coverage = postprocess(findings, markdown, scope, allowed_topics=record["topics"],
+                           allowed_predicates=record["predicates"] or None)
     return {"findings": findings,
             "extraction": {"prompt_version": record["prompt_version"], "code_version": CODE_VERSION,
                            "prompt": record["prompt"],

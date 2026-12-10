@@ -47,9 +47,14 @@ Smith, J., et al. 2001. Deer and dunes. Journal of Coasts 3:1-10.
 """
 
 
+# A reading the extraction schema accepts for the causal group these fixtures run under.
+TRIPLE = {"subject": "planting", "predicate": "causes", "object": "dune height"}
+
+
 def finding(sentence, kind, topics, span, section, attribution="authors_data", **extra):
     return {"finding_id": "x", "sentence": sentence, "kind": kind, "topics": topics,
-            "attribution": attribution, "source_span": {"section": section, "text": span}, **extra}
+            "attribution": attribution, "source_span": {"section": section, "text": span},
+            "triple": dict(TRIPLE), **extra}
 
 
 FINDINGS = [
@@ -125,7 +130,7 @@ def run(*args, **kwargs):
 def test_prompt_file_parses_and_describes_atomic_extraction():
     prompts = warp_prompts.load()
     stage = prompts.stage("extract")
-    assert prompts.version == "warp-mode/4" and stage.stage_version == "warp-mode/4#extract"
+    assert prompts.version == "warp-mode/6" and stage.stage_version == "warp-mode/6#extract"
     for word in ("CausalStatement", "StatementSet", "predicate_qualifiers", "WARP", "CAMO"):
         assert word not in stage.system
     assert set(stage.schema["properties"]["findings"]["items"]["properties"]["kind"]["enum"]) == set(wx.KINDS)
@@ -186,7 +191,7 @@ def test_every_category_reaches_review_with_its_quotation():
     assert [f["finding_id"] for f in findings] == [f"f{i}" for i in range(1, len(FINDINGS) + 1)]
     coverage = result["extraction"]["coverage"]
     assert coverage["by_topic"]["implementation"] == 1
-    assert result["extraction"]["prompt_version"] == "warp-mode/4#extract"
+    assert result["extraction"]["prompt_version"] == "warp-mode/6#extract"
 
 
 def test_methods_passages_are_kept_and_placed_in_methods():
@@ -314,3 +319,66 @@ def test_saved_findings_are_not_regenerated(tmp_path, warp_release):
                            json={"version": saved["version"]})
     assert response.status_code == 409
     assert store.read(state["id"])["findings"][0]["review"] == "verified"
+
+
+@pytest.mark.parametrize("group", ["causal", "cost", "criteria"])
+def test_statement_shape_and_relationships_come_from_the_release(warp_schema, group):
+    """The prompt lists what one statement holds, and the reading's relationship
+    is held to the selected group's own list."""
+    sections, depths = parsed()
+    seen = []
+    calls = []
+    caller = mock([], seen)
+    original = caller.call
+
+    def recording(stage, system, user, schema, label=""):
+        calls.append(schema)
+        return original(stage, system, user, schema, label)
+
+    caller.call = recording
+    result = wx.run(caller, ARTICLE, sections, depths, None, "D", predicate_group=group,
+                    schema=warp_schema)
+    definition = warp_schema.group(group)
+    assert "One statement of this group has:" in seen[0]
+    for view in warp_schema.authoring_slots(definition.statement_class):
+        if view.required:
+            assert f"- {view.name}:" in seen[0]
+    triple = calls[0]["properties"]["findings"]["items"]["properties"]["triple"]
+    assert triple["properties"]["predicate"]["enum"] == list(definition.predicates)
+    assert result["extraction"]["coverage"]["shape_flagged"] == 0
+
+
+def test_sentences_holding_several_statements_are_flagged_not_split():
+    sections, depths = parsed()
+    listed = finding("Planting Ammophila breviligulata increased dune height and cover.", "result",
+                     ["causal"], "Planting increased mean dune height by 0.4 m (95% CI 0.2 to 0.6) "
+                     "after two growing seasons.", "results",
+                     triple={"subject": "planting", "predicate": "causes",
+                             "object": "dune height, cover and tillers"})
+    reasoned = finding("The height gain indicated that burial stimulates tiller production.",
+                       "mechanism", ["causal"], "Burial may stimulate tiller production, which "
+                       "probably explains the height gain.", "discussion")
+    missing = {key: value for key, value in reasoned.items() if key != "triple"}
+    stray = dict(listed, triple=dict(TRIPLE, predicate="eats"))
+    result = wx.run(support.MockCaller({"extract": lambda _: {"findings": [listed, reasoned]}}),
+                    ARTICLE, sections, depths, None, "D", predicate_group="causal")
+    first, second = result["findings"]
+    assert "object_lists_several" in first["checks"]["flags"]
+    assert "subject_lists_several" not in first["checks"]["flags"]
+    assert "reasoning_phrase:indicated that" in second["checks"]["flags"]
+    assert first["sentence"] == listed["sentence"]  # flagged, never rewritten
+    assert result["extraction"]["coverage"]["shape_flagged"] == 2
+    others = [missing, stray]
+    wx.postprocess(others, ARTICLE, allowed_predicates=["causes"])
+    assert "triple_missing" in others[0]["checks"]["flags"]
+    assert "predicate_not_in_group:eats" in others[1]["checks"]["flags"]
+
+
+def test_a_copied_section_marker_is_read_as_its_section():
+    sections, depths = parsed()
+    marked = copy.deepcopy(FINDINGS[3])
+    marked["source_span"]["section"] = "[SECTION: results | heading: Results]"
+    result = run(mock([marked]), ARTICLE, sections, depths, None, "D")
+    checks = result["findings"][0]["checks"]
+    assert checks["section_cited"] == "results"
+    assert not [flag for flag in checks["flags"] if flag.startswith("section_from_span")]

@@ -11,7 +11,12 @@ import json
 from typing import Any, Callable
 
 from apps.interstitial.engine import model_support as support
-from apps.interstitial.engine import review_state, warp_grounding, warp_prompts
+from apps.interstitial.engine import (
+    review_state,
+    warp_design,
+    warp_grounding,
+    warp_prompts,
+)
 from apps.warp.core import warp_adapter
 from apps.warp.core.warp_fragment import (
     FIT_VERSION,
@@ -103,6 +108,7 @@ class WarpFitter:
                     "finding_id": finding["finding_id"], "kind": finding.get("kind", ""),
                     "attribution": finding.get("attribution", "authors_data"),
                     "sentence": finding["sentence"], "span_text": span.get("text", ""),
+                    "design": warp_design.for_fit(state),
                     "groups": ", ".join(routing["groups"]),
                     "nodes": json.dumps({"nodes": grounding.get("node_drafts") or [],
                                          "node_definitions": grounding.get("node_definitions") or []},

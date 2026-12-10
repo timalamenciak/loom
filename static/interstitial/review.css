@@ -69,3 +69,6 @@
 .fillers { margin: .2rem 0 0 1rem; padding: 0; list-style: none; }
 .unresolved { font-style: italic; color: #475569; }
 .tag.partial { background: #f1f5f9; color: #475569; border: 1px dashed #94a3b8; }
+.prompt-panel{margin:0 0 18px}.prompt-panel h3{font-size:13px;margin:14px 0 6px}.prompt-panel pre{max-height:320px}.triple{margin:10px 0 0}
+.split-editor{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}.split-part{display:flex;gap:8px;align-items:flex-start;margin:8px 0}.split-part textarea{min-height:60px}.split-part button{padding:6px 10px;flex-shrink:0}.finding.split{background:#f0f2ef}
+.design{margin:0 0 18px}.design .review-heading{margin:0 0 10px}.design textarea{min-height:60px}.design-fact{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0;background:#fbfcfa}.design-fact.left-out{opacity:.6}.design-fact-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;font-size:13px;text-transform:capitalize}

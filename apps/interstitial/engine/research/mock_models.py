@@ -187,6 +187,21 @@ def extract(user: str) -> dict[str, Any]:
     return {"findings": findings}
 
 
+def design(user: str) -> dict[str, Any]:
+    """The study design stage: the first sentences of the methods it is sent,
+    each quoted as itself. Mechanical, like every mock answer."""
+    text = user.split("with headings:", 1)[-1]
+    sentences = []
+    for line in re.split(r"\n\s*\n", text):
+        if line.lstrip().startswith("[SECTION"):
+            line = line.split("]", 1)[-1]
+        sentences += [s.strip() for s in re.split(r"(?<=[.!?])\s+", " ".join(line.split()))
+                      if len(s.split()) >= 6]
+    facts = [{"aspect": "other", "text": s, "source_span": {"section": "methods", "text": s}}
+             for s in sentences[:3]]
+    return {"summary": sentences[0] if sentences else "", "facts": facts}
+
+
 def _known(user: str) -> str | None:
     return next((s for s in PLANS if s in user), None)
 
@@ -325,7 +340,7 @@ def judge_annotation(user: str) -> dict[str, Any]:
 
 def caller() -> support.MockCaller:
     return support.MockCaller({"extract": extract, "ground": ground, "reconcile": reconcile, "route": route,
-                               "fit": fit, "align": align, "cnl": cnl,
+                               "fit": fit, "align": align, "cnl": cnl, "design": design,
                                "judge_extraction": judge_extraction,
                                "judge_annotation": judge_annotation})
 

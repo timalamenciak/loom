@@ -40,8 +40,8 @@ results computed from the fragment — `validation`, `grounding`, `residue`,
 Freshness (`interstitial-freshness/1`) is computed here and nowhere else: the
 server attaches it to every finding it returns and the browser only reads it.
 A changed input (sentence, relevant source metadata, snapshot, prompt or digest
-version, model configuration, grounding or template choice) makes a fit
-**stale**: only a new fit can fix it. A manual correction changes the fragment,
+version, model configuration, grounding or template choice, the verified study
+design record) makes a fit **stale**: only a new fit can fix it. A manual correction changes the fragment,
 not the inputs: it voids validation, rendering, acceptance and assembly, which
 are recomputed without a model call. A renderer change only marks the rendering
 stale.
@@ -120,6 +120,8 @@ def upgrade(state: dict[str, Any]) -> dict[str, Any]:
     # passage-level decisions. None until the paper is converted, or until
     # `migrate_corpus.py` backfills a paper saved before it existed.
     state.setdefault("corpus", None)
+    # The study design record (warp_design.py), None until one is extracted.
+    state.setdefault("design", None)
     for finding in state.get("findings") or []:
         finding.setdefault("revision", 0)
         finding.setdefault("review", "pending")
@@ -190,11 +192,27 @@ def model_inputs(profile: dict[str, Any] | None) -> dict[str, Any]:
     return {key: (profile or {}).get(key) for key in MODEL_FIELDS if (profile or {}).get(key) is not None}
 
 
+def verified_design(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The study design a fit may use (warp_design.py): the verified record's
+    summary and included facts, or None while there is no verified record."""
+    design = state.get("design")
+    if not isinstance(design, dict) or design.get("review") != "verified" or design.get("error"):
+        return None
+    return {"summary": design.get("summary") or "",
+            "facts": [{"aspect": fact["aspect"], "text": fact["text"],
+                       "quotation": (fact.get("source_span") or {}).get("text", "")}
+                      for fact in design.get("facts") or [] if fact.get("included")]}
+
+
 def annotation_inputs(state: dict[str, Any], finding: dict[str, Any],
                       context: AnnotationContext) -> dict[str, Any]:
-    """Everything a fit of this finding depends on, as one comparable record."""
+    """Everything a fit of this finding depends on, as one comparable record.
+
+    The study design is an input only once a person has verified it, and the
+    key is absent until then, so a paper without one keeps the inputs (and the
+    fits) it had."""
     span = finding.get("source_span") or {}
-    return {
+    inputs = {
         "rule": FRESHNESS_RULE,
         "kind": context.kind,
         "finding": {"revision": finding.get("revision", 0),
@@ -208,6 +226,10 @@ def annotation_inputs(state: dict[str, Any], finding: dict[str, Any],
         "model": model_inputs(context.model),
         "choices": (context.choices or {}).get(finding.get("finding_id") or "", {}),
     }
+    design = verified_design(state)
+    if design is not None:
+        inputs["design"] = digest(design)
+    return inputs
 
 
 def changed_inputs(old: dict[str, Any] | None, new: dict[str, Any]) -> list[str]:
@@ -220,6 +242,7 @@ def changed_inputs(old: dict[str, Any] | None, new: dict[str, Any]) -> list[str]
              "versions": "a prompt, digest, grounding or fit version changed",
              "model": "the annotation model or its settings changed",
              "choices": "the group or template choice changed",
+             "design": "the verified study design record changed",
              "kind": "the annotation schema changed", "rule": "the freshness rule changed"}
     return [names.get(key, key) for key in names if old.get(key) != new.get(key)]
 

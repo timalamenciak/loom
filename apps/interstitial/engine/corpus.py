@@ -75,7 +75,7 @@ AGENTS = ("human", "llm", "program")
 
 # What a revision did to the sentence or its annotation.
 ACTIONS = ("generated", "corrected", "verified", "ignored", "reset", "fitted", "refitted",
-           "failed", "accepted", "rejected", "migrated")
+           "failed", "accepted", "rejected", "migrated", "split")
 
 # Where a sentence or annotation stands after a revision.
 REVIEW_STATUSES = ("unreviewed", "accepted", "rejected", "corrected")
@@ -951,7 +951,12 @@ def sentence_record(state: dict[str, Any], finding: dict[str, Any], structure: d
         "edited": finding.get("sentence") != finding.get("original_sentence"),
         "revision": finding.get("revision", 0),
         "sentence_review": finding.get("review"),
-        "review_status": sentence_review_status(finding.get("review")),
+        # A split sentence was set aside because it held several statements,
+        # not because it was wrong: it is a correction, never a rejection.
+        "review_status": ("corrected" if finding.get("split_into")
+                          else sentence_review_status(finding.get("review"))),
+        "split_from": finding.get("split_from"),
+        "split_into": list(finding.get("split_into") or []),
         "kind": finding.get("kind"), "topics": finding.get("topics"),
         "attribution": finding.get("attribution"), "cited_source": finding.get("cited_source"),
         "hedging": finding.get("hedging"),

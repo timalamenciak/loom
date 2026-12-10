@@ -72,12 +72,13 @@ class TextSpan(models.Model):
         related_name="spans",
     )
     # The text the offsets index; empty only for a free-text excerpt, which
-    # has no position in the document.
+    # has no position in the document. RESTRICT, as for AnnotationSet: a
+    # document or project delete cascades through.
     document_text = models.ForeignKey(
         DocumentText,
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         related_name="spans",
     )
     start_char = models.IntegerField()

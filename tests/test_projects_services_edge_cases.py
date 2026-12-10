@@ -283,3 +283,47 @@ def test_return_notes_take_the_latest_return_of_returned_work():
         and notes[returned.pk]["by"] == "notes-reviewer"
     )
     assert return_notes([submitted]) == {}
+
+
+@pytest.mark.django_db
+def test_delete_project_with_annotation_set_and_spans():
+    """A project whose document has a converted text, a manual annotation set
+    and a span on that text deletes cleanly; the text alone stays protected."""
+    from django.db.models import RestrictedError
+
+    from apps.annotation.models import AnnotationSet
+    from apps.documents.models import DocumentText, TextSpan
+
+    owner = get_user_model().objects.create_user("delete-owner")
+    project = Project.objects.create(name="Annotated", created_by=owner)
+    document = Document.objects.create(
+        project=project, source=Document.SOURCE_MANUAL, title="Paper"
+    )
+    text = DocumentText.objects.create(
+        document=document,
+        conversion=DocumentText.ABSTRACT,
+        status=DocumentText.STATUS_DONE,
+        canonical_text="Alpha causes beta.",
+    )
+    assignment = Assignment.objects.create(
+        project=project,
+        document=document,
+        annotator=owner,
+        assigned_by=owner,
+        status=Assignment.STATUS_IN_PROGRESS,
+    )
+    AnnotationSet.objects.create(
+        assignment=assignment, document_text=text, warp_commit="0" * 40
+    )
+    TextSpan.objects.create(
+        document=document, document_text=text, start_char=0, end_char=5
+    )
+
+    with pytest.raises(RestrictedError):
+        text.delete()
+
+    delete_project(project, owner)
+
+    assert not Project.objects.filter(pk=project.pk).exists()
+    assert not DocumentText.objects.filter(pk=text.pk).exists()
+    assert not AnnotationSet.objects.filter(assignment_id=assignment.pk).exists()

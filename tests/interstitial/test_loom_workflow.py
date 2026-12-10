@@ -525,3 +525,28 @@ def test_converting_a_pdf_upload_applies_its_crossref_record(
     event = AuditEvent.objects.get(action="document.bibliography")
     assert event.actor == people["writer"]
     assert event.diff["changes"]["title"]["from"] == "Dune grazing"
+
+
+def test_split_and_design_requests_are_audited(client, people, assignment, service):
+    paper, state = open_and_extract(client, people, assignment)
+    response = client.post(api(assignment, paper, "/findings/f1/split"),
+                           json.dumps({"version": state["version"],
+                                       "sentences": ["One part.", "Another part."]}),
+                           content_type="application/json")
+    assert response.status_code == 200, response.json()
+    state = response.json()
+    assert [f["finding_id"] for f in state["findings"]][:3] == ["f1", "f1a", "f1b"]
+    response = client.post(api(assignment, paper, "/design/review"),
+                           json.dumps({"version": state["version"], "review": "verified"}),
+                           content_type="application/json")
+    assert response.status_code == 200, response.json()
+    assert response.json()["design"]["review"] == "verified"
+    actions = set(AuditEvent.objects.filter(target_id=paper.identifier)
+                  .values_list("action", flat=True))
+    assert {"interstitial.split_finding", "interstitial.review_design"} <= actions
+    # Both are refused once the assignment is read-only, like every other change.
+    client.force_login(people["outsider"])
+    response = client.post(api(assignment, paper, "/design/review"),
+                           json.dumps({"version": state["version"]}),
+                           content_type="application/json")
+    assert response.status_code in (403, 404)

@@ -114,12 +114,16 @@ class Pipeline:
                 "sections": section_overview(sections, depths)}
 
     def extract_warp(self, directory, profile, progress, include=None, conversion="flat", *,
-                     predicate_group, schema=None, prompts=None):
+                     predicate_group, schema=None, prompts=None, caller=None):
         """The WARP path's extraction (warp_mode_prompts.md, stage extract).
 
         The conversion cache and Crossref lookup of `convert`; the findings come from the shared `warp_extract.run`, so the command line
         produces the same records. The reviewer's section choice is the scope:
         nothing is excluded after extraction.
+
+        `caller` is the host's model client. A host that keeps keys out of
+        profiles (Loom's LLM endpoints) must pass it: a caller made here from
+        the profile alone has no stored key.
         """
         from apps.interstitial.engine import warp_extract
         markdown = convert_pdf(directory / "article.pdf",
@@ -129,7 +133,7 @@ class Pipeline:
         sections = split_sections(markdown)
         depths = section_depths(markdown)
         citation = document_title(sections) or "Uploaded article"
-        caller = make_caller(profile, "extract")
+        caller = caller or make_caller(profile, "extract")
         progress("Extracting findings with " + profile["model"] + ".")
         result = warp_extract.run(caller, markdown, sections, depths, include, citation,
                                   label=directory.name, conversion=conversion, progress=progress,

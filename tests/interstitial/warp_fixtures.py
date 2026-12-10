@@ -30,6 +30,7 @@ from apps.interstitial.engine.research.mock_models import (
     PLANS,
     FakeGateway,
 )
+from apps.interstitial.engine.research.mock_models import design as mock_design
 
 SECTIONS = [
     dict(index=0, heading="Restoring a coastal dune", section=None, inherited=False, role="title",
@@ -109,7 +110,7 @@ class FakeWebPipeline:
                 "sections": copy.deepcopy(SECTIONS), "source_document": copy.deepcopy(SOURCE)}
 
     def extract_warp(self, directory, profile, progress, include=None, conversion="flat", *,
-                     predicate_group, schema=None, prompts=None):
+                     predicate_group, schema=None, prompts=None, caller=None):
         from apps.interstitial.engine import corpus
         self.extractions += 1
         corpus.write_canonical(directory, article_markdown())
@@ -463,8 +464,12 @@ def mock_caller(fail_fit_for: set[str] | None = None, calls: list[str] | None = 
         _sentence(user)  # a fit of a sentence the fixtures do not know is a test bug
         return copy.deepcopy(ANNOTATION_JUDGEMENT)
 
+    def design(user):
+        record("design")
+        return mock_design(user)
+
     return support.MockCaller({"ground": ground, "reconcile": reconcile, "route": route,
-                               "fit": fit, "align": align, "cnl": cnl,
+                               "fit": fit, "align": align, "cnl": cnl, "design": design,
                                "judge_extraction": judge_extraction,
                                "judge_annotation": judge_annotation})
 

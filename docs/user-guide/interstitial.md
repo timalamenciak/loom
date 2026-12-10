@@ -96,6 +96,29 @@ show how much you have chosen.
 Only the ticked sections are sent to the model. Generating can take several
 minutes on a long paper.
 
+### Study design
+
+Generating sentences also reads the paper's **methods** sections (even if
+you did not tick them) and fills the **Study design** panel above the cards: a one-line
+summary and a list of facts about how the study was done (the kind of study,
+each treatment and its levels, the comparator, replication, timing, site,
+the responses measured and the analysis), each with the passage it was read
+from.
+
+1. Check each fact against its quotation. Fix the wording in its box, or
+   untick **Use this fact** for one that is wrong or not stated in the paper.
+2. Select **Verify study design**. Any later change makes it pending again.
+
+Only a verified study design is used, and it is used by every annotation of
+the paper: it is where the annotation takes the kind of study for its
+evidence line, and what a results sentence leaves implicit (a treatment
+level's unit, the control, when the measurement was taken, the place). It
+never adds a claim the sentence does not make. Verifying it, or changing it
+once verified, makes existing annotations **stale**, so verify it before you
+annotate. **Read the methods** reads them again (for a paper generated before
+this panel existed, or after a failure); the record it replaces stays in the
+paper's history.
+
 ## 4. Verify or modify sentences
 
 Each sentence appears as a card: its number and kind of finding, its review
@@ -105,7 +128,8 @@ paper it came from, with the section.
 For each sentence:
 
 1. Read it against its quotation, and against the paper when in doubt. A good
-   sentence states one finding, stands on its own, keeps the authors' hedging
+   sentence makes one statement of the chosen group (one subject, one
+   relationship, one object), stands on its own, keeps the authors' hedging
    ("may", "suggests"), and claims no more than the quotation does.
 2. Fix the wording in the box if it needs it. Editing a verified sentence
    makes it **pending** again.
@@ -114,6 +138,40 @@ For each sentence:
 
 If the card warns that the quotation is an approximate match, or was not
 found in the converted PDF, check the original before verifying.
+
+Under the sentence, **Reads as** shows the model's reading of it as one
+statement: subject, relationship, object. A card also warns when the sentence
+seems to hold more than one statement: a subject or object that names several
+things, or reasoning such as "indicated that" or "because", which usually
+joins an observation to the inference drawn from it. These are prompts to
+check, not changes. Both disappear once you edit the sentence, since they
+describe the model's wording.
+
+### Splitting a sentence
+
+When a sentence holds several statements, split it. **Split…** on any card
+opens one box per new sentence, starting from the current wording: edit each
+to state one statement, add or remove boxes, then **Confirm split**. The new
+sentences take the card's number plus a letter (F7A, F7B …), keep its
+quotation, and are verified on their own. The original card is kept, marked
+**split**, and can no longer be verified or edited.
+
+When a sentence lists several values of a condition, for example "at densities
+of 7, 9, 11, 15 and 20 ramets/m2", a card warns and its button reads
+**Split into 5**, with one sentence per value already written. A WARP
+statement holds one value, so split it when the paper reports a result at
+each value. If the paper reports a single result pooled across the values,
+keep the sentence and say so in it. Fix the wording of each part ("densities
+of 7 ramets/m2" may read better as "a density of 7 ramets/m2") before you
+confirm. Ranges ("between 7 and 20 ramets/m2"), figure numbers and statistics
+are not treated as lists.
+
+**Prompt used to generate these sentences**, above the cards, shows exactly
+what the model was asked: the prompt version, the model, the sections sent,
+the system prompt with the output format it was held to, and the user prompt.
+The article text itself is not repeated; it is identified by its length and
+SHA-256. The panel is read-only: prompts are versioned with Loom, and every
+run records the one it used.
 
 ### Advice you may see
 

@@ -701,7 +701,7 @@ class OpenAICompatCaller(ModelCaller):
     def _stream(self, kwargs: dict[str, Any]) -> Any:
         kwargs = dict(kwargs, messages=self._flatten(kwargs["messages"]))
         try:
-            completion = self.client.chat.completions.create(**kwargs)
+            completion = self._complete(kwargs)
         except Exception as exc:  # noqa: BLE001 - narrowed by the message tests below
             text = str(exc)
             low = text.lower()
@@ -747,13 +747,11 @@ class OpenAICompatCaller(ModelCaller):
 
             if not retry:
                 raise
-            completion = self.client.chat.completions.create(**kwargs)
+            completion = self._complete(kwargs)
 
-        choice = completion.choices[0]
-        message = choice.message
-        text = message.content or ""
+        text = completion["content"]
         if not text.strip():
-            reasoning = getattr(message, "reasoning_content", None)
+            reasoning = completion["reasoning"]
             if reasoning:
                 # Thinking consumed the budget and left no answer. Say so here:
                 # the caller would otherwise report only "no valid JSON".
@@ -763,25 +761,49 @@ class OpenAICompatCaller(ModelCaller):
                     f"{'on' if self.thinking else 'off'} for this run; "
                     "raise --max-tokens, or leave thinking off.")
 
-        usage = getattr(completion, "usage", None)
+        usage = completion["usage"]
         cached = None
         details = getattr(usage, "prompt_tokens_details", None) if usage else None
         if details is not None:
             cached = getattr(details, "cached_tokens", None)
 
+        finish = completion["finish_reason"]
         return _Response(
             content=[_TextBlock(text=text)],
             stop_reason={"length": "max_tokens",
                          "stop": "end_turn",
-                         "content_filter": "refusal"}.get(
-                             choice.finish_reason, choice.finish_reason),
+                         "content_filter": "refusal"}.get(finish, finish),
             usage=_ResponseUsage(
                 input_tokens=getattr(usage, "prompt_tokens", None) if usage else None,
                 output_tokens=getattr(usage, "completion_tokens", None) if usage else None,
                 cache_read_input_tokens=cached,
             ),
-            stop_details=getattr(choice, "finish_reason", None),
+            stop_details=finish,
         )
+
+    def _complete(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        """Send one streamed chat completion and assemble the reply.
+
+        Streamed so a gateway in front of the model (LiteLLM behind a proxy, as
+        on Brine) sees bytes arriving: a long extraction sent as one blocking
+        request outlived the gateway's ten-minute limit and came back as a 504.
+        """
+        stream = self.client.chat.completions.create(
+            **kwargs, stream=True, stream_options={"include_usage": True})
+        content: list[str] = []
+        reasoning: list[str] = []
+        finish_reason = None
+        usage = None
+        for chunk in stream:
+            usage = getattr(chunk, "usage", None) or usage
+            for choice in getattr(chunk, "choices", None) or []:
+                delta = getattr(choice, "delta", None)
+                if delta is not None:
+                    content.append(getattr(delta, "content", None) or "")
+                    reasoning.append(getattr(delta, "reasoning_content", None) or "")
+                finish_reason = getattr(choice, "finish_reason", None) or finish_reason
+        return {"content": "".join(content), "reasoning": "".join(reasoning),
+                "finish_reason": finish_reason, "usage": usage}
 
 
 class DryRunCaller(ModelCaller):

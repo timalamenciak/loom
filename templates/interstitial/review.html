@@ -101,8 +101,23 @@
         <button id="extract" class="primary">Generate sentences</button>
       </div>
     </section>
+    <section id="design-panel" class="panel design" hidden>
+      <div class="review-heading"><h2>Study design</h2><span id="design-status" class="tag" hidden></span></div>
+      <p class="muted">How the study was done, read from the methods. Check each fact against its quotation, fix or leave out what is wrong, then verify. Once verified, every annotation uses it as the basis for its evidence line and for what a sentence leaves implicit (units, comparator, timing, place).</p>
+      <div id="design-body"></div>
+      <div class="actions">
+        <button id="design-save" type="button">Save changes</button>
+        <button id="design-verify" type="button" class="primary">Verify study design</button>
+        <button id="design-reset" type="button">Reset to pending</button>
+        <button id="design" type="button" title="Read the methods with the sentence generation model. A record already here is kept in the paper's history.">Read the methods</button>
+      </div>
+    </section>
     <div class="review-heading"><h2><span class="step">4</span> Verify or modify sentences</h2><span id="counts" class="muted"></span></div>
     <p id="empty" class="muted">Generate sentences to start reviewing. Only verified sentences will be annotated.</p>
+    <details id="prompt-panel" class="prompt-panel" hidden>
+      <summary>Prompt used to generate these sentences</summary>
+      <div id="prompt-body"></div>
+    </details>
     <p id="alignment-note" class="muted" hidden><span id="alignment-counts"></span>
       <button id="align" title="Propose semantic alignments for every sentence again: which source characters became which sentence characters, and what was done to them">Propose alignments again</button></p>
     <p id="judgement-note" class="muted" hidden><span id="judgement-counts"></span>
