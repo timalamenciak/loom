@@ -344,6 +344,7 @@ function updateControls() {
   $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
   $('assemble').disabled = state.busy || !state.findings.some(f => f.annotation);
   $('activity').hidden = !state.busy; $('message').textContent = state.message;
+  placeProgress();
   $('empty').hidden = state.findings.length > 0;
   for (const el of document.querySelectorAll('.finding button, .finding textarea')) el.disabled = state.busy;
   const design = state.design && !state.design.error;
@@ -1096,6 +1097,19 @@ async function refreshDocuments() {
   $('documents').replaceChildren(new Option('Choose a paper…', ''));
   for (const doc of docs) $('documents').add(new Option(doc.filename, doc.id));
 }
+// The progress line sits under the button that started the paper's last step,
+// so its progress and result show where the annotator clicked. The step is
+// remembered per paper for this tab; until there is one, or while its button
+// is hidden, the line stays under the paper's heading.
+const progressHome = $('progress').previousElementSibling;
+const stepKey = () => 'interstitial-step:' + state.id;
+function placeProgress() {
+  const step = sessionStorage.getItem(stepKey());
+  const button = step && $(step), row = button && button.parentElement;
+  const anchor = !row || row.closest('[hidden]') ? progressHome
+    : row.classList.contains('panel') ? button : row;
+  if (anchor.nextElementSibling !== $('progress')) anchor.after($('progress'));
+}
 async function openDocument(id) {
   await save(); clearTimeout(pollTimer); $('error').hidden = true;
   state = await api(`${base}/documents/${id}`); dirty = false;
@@ -1129,7 +1143,7 @@ $('design-save').addEventListener('click', () => action(() => reviewDesign({})))
 $('design-verify').addEventListener('click', () => action(() => reviewDesign({review: 'verified'})));
 $('design-reset').addEventListener('click', () => action(() => reviewDesign({review: 'pending'})));
 for (const step of ['convert', 'extract', 'design', 'annotate', 'assemble', 'align', 'judge']) $(step).addEventListener('click', () => action(async () => {
-  await save(); $('error').hidden = true;
+  await save(); $('error').hidden = true; sessionStorage.setItem(stepKey(), step);
   state = await api(endpoint('/' + step), {method: 'POST', body: {version: state.version}}); render();
 }));
 for (const [id, query] of [['download', ''], ['download-schema', '?variant=schema'],
