@@ -14,8 +14,19 @@
  */
 const WarpForm = {
     lastSpan: null,
+    dirty: false,
 
     init() {
+        document.addEventListener('input', (e) => {
+            if (e.target.closest?.('#form-panel form.wf-form') && !e.target.classList.contains('term-query')) {
+                this.dirty = true;
+            }
+        });
+        document.addEventListener('change', (e) => {
+            if (e.target.closest?.('#form-panel form.wf-form')) {
+                this.dirty = true;
+            }
+        });
         document.addEventListener('click', (e) => {
             const add = e.target.closest('[data-add-row]');
             if (add) {
@@ -28,10 +39,14 @@ const WarpForm = {
                 const added = block.querySelector(':scope > .wf-items').lastElementChild;
                 if (window.htmx) window.htmx.process(added);
                 added.querySelector('input, select, textarea')?.focus();
+                this.dirty = true;
                 return;
             }
             const remove = e.target.closest('[data-remove-row]');
-            if (remove) remove.closest('.wf-item')?.remove();
+            if (remove) {
+                remove.closest('.wf-item')?.remove();
+                this.dirty = true;
+            }
         });
 
         document.addEventListener('loom:span-created', (e) => {
@@ -55,6 +70,23 @@ const WarpForm = {
             alert('That passage could not be saved. Try selecting it again.');
         });
 
+        document.body.addEventListener('htmx:confirm', (e) => {
+            if (!this.dirty) return;
+            const target = e.detail.target;
+            const elt = e.detail.elt;
+            // Swapping #form-panel from outside the open form (or clicking its close button)
+            // would discard unsaved input. Submitting or redrawing the form itself proceeds.
+            if (target?.id === 'form-panel' && (!elt?.closest?.('#form-panel form.wf-form') || elt.classList.contains('wf-close'))) {
+                if (!window.confirm('You have unsaved changes in this form. Discard them?')) {
+                    e.preventDefault();
+                }
+            }
+        });
+        document.body.addEventListener('htmx:beforeRequest', (e) => {
+            if (e.detail.elt?.matches?.('#form-panel form.wf-form')) {
+                this.dirty = false;
+            }
+        });
         document.body.addEventListener('htmx:configRequest', (e) => {
             if (this.lastSpan && e.detail.elt?.hasAttribute?.('data-with-span')) {
                 e.detail.parameters.span = this.lastSpan;
@@ -62,7 +94,14 @@ const WarpForm = {
         });
         document.body.addEventListener('htmx:afterSwap', (e) => {
             if (e.detail.target.id === 'form-panel') {
+                this.dirty = false;
                 e.detail.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        });
+        window.addEventListener('beforeunload', (e) => {
+            if (this.dirty) {
+                e.preventDefault();
+                e.returnValue = '';
             }
         });
     },

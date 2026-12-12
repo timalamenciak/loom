@@ -12,6 +12,11 @@
   {% include "annotation/_item.html" %}
   {% if s.alternatives %}<div class="wf-help">{% for kind, slots in s.alternatives %}Needs {% if kind == "exactly_one_of" %}exactly {% endif %}one of {{ slots|join:", " }}. {% endfor %}</div>{% endif %}
   {% if w.error %}<div class="wf-error">{{ w.error }}</div>{% endif %}
+</div>{% elif s.widget == "term" %}<div class="wf-field{% if w.error %} has-error{% endif %}">
+  <span class="wf-label">{{ s.label }}{% if s.required %} <span class="wf-req" title="required">*</span>{% endif %}</span>
+  {% include "annotation/_item.html" %}
+  {% if s.description %}<span class="wf-help">{{ s.description|truncatechars:240 }}{% if s.allowed_prefixes %} ({{ s.allowed_prefixes|join:", " }}){% endif %}</span>{% elif s.allowed_prefixes %}<span class="wf-help">{{ s.allowed_prefixes|join:", " }}</span>{% endif %}
+  {% if w.error %}<span class="wf-error">{{ w.error }}</span>{% endif %}
 </div>{% else %}<label class="wf-field{% if w.error %} has-error{% endif %}">
   <span class="wf-label">{{ s.label }}{% if s.required %} <span class="wf-req" title="required">*</span>{% endif %}</span>
   {% include "annotation/_item.html" %}

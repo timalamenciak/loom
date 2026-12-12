@@ -1,0 +1,603 @@
+{
+  "format": "warp-snapshot/1",
+  "loader_version": "warp-snapshot-loader/1",
+  "repository": "https://github.com/timalamenciak/warp",
+  "commit": "130d694d9247c6bc7679411303f5933f1572160c",
+  "tree": "eaf315ac19a22f6cf702d577e5333943321b4cc0",
+  "tag": "draft-0.7.0",
+  "requested_revision": "130d694d9247c6bc7679411303f5933f1572160c",
+  "acquired_at": "2026-11-24T23:22:28+00:00",
+  "acquired_from": "C:\\Users\\Tim Alamenciak\\Documents\\RacoonLab\\repos\\warp",
+  "schema": {
+    "id": "https://w3id.org/ecoweaver/warp",
+    "version": "0.7.0",
+    "imports": [
+      "linkml:types",
+      "upstream/sepio_classes",
+      "upstream/causalmosaic"
+    ]
+  },
+  "camo": {
+    "id": "https://w3id.org/causal-mosaic",
+    "version": "0.10.0",
+    "sha256": "6a2261c6a6c16f1582a6049ba3f6e67c5a231dcb2284a7e18deec3f50595864f"
+  },
+  "upstream_provenance": [
+    "4a174b1e879c1de30b111d0669f6a40faa31107c",
+    "9a89dcbaa393c21828e5c74137201b2c1d8b5f71"
+  ],
+  "groups": [
+    {
+      "group": "causal",
+      "class": "CausalStatement",
+      "warp_statements_slot": "causal_statements",
+      "warp_propositions_slot": "causal_propositions",
+      "warp_proposition_class": "CausalProposition"
+    },
+    {
+      "group": "interaction",
+      "class": "InteractionStatement",
+      "warp_statements_slot": "interaction_statements",
+      "warp_propositions_slot": "interaction_propositions",
+      "warp_proposition_class": "InteractionProposition"
+    },
+    {
+      "group": "recommendation",
+      "class": "RecommendationStatement",
+      "warp_statements_slot": "recommendation_statements",
+      "warp_propositions_slot": "recommendation_propositions",
+      "warp_proposition_class": "RecommendationProposition",
+      "warp_identity_extras": "predicate_qualifiers.guidance"
+    },
+    {
+      "group": "tolerance",
+      "class": "ToleranceStatement",
+      "warp_statements_slot": "tolerance_statements",
+      "warp_propositions_slot": "tolerance_propositions",
+      "warp_proposition_class": "ToleranceProposition",
+      "warp_identity_extras": "place"
+    },
+    {
+      "group": "cost",
+      "class": "CostStatement",
+      "warp_statements_slot": "cost_statements",
+      "warp_propositions_slot": "cost_propositions",
+      "warp_proposition_class": "CostProposition",
+      "warp_identity_extras": "place predicate_qualifiers.phase predicate_qualifiers.reporting_level"
+    },
+    {
+      "group": "implementation",
+      "class": "ImplementationStatement",
+      "warp_statements_slot": "implementation_statements",
+      "warp_propositions_slot": "implementation_propositions",
+      "warp_proposition_class": "ImplementationProposition",
+      "warp_identity_rule": "warp-impl-identity/1",
+      "warp_derived_by": "derive_projects.py"
+    },
+    {
+      "group": "criteria",
+      "class": "CriteriaStatement",
+      "warp_statements_slot": "criteria_statements",
+      "warp_propositions_slot": "criteria_propositions",
+      "warp_proposition_class": "CriteriaProposition",
+      "warp_identity_rule": "warp-criteria-identity/1",
+      "warp_identity_extras": "predicate_qualifiers.criteria_set predicate_qualifiers.assessed_period"
+    }
+  ],
+  "rule_versions": {
+    "scripts/derive_projects.py": "warp-impl-identity/1",
+    "scripts/derive_propositions.py": "warp-prop-identity/4",
+    "scripts/derive_strategies.py": "warp-strategy-identity/1",
+    "scripts/render_statements.py": "warp-rosetta/2"
+  },
+  "renderer_rule": "warp-rosetta/2",
+  "requirements": "linkml>=1.9\nPyYAML>=6\nrdflib>=7\ndosdp>=0.1.9\n",
+  "environment": {
+    "python": "3.12.2",
+    "implementation": "CPython",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "linkml": "1.11.1",
+      "linkml-runtime": "1.11.1",
+      "PyYAML": "6.0.2",
+      "rdflib": "7.0.0",
+      "jsonschema": "4.25.1"
+    }
+  },
+  "known_limitations": [
+    {
+      "id": "owl-dl-schema",
+      "summary": "The generated WARP schema/relations OWL fails the OWL 2 DL profile in a direct ROBOT check (undeclared annotation properties, object/data property conflicts, a singleton intersection; WARP TODOS.md section 8.3). The logical layer passes OWL EL. `make all` on Windows may skip ROBOT, so it is not evidence of DL compliance. StatementSet YAML work is unaffected; validated OWL export stays unavailable for this revision.",
+      "affects": [
+        "owl_export"
+      ]
+    }
+  ],
+  "capabilities": {
+    "statement_set_yaml": true,
+    "owl_export_validated": false
+  },
+  "files": {
+    "CHANGELOG.md": {
+      "sha256": "bcca6b9bfb7393641edff4abe8f8ca77912644b606737a8a48a2a770c557a52e",
+      "git_blob": "83c4ce4c1e20ef6a9d1ab21a53f2e96596e6329c",
+      "size": 10316
+    },
+    "CLAUDE.md": {
+      "sha256": "a18e879bbd7d89ec13887f4ea3542dacc2f8d1a90ed2be9435d40b1910d48560",
+      "git_blob": "195e626bafbe10100d046bed8339b667d4eb66d5",
+      "size": 15786
+    },
+    "Makefile": {
+      "sha256": "bc7c001c620fe0435dbc1117d18e5b3cba02f743573627c6f2d563905cc0623c",
+      "git_blob": "61a70f1d9a542e32aa3c2f9b1faa2a853059765c",
+      "size": 10623
+    },
+    "README.md": {
+      "sha256": "9f0489bfbd3cb7e218a5362b24001529fe2d22fcd2c9a33cd0eef27b4da46a99",
+      "git_blob": "56296ba95ba1fde73050c1b5fd7ea560192d048e",
+      "size": 35436
+    },
+    "TODOS.md": {
+      "sha256": "5157046984e3086be5351500a8d801199e38993d84f7869f7a9636f8264bf353",
+      "git_blob": "adf1b85c9ac20633c012d44aa6d93769411b8a96",
+      "size": 43007
+    },
+    "config/cost_transfer/selection.yaml": {
+      "sha256": "b0fe565faaf7ce2b14ccbc7c9f345ee90555bb65350c675494a6561f4e6db472",
+      "git_blob": "f5f0c6b0bd1dcf69420659a1edb295d58da45f6f",
+      "size": 550
+    },
+    "config/cost_transfer/warp-cost-transfer-1.yaml": {
+      "sha256": "a2196b33b26077716c7fc382e75f35515bf3cab7ebe1169ecc7e4c2b9c2281b5",
+      "git_blob": "07252fab01155904841d3e23580a036371a2374a",
+      "size": 1794
+    },
+    "config/profiles.yaml": {
+      "sha256": "02f5f7b2e9cef1dddf9471629e22b46b273de5b824c6a7b04b7b68bc02607810",
+      "git_blob": "c57f17bf50bb414dc4b83155823cde06f4a84612",
+      "size": 1601
+    },
+    "config/rosetta.yaml": {
+      "sha256": "418cc6337cea5a7ccb50a320cffc0cf7680bad35c662829b400b502c0751fb20",
+      "git_blob": "3b7bd43a3205e13d867ffbf02440790bce643c4b",
+      "size": 18987
+    },
+    "docs/annotation-tests.md": {
+      "sha256": "c120450ddd68a1becae62fc290f91a4442ace497aa3a11d8fd87b801a1d8672d",
+      "git_blob": "e9100ed5007655d5a075d01042a63da1732d1bb1",
+      "size": 3423
+    },
+    "docs/node-templates.md": {
+      "sha256": "bd92ea6139154c40f7b3fa913b6a0d15089263e6fc4eb5e29a3ffaa3ff44492c",
+      "git_blob": "a6b789476e6627fbe0ebe1507d9de07bfd7dff77",
+      "size": 19164
+    },
+    "docs/predicate-groups.md": {
+      "sha256": "6a6d04366fa84d4a77f8aea8c2e91318fa2b749795a06532ca45cd5c3799c68b",
+      "git_blob": "3f88a3c0a11bf6a5569fd92842e77c0690093bc7",
+      "size": 26962
+    },
+    "docs/rdf-owl.md": {
+      "sha256": "eaed0482b4326aab58809044ef277c908f443e4e8b5f6373235367562c21df3d",
+      "git_blob": "1d4367ba23b9324d41ca9dd413c27c7345da8cb0",
+      "size": 30523
+    },
+    "docs/rosetta.md": {
+      "sha256": "3dcd52f069a8f690cfcb61ac17b9658f39731c16edde26217864366577c99b0c",
+      "git_blob": "89411c2b10121c765fdceb54aa873073f2bd3b23",
+      "size": 7410
+    },
+    "docs/terminology.md": {
+      "sha256": "f4476ed5aa3d1100246cd15cc8fe1ced6ef06d02926a0caf02a81c5ff4298e61",
+      "git_blob": "f6faa7267386758b37115c1c9379393f4ec1de07",
+      "size": 10059
+    },
+    "docs/values.md": {
+      "sha256": "5688f2125ed194d8b139fe961b2284c6991e20eef100245d948d686c8891aa38",
+      "git_blob": "75eee81089c3d39e2fde6fcb2cf9ef5a41c2f8e8",
+      "size": 8474
+    },
+    "examples/bloodroot_assessment.yaml": {
+      "sha256": "c84b73fb2f2216cf4ee95290071bb5611d8e2f0c9a159f71a9f5d7341f434780",
+      "git_blob": "53b64303e37a0579e2428eb9938a3a0892638608",
+      "size": 2269
+    },
+    "examples/bloodroot_statements.derived.yaml": {
+      "sha256": "e89a4bcb1d966240849a743548b5e2690f12dd16181ccc8359f616b2c02d0bb0",
+      "git_blob": "cbc96537c3aaf9e7a1659267a16708052dddccf2",
+      "size": 9979
+    },
+    "examples/bloodroot_statements.yaml": {
+      "sha256": "02459b3a3ef596726a9652c68d57b940de95bc67be748dd7388fe381f684eaf9",
+      "git_blob": "c587eaf065b6c91f4baa26c0974c28932190b842",
+      "size": 9840
+    },
+    "examples/cost_statements.derived.yaml": {
+      "sha256": "0dbcf4015fb3b22c04342068943dee478de27fcda06c94e1ddc5ff4b8efc3971",
+      "git_blob": "0a8fd21b43f625707b0a981489b3d6ffae4f4641",
+      "size": 20464
+    },
+    "examples/cost_statements.transferred.yaml": {
+      "sha256": "c8331b7402099451298dc2dab99467f515a637e33235f77ed059cafac83d94d6",
+      "git_blob": "1829150cdea67b72dd9a8d53cad9295cd4ece88b",
+      "size": 8013
+    },
+    "examples/cost_statements.yaml": {
+      "sha256": "ff23aa9702512fe7be9da43c1b103bec00c5dbe5aeff84153d0796ff39fed0fc",
+      "git_blob": "965a1cc1f7f358242dd7dbe69c3a50b1f8ba0806",
+      "size": 14799
+    },
+    "examples/implementation_statements.derived.yaml": {
+      "sha256": "89d1a399f3e32a9719aee8a0a221cb52f55ed2ddf6d5aa03a9d0c2598a362239",
+      "git_blob": "7c80044c097bb42aa0909789f08f084745f2edf1",
+      "size": 22054
+    },
+    "examples/implementation_statements.yaml": {
+      "sha256": "173fab11f3f6c17efebb79c4d4ccf5fd6666d3ddbcb62bda3f8ecd8db27a2ec2",
+      "git_blob": "bb5a93f3ae42d9576fc584c559c4c4fb44471302",
+      "size": 16041
+    },
+    "examples/kramer1995.ttl": {
+      "sha256": "f845629d02e440d046ccf2ebe8ed36bccc19d52cd164cd9e09ae3a7d68338654",
+      "git_blob": "10c908b76ec8251e4b19d73f3d96b9e2159e226c",
+      "size": 17919
+    },
+    "examples/kramer1995_assessment.yaml": {
+      "sha256": "fc2dd5557f14e03846ffaa23943a2c92b67e697c2924e8a0630c891202c21d79",
+      "git_blob": "095ec6211c16f405da714b07cc3b69398573ec22",
+      "size": 1877
+    },
+    "examples/kramer1995_statements.derived.yaml": {
+      "sha256": "93a2b7cb8f4559b08598186efccc05a6a5990e56b44c91b7f0e4392b4233df09",
+      "git_blob": "715e65a9a0a8d4b4e3fceb17bedb8f929c4b3447",
+      "size": 9456
+    },
+    "examples/kramer1995_statements.yaml": {
+      "sha256": "9cf3e3e046587eb538462361f548b9686310e19ff95b865e288c5a29b5f1dee3",
+      "git_blob": "2e4e59efafd8c44faa125ce929b0b9fba48546c5",
+      "size": 10244
+    },
+    "examples/recommendation_statements.derived.yaml": {
+      "sha256": "deff72dc94d886b43ad1f7749c7545c43cc32bcb515a75bb4c9b41302a8f5a7d",
+      "git_blob": "18151acdc9dffc8dcd592cf2bcda0fcb84deefbb",
+      "size": 19726
+    },
+    "examples/recommendation_statements.yaml": {
+      "sha256": "1c2a91b4b62d77eeae0f8583cbbd242666b38cadf48f50e4778422cec93ff15f",
+      "git_blob": "66fee6f4af3eb932b90b579b2b2a5b27f388db20",
+      "size": 17275
+    },
+    "examples/strategy_statements.derived.yaml": {
+      "sha256": "ac61827fbb143565fc90267f2daea1dd1e5a06e8ceffe0d0adaa269da8295b59",
+      "git_blob": "1cebf38ebf114d31cb6f820cae9dfdeb05623079",
+      "size": 9412
+    },
+    "examples/strategy_statements.yaml": {
+      "sha256": "1d1b8fda8ec99fd441996752167bc23ea460e0f8d4213cae25ddfe584e2f54d2",
+      "git_blob": "805eb8bf09a596357df5bc2b8c8ab27480284910",
+      "size": 8582
+    },
+    "examples/tolerance_statements.derived.yaml": {
+      "sha256": "5826ccf18bb0df41ad82073cbc408e20ab5e63accd47f154fb4a6b17a606643f",
+      "git_blob": "9ef5c71e31348bad29eedf8aa90aecb38ce19449",
+      "size": 23768
+    },
+    "examples/tolerance_statements.yaml": {
+      "sha256": "15264ff31d34359600e2e66e9f718d9f77ca9ebe35d64704ada5f849bbda18fd",
+      "git_blob": "9f68b8bf06b82c3348733426e8fef66fc5b30dc4",
+      "size": 19560
+    },
+    "requirements.txt": {
+      "sha256": "aa92b7732dbbde1085ee06d4914995fa318cdaabd82d60ab96dd4560edf53b48",
+      "git_blob": "fbb6d8dc0f11e36cd863ba7c17ea90bd55be984d",
+      "size": 45
+    },
+    "scripts/build_profile.py": {
+      "sha256": "cf185de2df2127e260e9cb149b78068ade45d4f07957b05786b25015a856009d",
+      "git_blob": "5a981bef3d92d8ffa1b71b01fec6e16ccfd0e3ac",
+      "size": 7250
+    },
+    "scripts/check_cost.py": {
+      "sha256": "5b1409f203602e211dbad7a27980e79a74207cfdc8e695ca2cbffb4d0803d871",
+      "git_blob": "68205eb1197ac4ccdd7a0766527610bed916d615",
+      "size": 5298
+    },
+    "scripts/check_owl.py": {
+      "sha256": "9400314047670a6a2bc3ee9995e791c98d0d851c49d8d76eaf554f3c318bdaea",
+      "git_blob": "ef5c6a7463866ee99f2b53c8a8e0ae9e240224af",
+      "size": 10402
+    },
+    "scripts/check_refs.py": {
+      "sha256": "1918a41e7fc2fbf9ce7f4a16658de80530e192aeb0606a94c032c7229158e829",
+      "git_blob": "459eeb09a4ea7e59b43b0a858c26aea07442b46a",
+      "size": 3004
+    },
+    "scripts/check_sites.py": {
+      "sha256": "dcd969523d89b391d4204e62e9cf46955f2a95a32f0499a249427073ab66941b",
+      "git_blob": "8752eaf783522d04bb0f07776350f7fe02e1b2d5",
+      "size": 5450
+    },
+    "scripts/check_statements.py": {
+      "sha256": "de015d65ba6878100dab159d52760f745eea9d8586d1b90a4ca4bd93b092f1a8",
+      "git_blob": "4fd3ad321228e395d3040919c77593939654e249",
+      "size": 9740
+    },
+    "scripts/check_tolerance.py": {
+      "sha256": "a8dd354bd47674aebdddfe4c31d78433361a5ce2f63ba11dd0a640278301765b",
+      "git_blob": "314898a12b7423d823239451e6a393ae17674b47",
+      "size": 3562
+    },
+    "scripts/check_values.py": {
+      "sha256": "886029f4464d419cacfb2e4ce0e2c1734bda65c033c8911411f05f34263fefb5",
+      "git_blob": "d9551c339ca80bf3235872087d599f6398dd898f",
+      "size": 8363
+    },
+    "scripts/clean_owl.py": {
+      "sha256": "dd48c0a40adc652256a854d95797b34e2649209fa3598e0dee915b7e1cb989c5",
+      "git_blob": "e77cd85864f889c6500d582feff5871c5826d7b1",
+      "size": 16159
+    },
+    "scripts/derive_projects.py": {
+      "sha256": "743e566d0ffc3800e39b760ef5ae6ac53f9ad7e3e7bc1e32089374e867313de3",
+      "git_blob": "2a53b2ce9a4bc1f94f09c753d5cce5b46190872a",
+      "size": 12438
+    },
+    "scripts/derive_propositions.py": {
+      "sha256": "fc3d8ab7ab5fd434d7cddafeddbab3dd56d54874fa286570e88db38873cc7462",
+      "git_blob": "07abb4613dd100c4732b765ed2c032a8c18e2575",
+      "size": 17146
+    },
+    "scripts/derive_strategies.py": {
+      "sha256": "9e25fca5d943fd8c3565309f68e2b578bc21d9116372ef64aeb84a66387954af",
+      "git_blob": "1952985aee68d41e4deb8c9c764b1d3a84a5d214",
+      "size": 8888
+    },
+    "scripts/expand_nodes.py": {
+      "sha256": "cdd0c5f87e229f99707d9cd8f8b2738e0dc623444ccfd80efa40346ac3743359",
+      "git_blob": "808caf249277b58098faa231fbec3d7831e52cb1",
+      "size": 16817
+    },
+    "scripts/export_rdf.py": {
+      "sha256": "5498fd1c4ca7a600ed11bda312acdb3482a4a71a285e3e6219dc0124c5ae67ee",
+      "git_blob": "8c9388e57a948b9daa4ef127ef7bbe4766e26ff4",
+      "size": 17490
+    },
+    "scripts/gen_dosdp.py": {
+      "sha256": "fc5949ec00a26f45e1bdb04734ee8e52812b2197b8d5775ae98bfa90a3bb80a0",
+      "git_blob": "f4253542cadaf6c2dae7f715a449e22f5cf34ec6",
+      "size": 4316
+    },
+    "scripts/gen_vocab.py": {
+      "sha256": "86dc577e00a9c86293f8c0c77da81a56b7560b67713d112799886bc15156c11d",
+      "git_blob": "83f9313039ed0b74ef8b2b6f2fb8208cf92a44e6",
+      "size": 16114
+    },
+    "scripts/project_owl.py": {
+      "sha256": "5507e693d57585ce9da1ad9f375fcda848a434f0ec7a2d09acadd740cf6ed896",
+      "git_blob": "c0a7beaf11ff65ddc6c57116992ffc74693d7708",
+      "size": 14671
+    },
+    "scripts/render_statements.py": {
+      "sha256": "882536fa1919bad82c9cc6b12f96fe9bd44383a30cde1e49ae0f07b89b6b1633",
+      "git_blob": "a3a4cd622f80b1ae1456fe09a04bdc98eb524741",
+      "size": 30015
+    },
+    "scripts/report_cost_completeness.py": {
+      "sha256": "96c18d0a7015e90fe1cf517d817edb94de6b56fc830350483f702e9e5d8b585e",
+      "git_blob": "118ebca9d8cc9ed46f7e45f66851e5aa0c9d48c0",
+      "size": 7961
+    },
+    "scripts/report_guidance.py": {
+      "sha256": "53add995a80ed2e6be03c9dfa13ee61a8497705b669b3837b89da14c583f1090",
+      "git_blob": "3d86160ca0258157719dd93da445985a1496913a",
+      "size": 7983
+    },
+    "scripts/report_target2.py": {
+      "sha256": "85f7bd9c7a3c07ca602fc661a6d5451696021f7edad3b8049e023015c9fe8f01",
+      "git_blob": "6eb44ff4090f38efd40690d5b64d105f0846be94",
+      "size": 11158
+    },
+    "scripts/report_tolerance.py": {
+      "sha256": "bc8d2e7ffbbb2d90693406f7bcff731d5a38f07392f1df690b03361b6f03fd04",
+      "git_blob": "be97c6b6640ff4bbffb8ed5e30f98a62a62f4bf4",
+      "size": 6075
+    },
+    "scripts/subset_schema.py": {
+      "sha256": "f37ba6cf18316d1f900613dcb8faf8bc6d90b5620cbd2cac64764d49792da303",
+      "git_blob": "c7a400763cd7615b7cbc9840eae0e326d52517b6",
+      "size": 11614
+    },
+    "scripts/templates_lib.py": {
+      "sha256": "f12ec5a524e62e1ff65ed88c5817f54c714400f7a2c04bc3772ffbb13e54d4b2",
+      "git_blob": "9bb987bda42a4efdbeb44285c532ca9b41d5d091",
+      "size": 4791
+    },
+    "scripts/transfer_costs.py": {
+      "sha256": "82fd1ae18022f6641add3a782006c121d618d7d7f5063ffc9f2055a04e95c9b4",
+      "git_blob": "42b0a6e3e808cf2cdb0ada8b8da6728cc7ed6345",
+      "size": 10611
+    },
+    "scripts/update_upstream.sh": {
+      "sha256": "3cf00b95a7bef3ee3eb2051dc6981c3c763c313ecd6962ee75c3d7ddc86aeeaa",
+      "git_blob": "6426a4f991f4777f3a074e698591768cc96c5e07",
+      "size": 1568
+    },
+    "scripts/warp_schema.py": {
+      "sha256": "aebbff25cb70a84ce8c0a621996ef2ba6593fdb0cc8720cc62acc6fe644a2d66",
+      "git_blob": "3db5f539609ebca39f89bfde1693003a14a3cdc1",
+      "size": 5884
+    },
+    "scripts/warp_time.py": {
+      "sha256": "38d8ba4dee092cc8bea73c237084c62d0f7dd9f07d0c8793d88f3b9093941580",
+      "git_blob": "aadcef4b4f9f4c8c202ebc3f917e40489505b0e8",
+      "size": 3625
+    },
+    "src/warp/owl/catalog-v001.xml": {
+      "sha256": "2fdc5258eb0510f23d21cc21b0db35b5e51d72dcb999a8573505aceef4cd92a7",
+      "git_blob": "b65b9e99d2c51c000f2bb654474258cb7c8d0cc5",
+      "size": 515
+    },
+    "src/warp/owl/warp-relations.ttl": {
+      "sha256": "a0478a13b329ea8c7d498ce96527c8e7a53e51ecd3be00049b3084ea91dacfbb",
+      "git_blob": "e0e4f0518ac74865811bc01af44d9092d8f6182c",
+      "size": 18525
+    },
+    "src/warp/schema/upstream/SEPIO_LICENSE": {
+      "sha256": "094bedda295c0702807d1027a00e1134f4cb71d523dc49f6d4b3caf589053068",
+      "git_blob": "427417b60d598d0099a7d786078c983f9dd6bd02",
+      "size": 11358
+    },
+    "src/warp/schema/upstream/UPSTREAM.md": {
+      "sha256": "727b67161441351a2b700704117901c38ac9dce83758c5fc834550a2d1412b41",
+      "git_blob": "e194a3ec0343ac124127c86fd04454717a4c72a2",
+      "size": 605
+    },
+    "src/warp/schema/upstream/causalmosaic.yaml": {
+      "sha256": "6a2261c6a6c16f1582a6049ba3f6e67c5a231dcb2284a7e18deec3f50595864f",
+      "git_blob": "dab0a173d34a68e668c6ba9eb2586f036ec95b0c",
+      "size": 198893
+    },
+    "src/warp/schema/upstream/sepio_classes.yaml": {
+      "sha256": "1fcab419a4da060e2ebd9ed2cc4d0cb208698667b5c0026199b2c44ff2c3651b",
+      "git_blob": "c59bcb9424b07d1f095ff81ebcf2bd42134bbbb8",
+      "size": 85157
+    },
+    "src/warp/schema/warp.yaml": {
+      "sha256": "5b2d2da66e5aeee5840e0df1d16fc40918845c8532cef4bb7014f5b5865d8988",
+      "git_blob": "656ca2f398a7d17dc9b7a9a41e6629e526ac4699",
+      "size": 108759
+    },
+    "src/warp/schema/warp_templates.yaml": {
+      "sha256": "8a064f3c88e5ec541b09276130c8392c08d28d7587bfe8f5889328cd05d1e4a8",
+      "git_blob": "522f9e05ecc58069cb41128d2ac5c477d46a90ed",
+      "size": 9271
+    },
+    "templates/node_templates.yaml": {
+      "sha256": "b502d41104cb3de72ce71957126b4b1a5881dcc4d48d1a4b7340ace103683c36",
+      "git_blob": "24b068ecb37a90c5a17b152ebb37c591e63307d0",
+      "size": 34239
+    },
+    "tests/conftest.py": {
+      "sha256": "394792628a7e8f987b26d75ae161cb2c37658d7200f25a084843115e9961f598",
+      "git_blob": "224cd0e753946a4940306cb941b4bea2cd015728",
+      "size": 1092
+    },
+    "tests/test_camo_010.py": {
+      "sha256": "978e4b2ff699062a3c98516e317434d5a35fc5e587b3d69f96a8949db59b8906",
+      "git_blob": "691d4352f1a64d7e1a2cfed08807e15d7a794c32",
+      "size": 5900
+    },
+    "tests/test_check_refs.py": {
+      "sha256": "156e0020be5e2cd19c0db0c2e6b7973c9f7be074362ab87e1f24eada14beb454",
+      "git_blob": "45f831e160560cbe20d036e94ec19ad4bff3b484",
+      "size": 2427
+    },
+    "tests/test_check_values.py": {
+      "sha256": "4c0febb9e0e56dbdff282c228329732c039ae83680fc5fee3c6b998e50f73955",
+      "git_blob": "8edd6c71c072d99523d07de531c5e3a8acd5daae",
+      "size": 4324
+    },
+    "tests/test_cost.py": {
+      "sha256": "7bbc7e88f2aea98eac7e49a2de92542a6123f3ca284bdff6008baf21f647527c",
+      "git_blob": "64776db28b3aa3cf5b18a6a3bb98866f78abd123",
+      "size": 11421
+    },
+    "tests/test_derived_ids.py": {
+      "sha256": "dc7644e289f75fbb46cb2a7e7061c7c84e0105e3203ada3d1b0388d8eb76c4c4",
+      "git_blob": "6c32c3c7f29c24f3630a330552ed8b55e9e090bc",
+      "size": 2709
+    },
+    "tests/test_evidence_types.py": {
+      "sha256": "d2621fa748e393c6ce9dc0190a58da689a3f878badae91da0188a6b980c84b51",
+      "git_blob": "c50a161e6d3383ee7558b155492fe6b5a8ea6ded",
+      "size": 1674
+    },
+    "tests/test_examples.py": {
+      "sha256": "89b9acc9cb3e147474ea13e470278c6a48ba0bc3da459ddfab42c6b61481e7a3",
+      "git_blob": "7e36d9392fd31287ffa686110c18149186613482",
+      "size": 846
+    },
+    "tests/test_identity.py": {
+      "sha256": "450e36acf3aa9f71d886716c6ba9437f336b59e4d8a1624a1bcaacf70301d553",
+      "git_blob": "104147b201aeffc975e4cacea68d161dccfb3b5c",
+      "size": 6168
+    },
+    "tests/test_local_terms.py": {
+      "sha256": "e214a9ab143e247d904229ee0f506b64749a13f1e08c35d9f183b11914c2f1a1",
+      "git_blob": "424fd9e5bc70f86c5bffb2334b41c18f366ad98f",
+      "size": 9853
+    },
+    "tests/test_profiles.py": {
+      "sha256": "fa82ae5ff2f7d561dd3943cb1c669d912aaed644880f56a3d8346ced2fa35876",
+      "git_blob": "5a94c59feae31213f4c4d82f71474dd43d484f75",
+      "size": 6386
+    },
+    "tests/test_proposition_text.py": {
+      "sha256": "d86c4c7668e9c779f64207da419be223f723289d730c5a1b77bbab609a129f28",
+      "git_blob": "738ad07241738fb3d80e4cf2d7d48b1d34ccab4f",
+      "size": 3035
+    },
+    "tests/test_rdf_owl.py": {
+      "sha256": "97b6fe1566dae14939c02f30376152c24df7f00ff8b8e1d70becfd495058d761",
+      "git_blob": "5dd48ab5a68a5f71cee2c9e41f93357743598c8a",
+      "size": 15498
+    },
+    "tests/test_recommendation.py": {
+      "sha256": "d9faad73f35429f1c26b915816e6021456c905cb85a9271d1037fbf3aa58e026",
+      "git_blob": "67b068874957a2f0169083b203e078485e1df121",
+      "size": 6781
+    },
+    "tests/test_render_statements.py": {
+      "sha256": "276fd88f16e68dc4f08b863a11fa1413375e22e0a5c641560c303e4037a789ac",
+      "git_blob": "ba4bf02bc7c16d404a9682a282354c506bbae7f0",
+      "size": 8074
+    },
+    "tests/test_schema_shapes.py": {
+      "sha256": "e1b9f6ca353f6a33c7b5a148352abd479473a2ee1d9a86d1931fb68428bc32bd",
+      "git_blob": "7d2ea42bc15dee8f8cd6624f50cfd84bca8b71b4",
+      "size": 5671
+    },
+    "tests/test_sites_projects_criteria.py": {
+      "sha256": "d1ad81fe1f8feed34584b4a905a03bfcb560a6f28907d50430135ae0556f4f44",
+      "git_blob": "88e94e6d9db24397e4277001ba5e8c31e0e1e568",
+      "size": 16518
+    },
+    "tests/test_strategies.py": {
+      "sha256": "906fe8bc5b8a57456b3def61988c8f8ffd5cc2bed47314bc9af24e696a8ad616",
+      "git_blob": "b7ba06c476114ab424a5c479c216f2cc28179e4c",
+      "size": 10970
+    },
+    "tests/test_time.py": {
+      "sha256": "61003d99a7b779fc83ce290a0ea81b3a61c953fd48f46bd96d5fd9259f95a622",
+      "git_blob": "94c51cfe36056fc33e9fe4a60f1aec285422ee01",
+      "size": 2161
+    },
+    "tests/test_tolerance.py": {
+      "sha256": "c6680879e087ee420ccdc104de335e302129f833ebe9ca39b9c3fca2cbc77456",
+      "git_blob": "b7b486e16d57ef1f2fe781f65336546315be2e2e",
+      "size": 9922
+    },
+    "tests/test_vocab.py": {
+      "sha256": "9dc6c62fd729923ec95a35c1dfe3bdf92cc4babad39ea4301028591685ed726a",
+      "git_blob": "fd3b6d321de0a26fcca2fc061ffaabd2df49f646",
+      "size": 2519
+    },
+    "vocab/local/criteria-concepts.yaml": {
+      "sha256": "1e44ed0ae11cde2677fb25d282961e9cb8909c8d739985ec04fb452f3bcc360e",
+      "git_blob": "cbed10869b6ae59be6c145de8b0a1b15b2585f31",
+      "size": 1630
+    },
+    "vocab/local/places.yaml": {
+      "sha256": "c240de2128d0c31e6b30df6c868f72595ebb582783fe485ba1ae9800f1edd645",
+      "git_blob": "064bfd903de24f900298fe8e5dad6a97385d76d3",
+      "size": 2353
+    },
+    "vocab/scales.yaml": {
+      "sha256": "dd2aa02faf71f98aaa838bca6580338adeb1235cbfb61f264688b0fca582e98a",
+      "git_blob": "f980e25ebe06ea61cc113db05e34bc74136acfae",
+      "size": 4528
+    }
+  },
+  "files_sha256": "36b2cde23ef02f75308f62f5d320003b2df15b23b4a7728a1e7b612e80107fe9"
+}

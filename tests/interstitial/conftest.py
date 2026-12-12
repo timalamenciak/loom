@@ -8,7 +8,31 @@ from __future__ import annotations
 
 import pytest
 
-from tests.warp.conftest import warp_release, warp_schema  # noqa: F401  (shared fixtures)
+from tests.warp.conftest import (  # noqa: F401  (shared fixtures)
+    warp_release,
+    warp_schema,
+)
+
+# Approved WARP 0.7.0 release with all seven predicate groups (cost, criteria,
+# implementation, recommendation, tolerance moved to parked extensions in 0.8.1).
+WARP_070_COMMIT = "711ae33e5c21d1d47b9309d2fa74e99a6fb7dfda"
+
+
+@pytest.fixture(scope="session")
+def warp_070_release():
+    from apps.warp.core import warp_snapshot
+
+    try:
+        return warp_snapshot.load(commit=WARP_070_COMMIT)
+    except warp_snapshot.SnapshotError as exc:
+        pytest.skip(f"WARP 0.7.0 snapshot unavailable ({exc})")
+
+
+@pytest.fixture(scope="session")
+def warp_070_schema(warp_070_release):
+    from apps.warp.core import warp_adapter
+
+    return warp_adapter.open_schema(warp_070_release)
 
 
 @pytest.fixture(autouse=True)

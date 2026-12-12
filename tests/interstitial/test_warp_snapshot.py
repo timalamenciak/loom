@@ -315,7 +315,7 @@ def test_configured_release_if_acquired():
     if not config.snapshot_dir.is_dir():
         pytest.skip("run `python manage.py warp acquire` to check the real snapshot")
     snapshot = ws.load(config, cache=False)
-    assert snapshot.commit == "711ae33e5c21d1d47b9309d2fa74e99a6fb7dfda"
-    assert snapshot.schema_version == "0.7.0"
+    assert snapshot.commit == "3b2d0153adc67906b59876bc7fa9cd8ce6e89c22"
+    assert snapshot.schema_version == "0.8.1"
     assert snapshot.manifest["camo"]["version"] == "0.10.0"
-    assert snapshot.manifest["renderer_rule"] == "warp-rosetta/2"
+    assert snapshot.manifest["renderer_rule"] == "warp-rosetta/3"

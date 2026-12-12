@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 
 import pytest
 import yaml
@@ -182,7 +183,7 @@ def test_workers_are_capped_least_recently_used_first(tmp_path, monkeypatch):
     for name in ("one", "two", "one", "three"):
         (tmp_path / name).mkdir(exist_ok=True)
         warp_worker.worker_for(tmp_path / name)
-    assert [p.rsplit("/", 1)[-1] for p in warp_worker._WORKERS] == ["one", "three"]
+    assert [Path(p).name for p in warp_worker._WORKERS] == ["one", "three"]
     for _ in range(100):  # eviction closes off the calling thread
         if closed:
             break

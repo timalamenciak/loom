@@ -49,12 +49,12 @@ def make(schema, fid, statements, grounding):
 
 
 @pytest.fixture(scope="module")
-def assembled(warp_schema):
+def assembled(warp_070_schema):
     g1 = {**node_grounding(PLANTING, HEIGHT), "selected_terms": [{"id": t} for t in TERMS]}
     g2 = {**node_grounding(SPECIES, SOIL_PH), "selected_terms": [{"id": t} for t in TERMS]}
-    fragments = {"f1": make(warp_schema, "f1", [causal(), COST], g1),
-                 "f2": make(warp_schema, "f2", [TOLERANCE], g2)}
-    built = wa.build(warp_schema, paper(), fragments, model="mock-model")
+    fragments = {"f1": make(warp_070_schema, "f1", [causal(), COST], g1),
+                 "f2": make(warp_070_schema, "f2", [TOLERANCE], g2)}
+    built = wa.build(warp_070_schema, paper(), fragments, model="mock-model")
     return built, {"f1": finding("f1"), "f2": finding("f2")}, {"f1": g1, "f2": g2}
 
 
@@ -72,8 +72,8 @@ def messages(result, check=None):
             if m["severity"] == "error"]
 
 
-def test_a_correct_paper_passes_every_layer(warp_schema, assembled):
-    result = run(warp_schema, assembled)
+def test_a_correct_paper_passes_every_layer(warp_070_schema, assembled):
+    result = run(warp_070_schema, assembled)
     assert result["valid"] is True, messages(result)
     assert result["not_run"] == []
     checks = {layer["check"] for layer in result["layers"]}
@@ -81,6 +81,22 @@ def test_a_correct_paper_passes_every_layer(warp_schema, assembled):
             "check_tolerance", "check_cost", "check_sites", "node_definitions", "identifiers",
             "source_fidelity"} <= checks
     assert all(layer["ran"] and layer["version"] for layer in result["layers"])
+
+
+def test_default_081_paper_passes_every_layer_and_renders(warp_schema):
+    g1 = {**node_grounding(PLANTING, HEIGHT), "selected_terms": [{"id": t} for t in TERMS]}
+    fragments = {"f1": make(warp_schema, "f1", [causal()], g1)}
+    built = wa.build(warp_schema, paper(), fragments, model="mock-model")
+    result = wv.validate(warp_schema, built["statement_set"], statement_findings=built["statement_findings"],
+                         findings={"f1": finding("f1")}, groundings={"f1": g1})
+    assert result["valid"] is True, messages(result)
+    assert result["not_run"] == []
+    checks = {layer["check"] for layer in result["layers"]}
+    assert {"output_schema", "StatementSet", "check_statements", "check_refs", "check_values",
+            "node_definitions", "identifiers", "source_fidelity"} <= checks
+    rendered = wv.render(warp_schema, built["statement_set"], {"f1": g1})
+    assert rendered["config_problems"] == []
+    assert set(rendered["statements"]) == set(built["statement_findings"])
 
 
 def first_statement(data, slot="causal_statements"):
@@ -108,8 +124,8 @@ def first_statement(data, slot="causal_statements"):
         {"id": "warp:el/x", "type": "EcoEvidenceLine", "evidence_type": "not_stated"}]),
      "StatementSet", "directionOfEvidenceProvided"),
 ])
-def test_each_rule_is_reported_against_its_statement(warp_schema, assembled, label, mutate, check, words):
-    result = run(warp_schema, assembled, mutate)
+def test_each_rule_is_reported_against_its_statement(warp_070_schema, assembled, label, mutate, check, words):
+    result = run(warp_070_schema, assembled, mutate)
     assert result["valid"] is False, label
     found = [m for m in messages(result, check) if words in m["message"]]
     assert found, (label, messages(result))
@@ -117,7 +133,7 @@ def test_each_rule_is_reported_against_its_statement(warp_schema, assembled, lab
         assert found[0]["statement_id"].startswith("warp:statement/") and found[0]["finding_id"] in ("f1", "f2")
 
 
-def test_criteria_verdict_is_required(warp_schema):
+def test_criteria_verdict_is_required(warp_070_schema):
     sentence = "Under the standard (version 2) issued by the Province, Site 12 was assessed as degraded in 2018."
     payload = {"fit": "full", "residue": [],
                "nodes": [{"id": "site:h1", "name": "Site 12", "entity_term": "site"}],
@@ -131,28 +147,28 @@ def test_criteria_verdict_is_required(warp_schema):
                    "direction": "supports", "scope": "assertional",
                    "predicate_qualifiers": {"criteria_set": "@c1", "assessed_period": {"start": "2018"}}}}]}
     f = {**finding("f1", sentence), "source_span": {"section": "results", "text": sentence}}
-    fragment = warp_fragment.build_fragment(warp_schema, paper(), f, payload, {"status": "routed", "groups": ["criteria"]},
+    fragment = warp_fragment.build_fragment(warp_070_schema, paper(), f, payload, {"status": "routed", "groups": ["criteria"]},
                                  node_grounding(), created=CREATED)
-    built = wa.build(warp_schema, paper(), {"f1": fragment}, model="m")
-    ok = wv.validate(warp_schema, built["statement_set"], statement_findings=built["statement_findings"],
+    built = wa.build(warp_070_schema, paper(), {"f1": fragment}, model="m")
+    ok = wv.validate(warp_070_schema, built["statement_set"], statement_findings=built["statement_findings"],
                      findings={"f1": f})
     assert ok["valid"] is True, messages(ok)
     data = copy.deepcopy(built["statement_set"])
     data["criteria_statements"][0].pop("direction")
-    missing = wv.validate(warp_schema, data, statement_findings=built["statement_findings"], findings={"f1": f})
+    missing = wv.validate(warp_070_schema, data, statement_findings=built["statement_findings"], findings={"f1": f})
     assert missing["valid"] is False
 
 
-def test_source_fidelity(warp_schema, assembled):
+def test_source_fidelity(warp_070_schema, assembled):
     def tamper(data):
         first_statement(data)["original_text"] = "Paraphrased quotation."
         first_statement(data)["statementText"] = "Something the reviewer did not write."
-    result = run(warp_schema, assembled, tamper)
+    result = run(warp_070_schema, assembled, tamper)
     found = {m["message"] for m in messages(result, "source_fidelity")}
     assert found == {"original_text is not the verbatim source quotation"}  # f1 holds two statements
-    lost = run(warp_schema, assembled, findings={"f1": finding("f1", status="not_found"), "f2": finding("f2")})
+    lost = run(warp_070_schema, assembled, findings={"f1": finding("f1", status="not_found"), "f2": finding("f2")})
     assert any("not found in the article" in m["message"] for m in messages(lost, "source_fidelity"))
-    single = run(warp_schema, assembled,
+    single = run(warp_070_schema, assembled,
                  lambda d: first_statement(d, "tolerance_statements").update(statementText="Not reviewed."))
     assert any("not the reviewed sentence" in m["message"] for m in messages(single, "source_fidelity"))
 
@@ -162,9 +178,9 @@ class BrokenWorker:
         raise warp_worker.WorkerError("worker unavailable")
 
 
-def test_a_validator_that_did_not_run_is_not_a_pass(warp_schema, assembled):
+def test_a_validator_that_did_not_run_is_not_a_pass(warp_070_schema, assembled):
     built, findings, groundings = assembled
-    result = wv.validate(warp_schema, built["statement_set"], statement_findings=built["statement_findings"],
+    result = wv.validate(warp_070_schema, built["statement_set"], statement_findings=built["statement_findings"],
                          findings=findings, groundings=groundings, worker=BrokenWorker())
     assert result["valid"] is None
     assert set(result["not_run"]) == {"check_statements", "check_refs", "check_values", "check_tolerance",
@@ -174,9 +190,9 @@ def test_a_validator_that_did_not_run_is_not_a_pass(warp_schema, assembled):
 
 # --- rendering -------------------------------------------------------------------------------
 
-def test_readback_is_warps_own_and_accounts_for_every_value(warp_schema, assembled):
+def test_readback_is_warps_own_and_accounts_for_every_value(warp_070_schema, assembled):
     built, _, groundings = assembled
-    rendered = wv.render(warp_schema, built["statement_set"], groundings)
+    rendered = wv.render(warp_070_schema, built["statement_set"], groundings)
     assert rendered["rule"] == "warp-rosetta/2" and rendered["config_problems"] == []
     statements = rendered["statements"]
     assert set(statements) == set(built["statement_findings"])
@@ -191,12 +207,12 @@ def test_readback_is_warps_own_and_accounts_for_every_value(warp_schema, assembl
     assert all(term["label"] is None or isinstance(term["label"], str) for term in rendered["terms"].values())
 
 
-def test_renderer_failure_is_raised_not_hidden(warp_schema, assembled):
+def test_renderer_failure_is_raised_not_hidden(warp_070_schema, assembled):
     class NoTask:
         def task(self, name, **args):
             raise warp_worker.WorkerError("task render failed: boom")
     with pytest.raises(warp_worker.WorkerError, match="boom"):
-        wv.render(warp_schema, assembled[0]["statement_set"], worker=NoTask())
+        wv.render(warp_070_schema, assembled[0]["statement_set"], worker=NoTask())
 
 
 # --- fit metrics -------------------------------------------------------------------------------
@@ -231,12 +247,12 @@ def test_metrics_compare_only_within_versions(warp_schema):
         wv.aggregate([one, two])
 
 
-def test_full_validation_of_a_fragment(warp_schema):
+def test_full_validation_of_a_fragment(warp_070_schema):
     g = {**node_grounding(PLANTING, HEIGHT), "selected_terms": [{"id": t} for t in TERMS], "unresolved": []}
-    fragment = make(warp_schema, "f1", [causal(), COST], g)
-    result = wv.validate_fragment(warp_schema, paper(), finding("f1"), fragment, g, model="m")
+    fragment = make(warp_070_schema, "f1", [causal(), COST], g)
+    result = wv.validate_fragment(warp_070_schema, paper(), finding("f1"), fragment, g, model="m")
     assert result["valid"] is True, result
     broken = copy.deepcopy(fragment)
     broken["records"]["cost_statements"][0]["predicate_qualifiers"]["amount"].pop("price_year")
-    result = wv.validate_fragment(warp_schema, paper(), finding("f1"), broken, g, model="m")
+    result = wv.validate_fragment(warp_070_schema, paper(), finding("f1"), broken, g, model="m")
     assert result["valid"] is False and result["errors"]

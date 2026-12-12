@@ -159,10 +159,16 @@ class AnnotateView(LoginRequiredMixin, View):
         try:
             aset = services.open_set(assignment, request.user)
         except services.NotReady:
+            from apps.documents import text as document_text
+
             return render(
                 request,
                 "annotation/preparing.html",
-                {"project": project, "document": document},
+                {
+                    "project": project,
+                    "document": document,
+                    "doc_text": document_text.state(document),
+                },
             )
         schema = services.schema_of(aset)
         editable = assignment_is_editable(assignment)
@@ -193,8 +199,20 @@ class AnnotateView(LoginRequiredMixin, View):
             },
         )
 
+    def post(self, request, pk, doc_pk):
+        """Explicit retry when PDF conversion failed on preparing.html."""
+        from apps.documents import text as document_text
+
+        project = get_object_or_404(Project, pk=pk)
+        document = get_object_or_404(Document, pk=doc_pk, project=project)
+        require_annotation_assignment(document, request.user)
+        document_text.request(document, actor=request.user, retry_failed=True)
+        return redirect("annotate", pk=pk, doc_pk=doc_pk)
+
 
 def panel_context(aset: AnnotationSet, schema) -> dict:
+    from apps.warp.core import hints as warp_hints
+
     by_group: dict[str, list] = {}
     nodes = {n.handle: n.name for n in aset.nodes.all()}
     for statement in aset.statements.all():
@@ -202,12 +220,16 @@ def panel_context(aset: AnnotationSet, schema) -> dict:
         by_group.setdefault(statement.group, []).append(statement)
     collections = []
     records = list(aset.records.all())
+    hidden = set(warp_hints.load().get("annotation_hidden_collections") or ())
     for collection in schema.supporting:
+        items = [r for r in records if r.collection == collection.name]
+        if collection.name in hidden and not items:
+            continue
         collections.append(
             {
                 "name": collection.name,
                 "label": formspec.label(collection.name),
-                "records": [r for r in records if r.collection == collection.name],
+                "records": items,
             }
         )
     return {
@@ -487,7 +509,11 @@ class NodeFormView(LoginRequiredMixin, View):
                             else ""
                         ),
                         "target": f"template:{template_id}.{var['name']}",
-                        "error": errors.get(f"definition.fillers[{old}].value", ""),
+                        "error": (
+                            errors.get(f"definition.fillers[{old}].value", "")
+                            if old is not None
+                            else ""
+                        ),
                     }
                 )
         if node is None:

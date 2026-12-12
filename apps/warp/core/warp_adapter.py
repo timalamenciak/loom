@@ -54,8 +54,9 @@ HANDLE_HELP = {
     "agent": "an agent handle the tool supplies; never invent a person or organization",
     "site": "a site handle defined in this fragment's site_definitions",
     "strategy": "a strategy handle defined in this fragment's strategy_definitions",
+    "study": "a study handle defined in this fragment's studies",
 }
-DERIVED_MARK = re.compile(r"\bDERIVED\b")
+DERIVED_MARK = re.compile(r"\bDERIVED\b|(?:^|\.\s+)Derived\b")
 PLACEHOLDER = re.compile(r"\{([A-Za-z_]\w*)")
 _LITERALS = {
     "string",
@@ -338,9 +339,14 @@ class WarpSchema:
             scripts = hints.script_list(declared, f"StatementSet.{annotation}")
             source = "schema"
         else:
+            loaded_hints = hints.load()
             scripts = hints.script_list(
-                (hints.load().get("pipeline") or {}).get(hint),
+                (loaded_hints.get("pipeline") or {}).get(hint),
                 f"loom_hints.yaml pipeline.{hint}",
+            )
+            requires = loaded_hints.get("script_requires") or {}
+            scripts = tuple(
+                s for s in scripts if not requires.get(s) or self.is_class(requires[s])
             )
             source = "hints"
         if not scripts:
@@ -513,6 +519,9 @@ class WarpSchema:
             ("strategy", "StrategyDefinition"),
             ("node", "CausalNode"),
             ("criteria_set", "CriteriaSet"),
+            ("study", "EcoStudy"),
+            ("study_appraisal", "StudyAppraisal"),
+            ("appraisal_scheme", "AppraisalScheme"),
         ):
             if marker in lineage or range_name == marker:
                 return target

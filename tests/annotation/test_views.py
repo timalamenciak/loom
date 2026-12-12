@@ -23,12 +23,13 @@ def page(client, assignment, document, project, people):
     return client.get(reverse("annotate", args=[project.pk, document.pk]))
 
 
-def test_the_page_shows_the_text_and_every_group(page, document):
+def test_the_page_shows_the_text_and_every_group(page, assignment, document):
     assert page.status_code == 200
     body = page.content.decode()
     assert "Nitrogen addition increased grass biomass" in body
-    for name in ("causal", "interaction", "criteria"):
-        assert f"/statements/new/{name}/" in body
+    schema = services.schema_of(assignment.annotation_set)
+    for group in schema.groups:
+        assert f"/statements/new/{group.name}/" in body
 
 
 def test_the_text_pane_adds_no_characters(page, assignment):
@@ -155,3 +156,95 @@ def test_term_lookup_offline_marks_what_a_slot_cannot_take(client, page, assignm
     assert chosen.json() == {"ok": True}
     aset.refresh_from_db()
     assert aset.selected_terms == [{"id": "NCBITaxon:9606", "label": "Homo sapiens"}]
+
+
+def test_sidebar_hides_appraisal_collections(page):
+    body = page.content.decode()
+    assert "/records/new/studies/" in body
+    for hidden in ("study_links", "study_appraisals", "appraisal_schemes"):
+        assert f"/records/new/{hidden}/" not in body
+
+
+def test_term_fields_are_not_wrapped_in_label(client, page, assignment):
+    import re
+
+    aset = assignment.annotation_set
+    html = client.get(reverse("annotation-node-new", args=[aset.pk])).content.decode()
+    assert 'class="term-field"' in html
+    assert not re.search(
+        r"<label[^>]*>(?:(?!</label>).)*class=\"term-field\"", html, re.S
+    )
+
+
+def test_preparing_page_does_not_loop_or_wipe_conversion_errors(
+    client, project, people, tmp_path, settings
+):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.documents.models import DocumentText
+    from apps.projects.models import Assignment, Document
+
+    settings.MEDIA_ROOT = tmp_path
+    # Document with neither PDF nor abstract: no refresh loop.
+    empty_doc = Document.objects.create(project=project, title="Bare RIS record")
+    Assignment.objects.create(
+        project=project,
+        document=empty_doc,
+        annotator=people["annie"],
+        assigned_by=people["owner"],
+    )
+    login(client, people["annie"])
+    resp = client.get(reverse("annotate", args=[project.pk, empty_doc.pk]))
+    assert resp.status_code == 200
+    assert 'http-equiv="refresh"' not in resp.content.decode()
+    assert "no PDF and no abstract" in resp.content.decode()
+
+    # Failed PDF conversion: shows error, keeps STATUS_FAILED on GET, retries on POST.
+    pdf_doc = Document.objects.create(
+        project=project,
+        title="Broken PDF",
+        pdf_file=SimpleUploadedFile("broken.pdf", b"%PDF-1.4\n"),
+    )
+    Assignment.objects.create(
+        project=project,
+        document=pdf_doc,
+        annotator=people["annie"],
+        assigned_by=people["owner"],
+    )
+    dt = DocumentText.objects.create(
+        document=pdf_doc,
+        conversion="docling+font",
+        status=DocumentText.STATUS_FAILED,
+        error="docling crashed",
+    )
+    resp = client.get(reverse("annotate", args=[project.pk, pdf_doc.pk]))
+    body = resp.content.decode()
+    assert 'http-equiv="refresh"' not in body
+    assert "docling crashed" in body
+    dt.refresh_from_db()
+    assert dt.status == DocumentText.STATUS_FAILED and dt.error == "docling crashed"
+
+    retry = client.post(reverse("annotate", args=[project.pk, pdf_doc.pk]))
+    assert retry.status_code == 302
+    dt.refresh_from_db()
+    assert dt.status == DocumentText.STATUS_PENDING and dt.error == ""
+
+
+def test_span_create_returns_json_422_on_bad_offsets_for_span_select(
+    client, page, assignment, document
+):
+    url = reverse("span-create", args=[document.pk])
+    bad = client.post(
+        url,
+        {"start_char": "not-an-int", "end_char": "10"},
+        HTTP_HX_REQUEST="true",
+        HTTP_X_SPAN_SELECT="true",
+    )
+    assert bad.status_code == 422 and bad.json() == {"error": "invalid_offsets"}
+    oob = client.post(
+        url,
+        {"start_char": "0", "end_char": "999999"},
+        HTTP_HX_REQUEST="true",
+        HTTP_X_SPAN_SELECT="true",
+    )
+    assert oob.status_code == 422 and oob.json() == {"error": "offsets_out_of_range"}

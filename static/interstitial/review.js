@@ -7,12 +7,21 @@ const token = document.querySelector('meta[name="csrf-token"]').content;
 // under the assignment's own prefix, and the paper is already chosen.
 const base = document.body.dataset.api;
 const assignedPaper = document.body.dataset.paper;
+const editable = document.body.dataset.editable !== 'false';
+const locked = () => !editable || !!state?.busy;
 
+function clearError() { $('error').hidden = true; $('error').textContent = ''; }
 function showError(error) { $('error').textContent = error.message || String(error); $('error').hidden = false; }
+function showNotice(text) {
+  const el = $('status-notice');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
 function action(fn, freeze = true) {
   operations = operations.catch(() => {}).then(async () => {
     if (freeze) { $('document').inert = true; $('setup').inert = true; $('documents').disabled = true; }
-    try { return await fn(); }
+    try { const out = await fn(); clearError(); return out; }
     finally { if (freeze) { $('document').inert = false; $('setup').inert = false; $('documents').disabled = false; } }
   }).catch(error => { showError(error); throw error; });
   operations.catch(() => {});
@@ -140,6 +149,7 @@ function renderJudgement(body, found, finding, what) {
   for (const [decision, label] of [['accepted', 'Accept judgement'], ['rejected', 'Set aside'],
                                    ['pending', 'Reset']]) {
     const button = element('button', label, decision === 'accepted' ? 'primary' : '');
+    button.disabled = locked();
     button.addEventListener('click', () => action(async () => {
       await save();
       state = await api(endpoint(`/findings/${finding.finding_id}/judgement/review`),
@@ -154,6 +164,7 @@ function renderJudgement(body, found, finding, what) {
 
 function judgementPanel(found, finding, what = 'sentence') {
   const details = element('details', undefined, 'judgement');
+  details.dataset.panelKey = `judge-${what}:${finding.finding_id}`;
   details.append(element('summary', judgementSummary(found, what)));
   const body = element('div');
   if (found.error) body.append(element('p', 'Judge again to retry.', 'muted'));
@@ -219,6 +230,7 @@ function alignmentSummary(finding) {
 
 function alignmentPanel(finding) {
   const details = element('details', undefined, 'alignment');
+  details.dataset.panelKey = `align:${finding.finding_id}`;
   details.append(element('summary', alignmentSummary(finding)));
   const body = element('div', 'Loading…', 'muted');
   details.append(body);
@@ -271,6 +283,7 @@ function renderAlignments(body, view, finding) {
   const verdict = element('div', undefined, 'actions');
   for (const [decision, label] of [['accepted', 'Accept alignments'], ['rejected', 'Reject'], ['pending', 'Reset']]) {
     const button = element('button', label, decision === 'accepted' ? 'primary' : '');
+    button.disabled = locked();
     button.addEventListener('click', () => action(async () => {
       await save();
       state = await api(endpoint(`/findings/${finding.finding_id}/alignments/review`),
@@ -282,12 +295,13 @@ function renderAlignments(body, view, finding) {
   body.append(element('p', 'The operations above are what the model says it did, checked against both texts. Accepting is optional.', 'muted'), verdict);
 }
 function markDirty() {
+  if (!editable) return;
   dirty = true; editGeneration++; $('saved').textContent = 'Saving…'; $('saved').className = 'muted dirty';
   clearTimeout(saveTimer); saveTimer = setTimeout(() => action(save, false), 600);
 }
 async function save() {
   clearTimeout(saveTimer);
-  if (!state || state.busy || !dirty) return;
+  if (!editable || !state || state.busy || !dirty) return;
   const generation = editGeneration;
   const findings = [...document.querySelectorAll('.finding')].map(card => ({
     finding_id: card.dataset.id, sentence: card.querySelector('textarea').value, review: card.dataset.review
@@ -306,53 +320,70 @@ async function save() {
   // The server refuses a section change once sentences exist, so a saved edit
   // to an extracted paper must not carry one.
   if (state.sections && !state.extraction) body.sections = chosenSections().map(entry => entry.index);
-  state = await api(endpoint(), {method: 'PATCH', body});
+  try {
+    state = await api(endpoint(), {method: 'PATCH', body});
+  } catch (error) {
+    $('saved').textContent = 'Save failed — unsaved changes';
+    $('saved').className = 'muted dirty';
+    throw error;
+  }
   dirty = generation !== editGeneration;
-  $('saved').textContent = dirty ? 'Saving…' : 'Saved locally';
+  $('saved').textContent = dirty ? 'Saving…' : 'Saved';
   $('saved').className = dirty ? 'muted dirty' : 'muted';
   if (dirty) await save();
   updateControls();
 }
 function updateControls() {
   if (!state) return;
+  const isLocked = locked();
+  const hasModels = Object.keys(config?.models || {}).length > 0;
   const verified = state.findings.filter(f => f.review === 'verified').length;
   const ignored = state.findings.filter(f => f.review === 'ignored').length;
+  const active = state.findings.filter(f => f.review !== 'ignored' && !f.split_into?.length);
+  const readyToSubmit = active.filter(f => f.review === 'verified' && current(f)).length;
   $('counts').textContent = `${verified} verified · ${ignored} ignored · ${state.findings.length - verified - ignored} pending`;
+  if ($('submit-readiness')) {
+    $('submit-readiness').textContent = !state.findings.length
+      ? ''
+      : (readyToSubmit === active.length && active.length > 0
+        ? `Ready (${readyToSubmit}/${active.length})`
+        : `${readyToSubmit}/${active.length} accepted`);
+  }
+  if ($('submit-btn')) $('submit-btn').disabled = state.busy;
   // No section list means conversion has not finished or has failed; an empty
   // choice means the server would refuse the job anyway.
   const ready = !!state.sections && chosenSections().length > 0 &&
-    !!$('predicate-group').value;
-  $('predicate-group').disabled = state.busy || groupLocked();
-  if ($('restart')) $('restart').querySelector('button').disabled = state.busy;
-  $('convert').disabled = state.busy || !!state.extraction || !$('predicate-group').value;
-  $('extract').disabled = state.busy || !!state.extraction || !ready;
-  $('extract-model').disabled = state.busy || !!state.extraction;
-  $('annotate').disabled = state.busy || !verified;
-  $('annotate-model').disabled = state.busy;
-  for (const id of ['download', 'download-schema'])
-    $(id).disabled = state.busy || !state.findings.some(current);
+    !!$('predicate-group').value && hasModels;
+  $('predicate-group').disabled = isLocked || groupLocked();
+  if ($('restart')) $('restart').querySelector('button').disabled = isLocked;
+  $('convert').disabled = isLocked || !!state.extraction || !$('predicate-group').value;
+  $('extract').disabled = isLocked || !!state.extraction || !ready;
+  $('extract-model').disabled = isLocked || !!state.extraction || !hasModels;
+  $('annotate').disabled = isLocked || !verified || !hasModels;
+  $('annotate-model').disabled = isLocked || !hasModels;
+  // The review bundle needs any annotation; the StatementSet needs accepted annotations.
+  $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
+  $('download-schema').disabled = state.busy || !state.findings.some(current);
   // The corpus is the prose, the sentences and the coverage, so it is ready as
   // soon as the PDF has been converted: it does not wait for an annotation.
   $('download-corpus').disabled = state.busy || !(state.corpus && state.corpus.document);
-  $('align').disabled = state.busy || !state.findings.length || !(state.corpus && state.corpus.document);
+  $('align').disabled = isLocked || !state.findings.length || !(state.corpus && state.corpus.document);
   // Judging reads the sentences and whatever annotations exist; it needs no
   // converted text and no verified sentence, but it does need a judge.
-  $('judge-model').disabled = state.busy;
-  $('judge').disabled = state.busy || !state.findings.length
+  $('judge-model').disabled = isLocked;
+  $('judge').disabled = isLocked || !state.findings.length
     || $('judge-model').value === config.judge?.off;
-  // The review bundle is always available; the StatementSet needs accepted annotations.
-  $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
-  $('assemble').disabled = state.busy || !state.findings.some(f => f.annotation);
+  $('assemble').disabled = isLocked || !state.findings.some(f => f.annotation);
   $('activity').hidden = !state.busy; $('message').textContent = state.message;
   placeProgress();
   $('empty').hidden = state.findings.length > 0;
-  for (const el of document.querySelectorAll('.finding button, .finding textarea')) el.disabled = state.busy;
+  for (const el of document.querySelectorAll('.finding button, .finding textarea')) el.disabled = isLocked;
   const design = state.design && !state.design.error;
-  $('design').disabled = state.busy || !(state.corpus && state.corpus.document);
-  for (const id of ['design-save', 'design-verify', 'design-reset']) $(id).disabled = state.busy || !design;
+  $('design').disabled = isLocked || !(state.corpus && state.corpus.document) || !hasModels;
+  for (const id of ['design-save', 'design-verify', 'design-reset']) $(id).disabled = isLocked || !design;
   $('design-verify').hidden = !design || state.design.review === 'verified';
   $('design-reset').hidden = !design || state.design.review !== 'verified';
-  for (const el of document.querySelectorAll('#design-body textarea, #design-body input')) el.disabled = state.busy;
+  for (const el of document.querySelectorAll('#design-body textarea, #design-body input')) el.disabled = isLocked;
 }
 // The SourceDocument slots, in reading order, with the label to show. Study
 // fields come after the bibliographic ones because only the article can answer
@@ -448,7 +479,7 @@ function renderSections() {
   // nothing useful to say about one, so the panel stays out of its way.
   $('sections').hidden = !state.sections;
   $('conversion-panel').hidden = !state.sections && !!state.extraction;
-  const frozen = !!state.extraction;
+  const frozen = !!state.extraction || !editable;
   $('conversion').value = state.conversion || config.default_conversion;
   $('conversion').disabled = state.busy || frozen;
   $('convert').disabled = state.busy || frozen || !$('predicate-group').value;
@@ -712,6 +743,8 @@ async function reviewDesign(extra) {
 }
 
 function render() {
+  const openPanels = new Set([...document.querySelectorAll('details[open][data-panel-key]')]
+    .map(el => el.dataset.panelKey));
   $('document').hidden = false; $('filename').textContent = state.filename;
   $('predicate-group').value = state.predicate_group || state.extraction?.predicate_group || '';
   // Starting again is a Loom form, present only while the assignment is editable.
@@ -755,11 +788,11 @@ function render() {
     head.append(element('span', `${finding.finding_id.toUpperCase()} · ${finding.kind.replaceAll('_', ' ')}`
                                 + (finding.split_from ? ` · split from ${finding.split_from.toUpperCase()}` : '')),
                 element('span', split ? 'split' : finding.review, 'tag'));
-    const field = element('textarea'); field.value = finding.sentence; field.readOnly = !!split;
+    const field = element('textarea'); field.value = finding.sentence; field.readOnly = !!split || !editable;
     field.setAttribute('aria-label', `Sentence ${finding.finding_id}`);
     field.addEventListener('input', () => {
+      if (!editable) return;
       card.dataset.review = 'pending'; card.className = 'finding pending'; card.querySelector('.tag').textContent = 'pending';
-      const result = card.querySelector('details'); if (result) result.remove();
       markDirty();
     });
     card.append(head, field, element('blockquote', `${finding.source_span.section}: “${finding.source_span.text}”`));
@@ -797,6 +830,9 @@ function render() {
     }
   }
   renderAssembly();
+  for (const el of document.querySelectorAll('details[data-panel-key]')) {
+    if (openPanels.has(el.dataset.panelKey)) el.open = true;
+  }
   updateControls();
   if (state.error) showError(new Error(state.error));
   clearTimeout(pollTimer);
@@ -885,21 +921,23 @@ function selectedPhrase(finding, fallback) {
     return field.value.slice(field.selectionStart, field.selectionEnd).trim();
   return fallback;
 }
-function termPicker(finding, node, variable, template, label) {
-  const box = element('details', undefined, 'ipicker');
-  box.append(element('summary', 'Find a term'));
+function termPicker(finding, node, variable, template, label, summaryLabel = 'Find a term', extraClass = '') {
+  const box = element('details', undefined, `ipicker${extraClass ? ' ' + extraClass : ''}`);
+  box.dataset.panelKey = `picker:${finding.finding_id}:${node}:${variable}`;
+  box.append(element('summary', summaryLabel));
   const query = element('input'); query.type = 'search'; query.value = label;
   query.setAttribute('aria-label', `Look up a term for ${variable} of ${node}`);
   const results = element('ul', undefined, 'term-results');
   const status = element('div', undefined, 'term-status'); status.setAttribute('role', 'status');
   const target = `template:${template}.${variable}`;
-  const searches = []; let shown = [], timer, serial = 0;
+  const searches = []; let shown = [], timer, serial = 0, controller = null;
   async function choose(candidate) {
     await action(async () => {
       await save();
       state = await api(endpoint(`/findings/${finding.finding_id}/term`), {method: 'POST', body: {
         version: state.version, node, var: variable, id: candidate.id, label: candidate.label, provider: candidate.provider}});
       render();
+      showNotice(`Set ${variable} of ${node} to ${candidate.label || candidate.id}.`);
     });
   }
   async function flag(note) {
@@ -911,7 +949,9 @@ function termPicker(finding, node, variable, template, label) {
         candidates: shown.slice(0, 5).map(c => ({id: c.id, label: c.label, provider: c.provider, prototype: !!c.prototype}))}});
       state = made.state || await api(endpoint());
       render();
-      if (made.message) showError(new Error(`“${phrase}” is flagged for a curator. ${made.message}`));
+      showNotice(made.message
+        ? `“${phrase}” is flagged for a curator. ${made.message}`
+        : `“${phrase}” is flagged for a curator. You can keep working.`);
     });
   }
   function show(data, pending) {
@@ -931,12 +971,28 @@ function termPicker(finding, node, variable, template, label) {
     flagRow.append(button, ' ', help, more); results.append(flagRow);
   }
   async function search() {
-    const q = query.value.trim(); if (q.length < 2) return;
+    const q = query.value.trim();
+    if (controller) controller.abort();
+    if (q.length < 2) {
+      results.replaceChildren();
+      status.textContent = '';
+      return;
+    }
     const mine = ++serial; if (!searches.includes(q)) searches.push(q);
+    controller = new AbortController();
+    const {signal} = controller;
+    status.textContent = '';
     const url = online => endpoint(`/terms?target=${encodeURIComponent(target)}&q=${encodeURIComponent(q)}&online=${online}`);
-    try { const offline = await api(url(0)); if (mine === serial) show(offline, true); } catch (error) { status.textContent = error.message; }
-    try { const online = await api(url(1)); if (mine === serial) show(online, false); }
-    catch { if (mine === serial) show({candidates: shown}, false); }
+    try { const offline = await api(url(0), {signal}); if (mine === serial) show(offline, true); }
+    catch (error) { if (error.name !== 'AbortError' && mine === serial) status.textContent = error.message; }
+    if (mine !== serial) return;
+    try { const online = await api(url(1), {signal}); if (mine === serial) show(online, false); }
+    catch (error) {
+      if (error.name !== 'AbortError' && mine === serial) {
+        status.textContent = 'Online search unavailable — showing local register only.';
+        show({candidates: shown}, false);
+      }
+    }
   }
   query.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 350); });
   query.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); search(); } });
@@ -981,7 +1037,7 @@ function warpPanel(finding) {
     // Practical correction: scope.
     const scope = document.createElement('select');
     for (const value of ['', ...(config.scopes || [])]) scope.add(new Option(value || '(unset)', value));
-    scope.value = record.scope || ''; scope.disabled = state.busy;
+    scope.value = record.scope || ''; scope.disabled = locked();
     scope.setAttribute('aria-label', `Scope of ${record.id}`);
     scope.addEventListener('change', () => action(() => correctFinding(finding, {
       corrections: [{statement: record.id, path: 'scope', value: scope.value || null}], note: 'scope'})));
@@ -1011,8 +1067,14 @@ function warpPanel(finding) {
           if (open) {
             part.append(element('span', filler.label || 'not grounded', 'unresolved'));
             if (filler.value?.startsWith('TODO:gap-')) part.append(element('span', ' flagged for a curator', 'muted'));
-            if (!state.busy) part.append(termPicker(finding, node.id, filler.var, template, filler.label || ''));
-          } else part.append(termLine(rendering.terms, filler.value));
+            if (!locked()) part.append(termPicker(finding, node.id, filler.var, template, filler.label || ''));
+          } else {
+            part.append(termLine(rendering.terms, filler.value));
+            if (!locked()) {
+              const currentLabel = filler.label || rendering.terms?.[filler.value]?.label || '';
+              part.append(termPicker(finding, node.id, filler.var, template, currentLabel, 'Change term', 'ipicker-change'));
+            }
+          }
           parts.append(part);
         }
         entry.append(parts);
@@ -1042,17 +1104,18 @@ function warpPanel(finding) {
   const buttons = element('div', undefined, 'actions');
   for (const [decision, label] of [['accepted', 'Accept annotation'], ['rejected', 'Reject'], ['pending', 'Clear review']]) {
     const button = element('button', label, decision === 'accepted' ? 'primary' : '');
-    button.disabled = state.busy || (decision === 'accepted' && !['current', 'needs_review', 'accepted'].includes(freshness.status));
+    button.disabled = locked() || (decision === 'accepted' && !['current', 'needs_review', 'accepted'].includes(freshness.status));
     button.addEventListener('click', () => action(() => reviewFinding(finding, decision)));
     buttons.append(button);
   }
   box.append(buttons);
   // The structured editor, for the less common fields; the server validates it.
   const editor = element('details');
+  editor.dataset.panelKey = `edit:${finding.finding_id}`;
   editor.append(element('summary', 'Edit the structured record'));
-  const area = element('textarea'); area.value = JSON.stringify(records, null, 2); area.rows = 16; area.disabled = state.busy;
+  const area = element('textarea'); area.value = JSON.stringify(records, null, 2); area.rows = 16; area.disabled = locked();
   area.setAttribute('aria-label', `Structured record of ${finding.finding_id}`);
-  const apply = element('button', 'Validate and save edit'); apply.disabled = state.busy;
+  const apply = element('button', 'Validate and save edit'); apply.disabled = locked();
   apply.addEventListener('click', () => action(async () => {
     let parsed; try { parsed = JSON.parse(area.value); } catch (error) { throw new Error('Not valid JSON: ' + error.message); }
     await correctFinding(finding, {records: parsed, note: 'structured edit'});
@@ -1060,6 +1123,7 @@ function warpPanel(finding) {
   editor.append(area, apply);
   box.append(editor);
   const raw = element('details');
+  raw.dataset.panelKey = `raw:${finding.finding_id}`;
   raw.append(element('summary', `Raw drafts (${envelope.drafts?.length || 0}) and manual edits (${envelope.manual_edits?.length || 0})`));
   raw.append(element('pre', JSON.stringify({drafts: envelope.drafts, manual_edits: envelope.manual_edits}, null, 2)));
   box.append(raw);
@@ -1149,14 +1213,30 @@ for (const step of ['convert', 'extract', 'design', 'annotate', 'assemble', 'ali
 for (const [id, query] of [['download', ''], ['download-schema', '?variant=schema'],
                            ['download-corpus', '?variant=corpus']])
   $(id).addEventListener('click', () => action(async () => { await save(); window.location.href = endpoint('/download' + query); }));
+if ($('submit-form')) {
+  $('submit-form').addEventListener('submit', event => {
+    if (!dirty) return;
+    event.preventDefault();
+    action(async () => { await save(); $('submit-form').submit(); });
+  });
+}
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
 action(async () => {
   config = await api(`${base}/config`);
   for (const group of config.groups || []) $('predicate-group').add(new Option(group, group));
-  for (const step of ['extract', 'annotate']) for (const [key, label] of Object.entries(config.models)) $(step + '-model').add(new Option(label, key));
+  const modelEntries = Object.entries(config.models || {});
+  if (!modelEntries.length) {
+    for (const step of ['extract', 'annotate']) {
+      const opt = new Option('No LLM endpoints configured', '');
+      opt.disabled = true; opt.selected = true;
+      $(step + '-model').add(opt);
+    }
+  } else {
+    for (const step of ['extract', 'annotate']) for (const [key, label] of modelEntries) $(step + '-model').add(new Option(label, key));
+  }
   // Only the judge can be switched off, so only its list carries that option.
   $('judge-model').add(new Option('No judge', config.judge?.off ?? 'none'));
-  for (const [key, label] of Object.entries(config.models)) $('judge-model').add(new Option(label, key));
+  for (const [key, label] of modelEntries) $('judge-model').add(new Option(label, key));
   for (const [key, label] of Object.entries(config.conversions)) $('conversion').add(new Option(label, key));
   $('conversion').value = config.default_conversion;
   await refreshDocuments();

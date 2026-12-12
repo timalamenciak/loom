@@ -77,11 +77,12 @@ def test_frame_records_bind_back(warp_schema, name):
 
 
 def test_supporting_records_bind_back(warp_schema):
+    handles = contract.handles_for(warp_schema)
     for collection in warp_schema.supporting:
-        record = synth.minimal_record(warp_schema, collection.class_name, HANDLES)
+        record = synth.minimal_record(warp_schema, collection.class_name, handles)
         posted = binding.flatten(warp_schema, collection.class_name, record)
         bound = binding.bind(
-            warp_schema, collection.class_name, posted, handles=HANDLES
+            warp_schema, collection.class_name, posted, handles=handles
         )
         assert bound.errors == {}, collection.name
         assert bound.record == record, collection.name

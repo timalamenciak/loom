@@ -110,7 +110,11 @@ def _coerce(
             if spec.free_text:
                 return text
             raise ValueError("must be a term identifier (prefix:id)")
-        if spec.allowed_prefixes and found.group(1) not in spec.allowed_prefixes:
+        if (
+            spec.allowed_prefixes
+            and found.group(1) != "TODO"
+            and found.group(1) not in spec.allowed_prefixes
+        ):
             if spec.free_text:
                 return text
             raise ValueError(

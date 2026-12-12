@@ -58,7 +58,7 @@ PLAN = {
 
 BEST = {"hand-pulling": ("match", "ELMO:9000001"), "alliaria petiolata": ("match", "NCBITaxon:9000002"),
         "population density": ("match", "OBA:9000006"), "ontario": ("match", "ISO3166-2:CA-ON"),
-        "northern great plains": ("local", "place:northern-great-plains")}
+        "northern great plains": ("local", "wplace:northern-great-plains")}
 
 
 class FakeGateway:
@@ -107,7 +107,7 @@ def test_complete_grounding_builds_nodes_and_definitions(tmp_path, warp_schema):
         {"var": "action", "value": "ELMO:9000001", "label": "hand-pulling"},
         {"var": "taxon", "value": "NCBITaxon:9000002", "label": "Alliaria petiolata"}]
     assert definitions["node:h2"]["fillers"][0]["value"] == "OBA:9000006"  # IRI compacted
-    assert {v["value"] for v in result["slot_values"]} == {"ISO3166-2:CA-ON", "place:northern-great-plains"}
+    assert {v["value"] for v in result["slot_values"]} == {"ISO3166-2:CA-ON", "wplace:northern-great-plains"}
     assert result["version"] == wg.GROUNDING_VERSION
 
 
@@ -225,7 +225,7 @@ def test_register_concepts_are_values_not_classes(tmp_path, warp_schema):
     assert held["decision"]["action"] == "hold"
     assert any("SKOS concept cannot fill" in p for p in held["problems"])
     place = next(c for c in result["concepts"] if c["concept"]["label"] == "northern Great Plains")
-    assert place["decision"]["action"] == "local" and place["value"] == "place:northern-great-plains"
+    assert place["decision"]["action"] == "local" and place["value"] == "wplace:northern-great-plains"
 
 
 def test_templates_are_never_invented_or_stretched(tmp_path, warp_schema):
@@ -264,9 +264,9 @@ def fragment():
                               "fillers": [{"var": "action", "value": "ELMO:9000001"},
                                           {"var": "taxon", "value": "TODO:garlic-mustard"}]}],
         "causal_statements": [{
-            "id": "@s1", "type": "CausalStatement", "subject": "node:h1", "predicate": "prevents",
+            "id": "@s1", "type": "CausalStatement", "subject": "node:h1", "predicate": "decreases",
             "object": "node:h2", "scope": "assertional", "statementText": "Ratio 3:1 held.",
-            "place": ["ISO3166-2:CA-ON", "place:northern-great-plains"],
+            "place": ["ISO3166-2:CA-ON", "wplace:northern-great-plains"],
             "reportedIn": ["@source"],
             "contributions": [{"id": "c1", "type": "EcoContribution", "role": "author",
                                "contributor": "warp:agent/ecoweaver-synthesis"}]}],
@@ -292,7 +292,7 @@ def test_invented_identifiers_are_caught_by_slot(warp_schema):
     data["nodes"][1]["entity_term"] = "PATO:9000005"
     data["node_definitions"][0]["fillers"] = [{"var": "action", "value": "ELMO:TODO_planting"},
                                               {"var": "taxon", "value": "ENVO:9000003"}]
-    data["causal_statements"][0]["place"].append("place:not-in-register")
+    data["causal_statements"][0]["place"].append("wplace:not-in-register")
     problems = categories(warp_identifiers.check_identifiers(data, warp_schema, GROUNDED))
     assert problems == [
         ("causal_statements[0].place[0]", "unverified_term"),

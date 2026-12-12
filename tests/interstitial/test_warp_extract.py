@@ -140,19 +140,29 @@ def test_prompt_file_parses_and_describes_atomic_extraction():
 
 @pytest.mark.parametrize("group", ["causal", "interaction", "recommendation", "tolerance",
                                   "cost", "implementation", "criteria"])
-def test_selected_sentence_type_reaches_model_and_provenance(warp_schema, group):
+def test_selected_sentence_type_reaches_model_and_provenance(warp_070_schema, group):
     sections, depths = parsed()
     seen = []
     result = wx.run(mock([], seen), ARTICLE, sections, depths, None, "D",
-                    predicate_group=group, schema=warp_schema)
+                    predicate_group=group, schema=warp_070_schema)
     assert f"Selected sentence type: {group}" in seen[0]
-    assert warp_schema.class_description(warp_schema.group(group).statement_class) in seen[0]
-    for predicate in warp_schema.group(group).predicates:
+    assert warp_070_schema.class_description(warp_070_schema.group(group).statement_class) in seen[0]
+    for predicate in warp_070_schema.group(group).predicates:
         assert predicate in seen[0]
     assert "{{" not in seen[0]
     assert result["findings"] == []
     assert result["extraction"]["predicate_group"] == group
     assert result["extraction"]["sentence_type"] in seen[0]
+
+
+@pytest.mark.parametrize("group", ["causal", "interaction"])
+def test_selected_sentence_type_reaches_model_on_default_release(warp_schema, group):
+    sections, depths = parsed()
+    seen = []
+    result = wx.run(mock([], seen), ARTICLE, sections, depths, None, "D",
+                    predicate_group=group, schema=warp_schema)
+    assert f"Selected sentence type: {group}" in seen[0]
+    assert result["extraction"]["predicate_group"] == group
 
 
 def test_unknown_group_fails_before_calling_model(warp_schema):
@@ -172,14 +182,14 @@ def test_web_extraction_passes_selected_group_to_prompt(tmp_path, monkeypatch, w
     monkeypatch.setattr(pipeline, "lookup_source", lambda *args: {"record": {}})
     result = pipeline.Pipeline().extract_warp(
         tmp_path, {"model": "fixture"}, lambda _: None,
-        predicate_group="recommendation", schema=warp_schema)
-    assert "Selected sentence type: recommendation" in seen[0]
-    assert result["extraction"]["predicate_group"] == "recommendation"
+        predicate_group="interaction", schema=warp_schema)
+    assert "Selected sentence type: interaction" in seen[0]
+    assert result["extraction"]["predicate_group"] == "interaction"
 
 
-def test_every_category_reaches_review_with_its_quotation():
+def test_every_category_reaches_review_with_its_quotation(warp_070_schema):
     sections, depths = parsed()
-    result = run(mock(FINDINGS), ARTICLE, sections, depths, None, "Dune paper")
+    result = run(mock(FINDINGS), ARTICLE, sections, depths, None, "Dune paper", schema=warp_070_schema)
     findings = result["findings"]
     topics = {t for f in findings for t in f["topics"]}
     assert {"causal", "interaction", "recommendation", "tolerance", "cost",
@@ -194,18 +204,18 @@ def test_every_category_reaches_review_with_its_quotation():
     assert result["extraction"]["prompt_version"] == "warp-mode/6#extract"
 
 
-def test_methods_passages_are_kept_and_placed_in_methods():
+def test_methods_passages_are_kept_and_placed_in_methods(warp_070_schema):
     sections, depths = parsed()
     findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "Dune paper",
-                      scope=wx.DEFAULT_SECTIONS)["findings"]
+                   scope=wx.DEFAULT_SECTIONS, schema=warp_070_schema)["findings"]
     work, cost, criteria = findings[0], findings[1], findings[2]
     for f in (work, cost, criteria):
         assert f["checks"]["section"] == "methods" and f["checks"]["excluded"] is None
 
 
-def test_kind_is_separate_from_topics():
+def test_kind_is_separate_from_topics(warp_070_schema):
     sections, depths = parsed()
-    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
+    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"]
     by_kind = {f["kind"]: f for f in findings}
     assert by_kind["null_result"]["topics"] == ["causal"]
     assert by_kind["prediction"]["topics"] == ["causal"]
@@ -214,20 +224,20 @@ def test_kind_is_separate_from_topics():
     assert mixed["topics"] == ["recommendation", "interaction"]
 
 
-def test_attribution_is_kept_and_flagged_not_dropped():
+def test_attribution_is_kept_and_flagged_not_dropped(warp_070_schema):
     sections, depths = parsed()
-    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
+    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"]
     cited = next(f for f in findings if f["attribution"] == "cited")
     assert "attributed_to_cited_source" in cited["checks"]["flags"]
     disguised = copy.deepcopy(FINDINGS[10])
     disguised["attribution"] = "authors_data"
-    flagged = run(mock([disguised]), ARTICLE, sections, depths, None, "D")["findings"][0]
+    flagged = run(mock([disguised]), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"][0]
     assert "quotation_cites_other_work" in flagged["checks"]["flags"]
 
 
-def test_hedging_lost_or_added_is_flagged():
+def test_hedging_lost_or_added_is_flagged(warp_070_schema):
     sections, depths = parsed()
-    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
+    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"]
     mechanism = next(f for f in findings if f["kind"] == "mechanism")
     assert "hedge_not_in_sentence:may" in mechanism["checks"]["flags"]
     assert "hedge_not_in_sentence:probably" in mechanism["checks"]["flags"]
@@ -237,17 +247,18 @@ def test_hedging_lost_or_added_is_flagged():
     assert "certainty_word_not_in_source:certainly" in certain["checks"]["flags"]
 
 
-def test_fabricated_quotation_is_flagged_not_dropped():
+def test_fabricated_quotation_is_flagged_not_dropped(warp_070_schema):
     sections, depths = parsed()
-    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
+    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"]
     invented = findings[13]
     assert invented["checks"]["span_status"] == "not_found"
     assert "source_span_not_in_article" in invented["checks"]["flags"]
 
 
-def test_cli_scope_excludes_the_abstract_but_keeps_methods():
+def test_cli_scope_excludes_the_abstract_but_keeps_methods(warp_070_schema):
     sections, depths = parsed()
-    result = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", scope=wx.DEFAULT_SECTIONS)
+    result = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D",
+                 scope=wx.DEFAULT_SECTIONS, schema=warp_070_schema)
     abstract = result["findings"][12]
     assert abstract["checks"]["excluded"] == "section_not_in_scope (abstract)"
     aim = result["findings"][11]
@@ -257,12 +268,13 @@ def test_cli_scope_excludes_the_abstract_but_keeps_methods():
     assert result["extraction"]["coverage"]["scope"] == list(wx.DEFAULT_SECTIONS)
 
 
-def test_reviewer_selection_is_authoritative():
+def test_reviewer_selection_is_authoritative(warp_070_schema):
     sections, depths = parsed()
     discussion = next(i for i, (heading, _) in enumerate(sections) if heading == "Discussion")
     references = next(i for i, (heading, _) in enumerate(sections) if heading == "References")
     seen = []
-    result = run(mock(FINDINGS[6:10], seen), ARTICLE, sections, depths, [discussion, references], "D")
+    result = run(mock(FINDINGS[6:10], seen), ARTICLE, sections, depths, [discussion, references], "D",
+                 schema=warp_070_schema)
     assert "Managers should fence" in seen[0] and "Planting increased mean" not in seen[0]
     assert "Deer and dunes" in seen[0]  # a checked reference list is sent
     sent = result["extraction"]["sections_synthesized"]
@@ -279,9 +291,9 @@ def test_near_duplicates_are_flagged_for_a_person():
     assert findings[1]["checks"]["excluded"] is None
 
 
-def test_postprocess_is_idempotent_and_free():
+def test_postprocess_is_idempotent_and_free(warp_070_schema):
     sections, depths = parsed()
-    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D")["findings"]
+    findings = run(mock(FINDINGS), ARTICLE, sections, depths, None, "D", schema=warp_070_schema)["findings"]
     before = json.dumps(findings, sort_keys=True)
     wx.postprocess(findings, ARTICLE)
     assert json.dumps(findings, sort_keys=True) == before
@@ -322,7 +334,7 @@ def test_saved_findings_are_not_regenerated(tmp_path, warp_release):
 
 
 @pytest.mark.parametrize("group", ["causal", "cost", "criteria"])
-def test_statement_shape_and_relationships_come_from_the_release(warp_schema, group):
+def test_statement_shape_and_relationships_come_from_the_release(warp_070_schema, group):
     """The prompt lists what one statement holds, and the reading's relationship
     is held to the selected group's own list."""
     sections, depths = parsed()
@@ -337,10 +349,10 @@ def test_statement_shape_and_relationships_come_from_the_release(warp_schema, gr
 
     caller.call = recording
     result = wx.run(caller, ARTICLE, sections, depths, None, "D", predicate_group=group,
-                    schema=warp_schema)
-    definition = warp_schema.group(group)
+                    schema=warp_070_schema)
+    definition = warp_070_schema.group(group)
     assert "One statement of this group has:" in seen[0]
-    for view in warp_schema.authoring_slots(definition.statement_class):
+    for view in warp_070_schema.authoring_slots(definition.statement_class):
         if view.required:
             assert f"- {view.name}:" in seen[0]
     triple = calls[0]["properties"]["findings"]["items"]["properties"]["triple"]

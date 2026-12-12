@@ -56,25 +56,37 @@ def _strings(value: Any) -> set[str]:
     return {value} if isinstance(value, str) else set()
 
 
+def handles_for(schema: Any) -> dict[str, list[str]]:
+    """Minimal annotation handles for every reference target `schema` exposes."""
+    found = {k: list(v) for k, v in HANDLES.items()}
+    for collection in schema.supporting:
+        if collection.node_keyed:
+            continue
+        target = schema.reference_target(collection.class_name)
+        found.setdefault(target, [f"@{collection.name}-1"])
+    return found
+
+
 def minimal_annotation(schema: Any, group: Any) -> dict[str, Any]:
     """A minimal statement of `group` as its form binds it, two distinct
     nodes, and the supporting records it reaches (a criteria set and its
     issuer, say), minimal too: build_manual_fragment's arguments."""
+    handles = handles_for(schema)
     nodes = [
         {
-            **synth.minimal_record(schema, policy.NODE_CLASS, HANDLES),
+            **synth.minimal_record(schema, policy.NODE_CLASS, handles),
             "name": f"node {n}",
             "id": handle,
         }
-        for n, handle in enumerate(HANDLES["node"], 1)
+        for n, handle in enumerate(handles["node"], 1)
     ]
     fields = formspec.statement_form(schema, group)
-    made = synth.minimal_record(schema, group.statement_class, HANDLES)
+    made = synth.minimal_record(schema, group.statement_class, handles)
     bound = binding.bind(
         schema,
         group.statement_class,
         binding.flatten(schema, group.statement_class, made, fields),
-        handles=HANDLES,
+        handles=handles,
         fields=fields,
     )
     candidates = {}
@@ -82,8 +94,8 @@ def minimal_annotation(schema: Any, group: Any) -> dict[str, Any]:
         if collection.node_keyed:
             continue
         target = schema.reference_target(collection.class_name)
-        handle = (HANDLES.get(target) or [f"@{collection.name}-1"])[0]
-        record = synth.minimal_record(schema, collection.class_name, HANDLES)
+        handle = handles[target][0]
+        record = synth.minimal_record(schema, collection.class_name, handles)
         candidates[handle] = (collection.name, {**record, "id": handle})
     supporting: dict[str, list[dict[str, Any]]] = {}
     reached: set[str] = set()

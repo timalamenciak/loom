@@ -31,4 +31,4 @@ def test_structured_edit_cannot_switch_the_papers_group(warp_release):
     finding = {"annotation": {"fragment": {"records": {"causal_statements": []}}}}
     with pytest.raises(ValueError, match="fixed to causal"):
         pipeline.correct({"predicate_group": "causal"}, finding, by="reviewer",
-                         records={"recommendation_statements": [{"id": "@s1"}]})
+                         records={"interaction_statements": [{"id": "@s1"}]})

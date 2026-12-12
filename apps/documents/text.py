@@ -46,7 +46,9 @@ def canonical(markdown: str) -> tuple[str, str]:
     return text, corpus_text.text_sha256(text)
 
 
-def request(document, conversion: str | None = None, actor=None) -> DocumentText | None:
+def request(
+    document, conversion: str | None = None, actor=None, *, retry_failed: bool = True
+) -> DocumentText | None:
     """The document's text in `conversion`, queued if it needs converting.
 
     With no PDF the text is the abstract, made now; with neither there is no
@@ -77,7 +79,7 @@ def request(document, conversion: str | None = None, actor=None) -> DocumentText
         conversion=conversion,
         defaults={"requested_by": actor},
     )
-    if not created and made.status == DocumentText.STATUS_FAILED:
+    if not created and retry_failed and made.status == DocumentText.STATUS_FAILED:
         made.status, made.error = DocumentText.STATUS_PENDING, ""
         made.save(update_fields=["status", "error"])
     return made

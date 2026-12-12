@@ -52,6 +52,9 @@
 
 /* The term picker (prototype terms, replacements, gap flags). */
 .ipicker { margin: .2rem 0 .4rem 1rem; }
+.ipicker.ipicker-change { display: inline-block; margin: 0 0 0 .5rem; border-top: 0; padding-top: 0; }
+.ipicker.ipicker-change > summary { font-size: .82em; font-weight: 500; color: var(--green); }
+.ipicker.ipicker-change[open] { display: block; margin: .25rem 0 .4rem 1rem; }
 .ipicker input[type=search] { width: min(28rem, 100%); }
 .ipicker .term-results { list-style: none; margin: .3rem 0; padding: 0; border: 1px solid #cbd5e1; border-radius: 4px; max-height: 16rem; overflow: auto; }
 .ipicker .term-results li { padding: .3rem .5rem; border-bottom: 1px solid #f1f5f9; }

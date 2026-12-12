@@ -50,5 +50,5 @@ PROPOSITION_DERIVATION = "derive_propositions"
 # allowed prefixes in WARP; the grounding prompt offers exactly these targets.
 SLOT_TARGETS = {
     "place": (STATEMENT_CLASS, "place"),
-    "unit": ("Quantity", "unit"),
+    "unit": ("QuantityRange", "unit"),
 }

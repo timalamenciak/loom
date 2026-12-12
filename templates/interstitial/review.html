@@ -14,11 +14,12 @@
     .notice.ok{background:#e0eee5;color:#20543d;border-color:#b7d8c3}
   </style>
 </head>
-<body data-api="{% url 'interstitial-review' assignment.pk %}api" data-paper="{{ paper.identifier }}">
+<body data-api="{% url 'interstitial-review' assignment.pk %}api" data-paper="{{ paper.identifier }}" data-editable="{{ editable|yesno:'true,false' }}">
 <div class="loom-bar">
   <span><a href="{% url 'my-queue' %}">My queue</a> ›
     <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> ›
-    {{ document.title|truncatechars:70 }}</span>
+    {{ document.title|truncatechars:70 }}
+    {% if document.has_pdf %} · <a href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener">Open PDF &#x2197;</a>{% endif %}</span>
   <span>
     {% if session %}
     <span title="Counts only while this tab is active and you are working">Annotation time:
@@ -28,9 +29,10 @@
     {% endif %}
   </span>
   {% if editable %}
-  <form method="post" action="{% url 'interstitial-submit' assignment.pk %}">
+  <form id="submit-form" method="post" action="{% url 'interstitial-submit' assignment.pk %}" style="display:flex;align-items:center;gap:10px">
     {% csrf_token %}
-    <button type="submit" class="primary" title="Every sentence not ignored must be verified and have an accepted annotation">Submit for review</button>
+    <span id="submit-readiness" class="session-status"></span>
+    <button id="submit-btn" type="submit" class="primary" title="Every sentence not ignored must be verified and have an accepted annotation">Submit for review</button>
   </form>
   {% else %}
   <span>{{ assignment.get_status_display }}</span>
@@ -46,6 +48,7 @@
     {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}</div>{% endif %}
   {% if not editable %}<div class="notice">This assignment is {{ assignment.get_status_display|lower }}. It is read-only unless a reviewer returns it.</div>{% endif %}
   <div id="error" role="alert" hidden></div>
+  <div id="status-notice" class="notice ok" role="status" aria-live="polite" hidden></div>
   <section id="setup" class="panel setup">
     <div>
       <h2><span class="step">1</span> Set predicate group</h2>

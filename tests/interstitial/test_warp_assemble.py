@@ -82,8 +82,7 @@ def test_single_fragment_derives_and_every_reference_resolves(warp_schema, tmp_p
     assert warp_schema.validate(final)[0] is True
     refs = check_refs(warp_schema, final, tmp_path)
     assert refs.ok and "0 unresolved" in refs.stdout, refs.stdout + refs.stderr
-    assert [r["script"] for r in result["derivation"]] == ["derive_strategies", "derive_projects",
-                                                           "derive_propositions"]
+    assert [r["script"] for r in result["derivation"]] == list(warp_schema.derivation_plan.scripts)
 
 
 def test_assembly_is_idempotent_and_order_independent(warp_schema):
@@ -143,52 +142,52 @@ def test_undefined_nodes_merge_only_when_identical(warp_schema):
     assert names == ["burial", "tiller density", "tiller production"]
 
 
-def test_cross_group_links_resolve_to_derived_propositions(warp_schema):
-    f1 = fragment(warp_schema, "f1", [causal(scope="contingent")], node_grounding(PLANTING, HEIGHT))
+def test_cross_group_links_resolve_to_derived_propositions(warp_070_schema):
+    f1 = fragment(warp_070_schema, "f1", [causal(scope="contingent")], node_grounding(PLANTING, HEIGHT))
     recommendation = {"handle": "@s1", "group": "recommendation", "record": {
         "subject": "node:h1", "predicate": "suggested_to", "object": "node:h2", "scope": "contingent",
         "predicate_qualifiers": {"guidance": "do"}, "justified_by": ["f1/@s1"]}}
-    f2 = fragment(warp_schema, "f2", [recommendation], node_grounding(PLANTING, HEIGHT))
-    final = build(warp_schema, {"f1": f1, "f2": f2})["statement_set"]
+    f2 = fragment(warp_070_schema, "f2", [recommendation], node_grounding(PLANTING, HEIGHT))
+    final = build(warp_070_schema, {"f1": f1, "f2": f2})["statement_set"]
     cause = final["causal_statements"][0]
     assert final["recommendation_statements"][0]["justified_by"] == [cause["proposition"]]
     assert final["recommendation_propositions"]
 
 
-def test_ungrouped_statement_is_reported_and_its_link_removed(warp_schema):
-    f1 = fragment(warp_schema, "f1", [causal(scope="unclear")], node_grounding(PLANTING, HEIGHT))
+def test_ungrouped_statement_is_reported_and_its_link_removed(warp_070_schema):
+    f1 = fragment(warp_070_schema, "f1", [causal(scope="unclear")], node_grounding(PLANTING, HEIGHT))
     tolerance = {"handle": "@s1", "group": "tolerance", "record": {
         "subject": "node:h1", "predicate": "tolerates", "object": "node:h2", "scope": "prototypical",
         "explained_by": ["f1/@s1"]}}
-    f2 = fragment(warp_schema, "f2", [tolerance], node_grounding(PLANTING, HEIGHT))
-    result = build(warp_schema, {"f1": f1, "f2": f2})
+    f2 = fragment(warp_070_schema, "f2", [tolerance], node_grounding(PLANTING, HEIGHT))
+    result = build(warp_070_schema, {"f1": f1, "f2": f2})
     assert result["ungrouped"][0]["statement"].endswith("f1-s1")
     assert "explained_by" not in result["statement_set"]["tolerance_statements"][0]
     assert "scope is missing or unclear" in result["removed_links"][0]["reason"]
 
 
-def test_subset_excludes_dependents_with_reasons_and_prunes_support(warp_schema, tmp_path):
-    f1 = fragment(warp_schema, "f1", [causal()], node_grounding(PLANTING, ("only in f1", None, [])))
+def test_subset_excludes_dependents_with_reasons_and_prunes_support(warp_070_schema, tmp_path):
+    f1 = fragment(warp_070_schema, "f1", [causal()], node_grounding(PLANTING, ("only in f1", None, [])))
     recommendation = {"handle": "@s1", "group": "recommendation", "record": {
         "subject": "node:h1", "predicate": "suggested_to", "object": "node:h2", "scope": "contingent",
         "predicate_qualifiers": {"guidance": "do"}, "justified_by": ["f1/@s1"]}}
-    f2 = fragment(warp_schema, "f2", [recommendation, {**causal("@s2", scope="prototypical")}],
+    f2 = fragment(warp_070_schema, "f2", [recommendation, {**causal("@s2", scope="prototypical")}],
                   node_grounding(PLANTING, HEIGHT))
-    result = build(warp_schema, {"f1": f1, "f2": f2}, include=["f2"])
+    result = build(warp_070_schema, {"f1": f1, "f2": f2}, include=["f2"])
     final = result["statement_set"]
     assert "recommendation_statements" not in final
     assert result["excluded"][0]["statement"].endswith("f2-s1")
     assert "not in this assembly" in result["excluded"][0]["reason"]
     assert "only in f1" not in {n["name"] for n in final["nodes"]}
-    assert check_refs(warp_schema, final, tmp_path).ok
+    assert check_refs(warp_070_schema, final, tmp_path).ok
 
 
-def test_unresolved_dependency_is_excluded(warp_schema):
+def test_unresolved_dependency_is_excluded(warp_070_schema):
     cost = {"handle": "@s1", "group": "cost", "record": {
         "subject": "node:h1", "predicate": "incurs_cost", "object": "total", "scope": "assertional",
         "predicate_qualifiers": {"amount": {"value": 10, "currency": "USD"}, "phase": "initial"},
         "outcome_reported": ["f9/@s1"]}}
-    result = build(warp_schema, {"f1": fragment(warp_schema, "f1", [cost], node_grounding(PLANTING, HEIGHT))})
+    result = build(warp_070_schema, {"f1": fragment(warp_070_schema, "f1", [cost], node_grounding(PLANTING, HEIGHT))})
     assert "cost_statements" not in result["statement_set"]
     assert "f9/@s1" in result["excluded"][0]["reason"]
 
@@ -203,7 +202,7 @@ def test_removal_retires_obsolete_support(warp_schema):
     assert all("f1-" not in s["id"] for s in alone["causal_statements"])
 
 
-def test_strategy_and_project_derivation(warp_schema, tmp_path):
+def test_strategy_and_project_derivation(warp_070_schema, tmp_path):
     grounding = node_grounding(PLANTING, ("fencing", "intervention", [("action", "ELMO:9000005"),
                                                                        ("target", "ENVO:9000002")]),
                                ("planting then fencing", None, []))
@@ -216,8 +215,8 @@ def test_strategy_and_project_derivation(warp_schema, tmp_path):
                "strategy_definitions": [{"node": "node:h3", "template": "management_strategy",
                                          "components": [{"action": "node:h1", "step": 1},
                                                         {"action": "node:h2", "step": 2}]}]}
-    f1 = fragment(warp_schema, "f1", [implementation], grounding, **payload)
-    result = build(warp_schema, {"f1": f1})
+    f1 = fragment(warp_070_schema, "f1", [implementation], grounding, **payload)
+    result = build(warp_070_schema, {"f1": f1})
     final = result["statement_set"]
     statement = final["implementation_statements"][0]
     assert statement["subject"].startswith("node:strategy-")  # canonical strategy
@@ -225,7 +224,7 @@ def test_strategy_and_project_derivation(warp_schema, tmp_path):
     project = final["implementation_propositions"][0]
     assert project["about_project"].startswith("proj:")
     assert statement["proposition"] == project["id"]
-    assert check_refs(warp_schema, final, tmp_path).ok
+    assert check_refs(warp_070_schema, final, tmp_path).ok
 
 
 def test_colliding_identities_are_refused():
@@ -237,15 +236,15 @@ def test_colliding_identities_are_refused():
     assert ids.collisions[0]["id"] == "node:d-x"
 
 
-def test_sites_are_not_merged_by_label(warp_schema):
+def test_sites_are_not_merged_by_label(warp_070_schema):
     def implementation(fid):
-        return fragment(warp_schema, fid, [{"handle": "@s1", "group": "implementation", "record": {
+        return fragment(warp_070_schema, fid, [{"handle": "@s1", "group": "implementation", "record": {
             "subject": "node:h1", "predicate": "carried_out_at", "object": "site:h1", "scope": "assertional",
             "predicate_qualifiers": {"period": {"start": "2019"}, "status": "completed"}}}],
             node_grounding(PLANTING), nodes=[{"id": "site:h1", "name": "Site 12", "entity_term": "site"}],
             site_definitions=[{"node": "site:h1", "template": "site", "label": "Site 12",
                                "geometry_precision": "withheld"}])
-    final = build(warp_schema, {"f1": implementation("f1"), "f2": implementation("f2")})["statement_set"]
+    final = build(warp_070_schema, {"f1": implementation("f1"), "f2": implementation("f2")})["statement_set"]
     assert len(final["site_definitions"]) == 2
 
 

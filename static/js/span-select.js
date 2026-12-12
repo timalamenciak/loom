@@ -132,14 +132,24 @@ const SpanSelector = {
     },
 
     _markRange(range, spanPk) {
-        const mark = document.createElement('mark');
-        mark.className = 'span-highlight span-new';
-        mark.dataset.spanPk = String(spanPk);
-        mark.dataset.spanPks = String(spanPk);
-        try {
-            range.surroundContents(mark);
-        } catch {
-            // A selection across elements is kept by the server, unmarked here.
+        const walker = document.createTreeWalker(this._container, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) {
+            if (range.intersectsNode(walker.currentNode)) nodes.push(walker.currentNode);
+        }
+        for (const node of nodes) {
+            const start = node === range.startContainer ? range.startOffset : 0;
+            const end = node === range.endContainer ? range.endOffset : node.textContent.length;
+            if (end <= start) continue;
+            let target = node;
+            if (end < target.textContent.length) target.splitText(end);
+            if (start > 0) target = target.splitText(start);
+            const mark = document.createElement('mark');
+            mark.className = 'span-highlight span-new';
+            mark.dataset.spanPk = String(spanPk);
+            mark.dataset.spanPks = String(spanPk);
+            target.parentNode.insertBefore(mark, target);
+            mark.appendChild(target);
         }
     },
 };

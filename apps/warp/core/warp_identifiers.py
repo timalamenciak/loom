@@ -42,13 +42,23 @@ RECORD_PREFIXES = frozenset(
         "proj",
         "comp",
         "crit",
+        "wdoc",
+        "worg",
+        "wperson",
+        "wsite",
+        "wcomp",
         "node",
         "causal_mosaic",
         "orcid",
         "doi",
     }
 )
-LOCAL_PREFIXES = {"term": "class", "concept": "concept", "place": "concept"}
+LOCAL_PREFIXES = {
+    "term": "class",
+    "concept": "concept",
+    "place": "concept",
+    "wplace": "concept",
+}
 
 
 # --- prefixes and identifiers ----------------------------------------------------

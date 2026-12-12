@@ -21,8 +21,8 @@ def example(release, name):
 
 # --- registry ---------------------------------------------------------------------
 
-def test_all_seven_groups_from_registry(warp_schema):
-    groups = {g.name: g for g in warp_schema.groups}
+def test_all_seven_groups_from_registry(warp_070_schema):
+    groups = {g.name: g for g in warp_070_schema.groups}
     assert sorted(groups) == sorted(GROUPS)
     assert groups["causal"].statement_class == "CausalStatement"
     assert groups["causal"].statements_slot == "causal_statements"
@@ -33,7 +33,18 @@ def test_all_seven_groups_from_registry(warp_schema):
     assert groups["cost"].identity_extras == ("place", "predicate_qualifiers.phase",
                                               "predicate_qualifiers.reporting_level")
     assert groups["criteria"].identity_rule == "warp-criteria-identity/1"
-    assert warp_schema.group_of_class("CausalStatement").name == "causal"
+    assert warp_070_schema.group_of_class("CausalStatement").name == "causal"
+
+
+def test_core_groups_from_default_081_registry(warp_schema):
+    groups = {g.name: g for g in warp_schema.groups}
+    assert sorted(groups) == ["causal", "interaction"]
+    assert groups["causal"].predicate_enum == "WarpCausalPredicateEnum"
+    assert {"increases", "decreases", "inhibits"} <= set(groups["causal"].predicates)
+    assert warp_schema.enum_values("WarpCausalPredicateEnum")["decreases"]["rosetta_template"]
+    assert warp_schema.slot("EcoStudy", "study_design").role == "derived"
+    assert warp_schema.slot("StudyAppraisal", "suggested_overall").role == "derived"
+    assert warp_schema.slot("CriterionJudgement", "proposed_rating").role == "derived"
 
 
 def test_new_registered_group_is_discovered_without_code_changes(tmp_path, warp_release):
@@ -90,38 +101,38 @@ def test_imported_camo_fields(warp_schema):
     assert warp_schema.rules("CausalNode")  # CAMO's composition rule is kept
 
 
-def test_enums(warp_schema):
-    scope = warp_schema.enum_values("SemanticUnitScopeEnum")
+def test_enums(warp_070_schema):
+    scope = warp_070_schema.enum_values("SemanticUnitScopeEnum")
     assert {"assertional", "contingent", "prototypical", "universal", "unclear"} <= set(scope)
-    assert "not_stated" in warp_schema.enum_values("WarpEvidenceTypeEnum")
-    causal = warp_schema.enum_values("CausalPredicateEnum")
+    assert "not_stated" in warp_070_schema.enum_values("WarpEvidenceTypeEnum")
+    causal = warp_070_schema.enum_values("CausalPredicateEnum")
     assert causal["prevents"]["rosetta_template"]
 
 
-def test_inlined_values_and_references(warp_schema):
-    qualifiers = warp_schema.slot("CausalStatement", "predicate_qualifiers")
+def test_inlined_values_and_references(warp_070_schema):
+    qualifiers = warp_070_schema.slot("CausalStatement", "predicate_qualifiers")
     assert qualifiers.kind == "class" and qualifiers.inlined
-    justified = warp_schema.slot("RecommendationStatement", "justified_by")
+    justified = warp_070_schema.slot("RecommendationStatement", "justified_by")
     assert justified.kind == "reference" and justified.reference_target == "proposition"
-    outcome = warp_schema.slot("CostStatement", "outcome_reported")
+    outcome = warp_070_schema.slot("CostStatement", "outcome_reported")
     assert outcome.reference_target == "statement"
-    place = warp_schema.slot("CausalStatement", "place")
+    place = warp_070_schema.slot("CausalStatement", "place")
     assert place.kind == "curie" and "ISO3166-2" in place.allowed_prefixes
 
 
-def test_roles_exclude_derived_tool_filled_and_unused(warp_schema):
-    roles = {v.name: v.role for v in warp_schema.slots("CausalStatement")}
+def test_roles_exclude_derived_tool_filled_and_unused(warp_070_schema):
+    roles = {v.name: v.role for v in warp_070_schema.slots("CausalStatement")}
     assert roles["proposition"] == "derived"
     assert roles["original_text"] == roles["source_spans"] == roles["contributions"] == "tool_filled"
     assert roles["reportedIn"] == roles["recordMetadata"] == roles["id"] == "tool_filled"
     assert roles["strength"] == roles["score"] == roles["qualifier"] == "unused"
     assert roles["direction"] == "authored"  # CriteriaStatement's verdict needs it
-    assert warp_schema.slot("CostStatement", "transferred_from").role == "derived"
-    assert warp_schema.slot("StatementSet", "assessments").role == "derived"
-    for group in warp_schema.groups:
-        assert warp_schema.slot("StatementSet", group.propositions_slot).role == "derived"
-        assert warp_schema.slot("StatementSet", group.statements_slot).role == "authored"
-    camo = {v.name: v.role for v in warp_schema.slots("CausalNode")}
+    assert warp_070_schema.slot("CostStatement", "transferred_from").role == "derived"
+    assert warp_070_schema.slot("StatementSet", "assessments").role == "derived"
+    for group in warp_070_schema.groups:
+        assert warp_070_schema.slot("StatementSet", group.propositions_slot).role == "derived"
+        assert warp_070_schema.slot("StatementSet", group.statements_slot).role == "authored"
+    camo = {v.name: v.role for v in warp_070_schema.slots("CausalNode")}
     assert camo["annotator"] == camo["embedding_vector"] == camo["source_spans"] == "tool_filled"
 
 
@@ -151,8 +162,8 @@ def test_digest_places_causal_details_where_warp_holds_them(warp_schema):
     assert "SignificanceEnum:" in digest
 
 
-def test_digest_excludes_derived_and_tool_filled(warp_schema):
-    digest = wa.build_digest(warp_schema)
+def test_digest_excludes_derived_and_tool_filled(warp_070_schema):
+    digest = wa.build_digest(warp_070_schema)
     statement = section(digest, "CausalStatement (group causal")
     for name in ("proposition", "original_text", "source_spans", "contributions", "reportedIn",
                  "recordMetadata", "strength", "score", "camo_edge_id"):
@@ -182,8 +193,8 @@ def test_released_examples_validate_as_statement_sets(warp_release, warp_schema)
         assert not result.unknown and not result.unused, path.name
 
 
-def test_inspection_reports_groups_and_derived_records(warp_release, warp_schema):
-    result = warp_schema.inspect(example(warp_release, "recommendation_statements.derived.yaml"))
+def test_inspection_reports_groups_and_derived_records(warp_070_release, warp_070_schema):
+    result = warp_070_schema.inspect(example(warp_070_release, "recommendation_statements.derived.yaml"))
     assert result.groups["recommendation"] == {"statements": 5, "propositions": 4}
     assert "recommendation_propositions" in result.derived_present
     assert "assessments" in result.derived_present
@@ -217,6 +228,12 @@ def test_worker_runs_released_checks(warp_release):
     with warp_worker.WorkerClient(warp_release.root) as worker:
         files = [warp_release.root / "examples" / "bloodroot_statements.derived.yaml",
                  warp_release.root / "examples" / "bloodroot_assessment.yaml"]
+        appraisal = warp_release.root / "examples" / "murphy2005_appraisal.derived.yaml"
+        scheme = warp_release.root / "vocab" / "appraisal" / "ceecat-0.3.yaml"
+        if appraisal.exists():
+            files.append(appraisal)
+        if scheme.exists():
+            files.append(scheme)
         first = worker.run("check_refs", files)
         assert first.ok and "0 unresolved" in first.stdout
         assert worker.run("check_statements", files).ok

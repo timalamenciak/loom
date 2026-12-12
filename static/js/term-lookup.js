@@ -17,9 +17,13 @@
  */
 (() => {
     const DELAY = 350;
-    let timer = null;
-    let serial = 0;
     let uid = 0;
+    // Per-field lookup state so tabbing between fields never cancels an earlier
+    // field's online search or leaves "Searching online…" stuck.
+    const timers = new WeakMap();
+    const serials = new WeakMap();
+    const controllers = new WeakMap();
+    const pendingSelects = new WeakMap();
     // What each field searched for, and the last results shown: kept with a flag.
     const searched = new WeakMap();
     const shown = new WeakMap();
@@ -150,47 +154,79 @@
 
     async function lookup(field, q) {
         const form = field.closest('.wf-form');
-        const mine = ++serial;
+        const prev = controllers.get(field);
+        if (prev) prev.abort();
+        const controller = new AbortController();
+        controllers.set(field, controller);
+        const mine = (serials.get(field) || 0) + 1;
+        serials.set(field, mine);
         searched.set(field, [...new Set([...(searched.get(field) || []), q])]);
         const base = `${form.dataset.termsUrl}?target=${encodeURIComponent(field.dataset.target)}&q=${encodeURIComponent(q)}`;
         let offline = { candidates: [] };
         try {
-            offline = await (await fetch(`${base}&online=0`)).json();
-        } catch { /* keep going online */ }
-        if (mine !== serial) return;
+            offline = await (await fetch(`${base}&online=0`, { signal: controller.signal })).json();
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+        }
+        if (serials.get(field) !== mine) return;
         show(field, offline, true);
         try {
-            const online = await (await fetch(`${base}&online=1`)).json();
-            if (mine === serial) show(field, online, false);
-        } catch {
-            if (mine === serial) show(field, { ...offline, errors: ['unreachable'] }, false);
+            const online = await (await fetch(`${base}&online=1`, { signal: controller.signal })).json();
+            if (serials.get(field) === mine) show(field, online, false);
+        } catch (err) {
+            if (err.name !== 'AbortError' && serials.get(field) === mine) {
+                show(field, { ...offline, errors: ['unreachable'] }, false);
+            }
         }
     }
 
     function choose(field, c, target) {
         field.querySelector('.term-value').value = c.id;
+        field.querySelector('.term-value').dispatchEvent(new Event('input', { bubbles: true }));
         const label = field.parentElement.querySelector('.term-label');
         if (label) label.value = c.label || '';
         field.querySelector('.term-results').hidden = true;
         field.querySelector('.term-query').value = c.label || '';
         const form = field.closest('.wf-form');
-        fetch(form.dataset.selectUrl, {
+        const status = field.querySelector('.term-status') || field.appendChild(Object.assign(
+            document.createElement('div'), { className: 'term-status' }));
+        status.setAttribute('role', 'status');
+        status.textContent = '';
+        const req = fetch(form.dataset.selectUrl, {
             method: 'POST',
             headers: { 'X-CSRFToken': csrf() },
             body: new URLSearchParams({ id: c.id, label: c.label || '', source: c.provider || '', target: target?.path || field.dataset.target }),
+        }).then((resp) => {
+            if (!resp.ok) status.textContent = 'Could not record that term selection; try selecting it again before saving.';
+        }).catch(() => {
+            status.textContent = 'Network error recording that term selection; try selecting it again before saving.';
         });
+        const pending = pendingSelects.get(form) || new Set();
+        pending.add(req);
+        pendingSelects.set(form, pending);
+        req.finally(() => pending.delete(req));
     }
+
+    document.addEventListener('htmx:confirm', (e) => {
+        const form = e.target?.closest?.('.wf-form');
+        const pending = form && pendingSelects.get(form);
+        if (!pending || !pending.size) return;
+        e.preventDefault();
+        Promise.allSettled([...pending]).finally(() => e.detail.issueRequest(true));
+    });
 
     document.addEventListener('input', (e) => {
         const q = e.target.closest('.term-query');
         if (!q) return;
         const field = q.closest('.term-field');
-        clearTimeout(timer);
+        clearTimeout(timers.get(field));
         if (q.value.trim().length < 2) {
+            const prev = controllers.get(field);
+            if (prev) prev.abort();
             field.querySelector('.term-results').hidden = true;
             return;
         }
-        timer = setTimeout(() => lookup(field, q.value.trim()), DELAY);
+        timers.set(field, setTimeout(() => lookup(field, q.value.trim()), DELAY));
     });
     document.addEventListener('keydown', (e) => {
         // Enter in the lookup box searches; it must not submit the form.

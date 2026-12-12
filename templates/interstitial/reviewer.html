@@ -24,6 +24,7 @@
     <a class="btn btn-primary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=schema">WARP statement set</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}">Review bundle</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=corpus">Parallel corpus</a>
+    {% if document.has_pdf %}<a class="btn btn-secondary" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener">Open PDF &#x2197;</a>{% endif %}
   </div>
 
   {% if assignment.status == "submitted" %}
@@ -60,6 +61,11 @@
           {% if f.review == "ignored" %}<span class="muted">—</span>
           {% else %}
           <span class="badge">{{ f.freshness.status|default:"none" }}</span>
+          {% if f.annotation.rendering.statements %}
+            {% for sid, rd in f.annotation.rendering.statements.items %}
+              {% if rd.sentence %}<div style="font-size:.82rem;margin-top:.25rem">{{ rd.sentence }}</div>{% endif %}
+            {% endfor %}
+          {% endif %}
           {% if f.freshness.reasons %}<div class="muted" style="font-size:.78rem">{{ f.freshness.reasons|join:"; "|truncatechars:200 }}</div>{% endif %}
           {% endif %}
         </td>

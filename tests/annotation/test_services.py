@@ -216,23 +216,31 @@ def test_two_annotators_of_one_paper_mint_different_statement_ids(
 def test_every_group_can_be_annotated_by_hand(aset, people):
     """Through the services, with each group's minimal statement and the
     supporting records it needs: no group is named in the manual workflow."""
-    from apps.warp.core import formspec, policy, synth
+    from apps.warp.core import formspec, synth
 
     user = people["annie"]
     schema = services.schema_of(aset)
     node(aset, user, "one")
     node(aset, user, "two")
-    # Agents first (records name them), then everything that is not node-keyed.
-    collections = sorted(
-        (c for c in schema.supporting if not c.node_keyed),
-        key=lambda c: c.class_name != policy.AGENT_CLASS,
-    )
-    for collection in collections:
-        record = synth.minimal_record(
-            schema, collection.class_name, services.handles(aset, schema)
-        )
-        posted = binding.flatten(schema, collection.class_name, record)
-        services.create_record(aset, user, collection.name, posted)
+    # Create supporting records in dependency order (some records reference
+    # others, e.g. StudyAppraisal references EcoStudy and AppraisalScheme).
+    pending = [c for c in schema.supporting if not c.node_keyed]
+    while pending:
+        made_any = False
+        remaining = []
+        for collection in pending:
+            try:
+                record = synth.minimal_record(
+                    schema, collection.class_name, services.handles(aset, schema)
+                )
+            except LookupError:
+                remaining.append(collection)
+                continue
+            posted = binding.flatten(schema, collection.class_name, record)
+            services.create_record(aset, user, collection.name, posted)
+            made_any = True
+        assert made_any, [c.name for c in remaining]
+        pending = remaining
     for group in schema.groups:
         fields = formspec.statement_form(schema, group)
         record = synth.minimal_record(

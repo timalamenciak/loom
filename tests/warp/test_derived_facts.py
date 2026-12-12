@@ -173,7 +173,7 @@ def test_hints_supply_a_plan_the_release_does_not(warp_schema, tmp_path, monkeyp
     ],
 )
 def test_a_plan_that_cannot_work_is_refused(
-    warp_schema, tmp_path, monkeypatch, derivation, message
+    golden, tmp_path, monkeypatch, derivation, message
 ):
     hints_file(
         tmp_path,
@@ -181,7 +181,7 @@ def test_a_plan_that_cannot_work_is_refused(
         f"format: loom-warp-hints/1\npipeline:\n  derivation: {derivation}\n",
     )
     with pytest.raises(hints.HintsError, match=message):
-        fresh(warp_schema).derivation_plan
+        fresh(golden).derivation_plan
 
 
 def test_no_plan_anywhere_is_refused(warp_schema, tmp_path, monkeypatch):

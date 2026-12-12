@@ -181,7 +181,7 @@ def test_prediction_modality(warp_schema):
 def test_cited_finding_is_attributed_to_the_cited_work(warp_schema):
     sentence = "Grazing by Odocoileus virginianus reduced Ammophila breviligulata cover."
     fit = {"fit": "full", "residue": [], "statements": [{"handle": "@s1", "group": "causal", "record": {
-        "subject": "node:h1", "predicate": "prevents", "object": "node:h2", "scope": "assertional"}}]}
+        "subject": "node:h1", "predicate": "decreases", "object": "node:h2", "scope": "assertional"}}]}
     f = finding(sentence, quotation="Earlier work found that grazing reduced Ammophila cover (Smith et al., 2001).",
                 attribution="cited", cited_source="Smith et al. 2001")
     envelope = fitter(warp_schema, routed("causal"), fit).annotate(state(), f, grounding("grazing", "cover"))
@@ -239,11 +239,21 @@ def one(group, record, **payload):
       "site_definitions": [{"node": "site:h1", "template": "site", "label": "Site 12",
                             "geometry_precision": "withheld"}]}, "implementation_statements"),
 ])
-def test_one_valid_example_per_group(warp_schema, group, sentence, record, extra, slot):
-    envelope = fitter(warp_schema, routed(group), one(group, record, **extra)).annotate(
+def test_one_valid_example_per_group(warp_070_schema, group, sentence, record, extra, slot):
+    envelope = fitter(warp_070_schema, routed(group), one(group, record, **extra)).annotate(
         state(), finding(sentence), grounding("subject", "object"))
     assert_valid(envelope)
-    assert statements(envelope, slot)[0]["type"] == warp_schema.group(group).statement_class
+    assert statements(envelope, slot)[0]["type"] == warp_070_schema.group(group).statement_class
+
+
+def test_interaction_fit_on_default_release(warp_schema):
+    sentence = "Odocoileus virginianus browsed Ammophila breviligulata culms at unfenced plots."
+    record = {"subject": "node:h1", "predicate": "eats", "object": "node:h2", "scope": "assertional",
+              "modality": "observed", "predicate_qualifiers": {"effect_on_object": "negative"}}
+    envelope = fitter(warp_schema, routed("interaction"), one("interaction", record)).annotate(
+        state(), finding(sentence), grounding("subject", "object"))
+    assert_valid(envelope)
+    assert statements(envelope, "interaction_statements")[0]["type"] == "InteractionStatement"
 
 
 CRITERIA_SENTENCE = ("Under the provincial dune-condition standard (version 2) issued by the Province, "
@@ -266,8 +276,8 @@ def criteria_payload(**overrides):
     return payload
 
 
-def test_criteria_with_a_named_versioned_definition(warp_schema):
-    envelope = fitter(warp_schema, routed("criteria"), criteria_payload()).annotate(
+def test_criteria_with_a_named_versioned_definition(warp_070_schema):
+    envelope = fitter(warp_070_schema, routed("criteria"), criteria_payload()).annotate(
         state(), finding(CRITERIA_SENTENCE), grounding())
     assert_valid(envelope)
     statement = statements(envelope, "criteria_statements")[0]
@@ -275,11 +285,11 @@ def test_criteria_with_a_named_versioned_definition(warp_schema):
     assert envelope["fragment"]["records"]["criteria_sets"][0]["id"] == "@c1"
 
 
-def test_unsupported_criteria_are_not_manufactured(warp_schema):
+def test_unsupported_criteria_are_not_manufactured(warp_070_schema):
     sentence = "Site 12 was degraded in 2018."
     payload = criteria_payload(agents=[{"id": "@agent-1", "name": "Provincial Ministry"}])
     payload["criteria_sets"][0].pop("version")
-    envelope = fitter(warp_schema, routed("criteria"), payload).annotate(state(), finding(sentence), grounding())
+    envelope = fitter(warp_070_schema, routed("criteria"), payload).annotate(state(), finding(sentence), grounding())
     assert statements(envelope, "criteria_statements") == []
     reasons = [r["reason"] for r in envelope["fragment"]["refused"]]
     assert any("agent must be named" in r for r in reasons)
@@ -290,7 +300,7 @@ def test_unsupported_criteria_are_not_manufactured(warp_schema):
     assert rs.freshness(state(), {**finding(sentence), "annotation": envelope}, None)["status"] == "needs_review"
 
 
-def test_mixed_group_decomposition_links_by_handle(warp_schema):
+def test_mixed_group_decomposition_links_by_handle(warp_070_schema):
     sentence = ("Managers should avoid stocking predacious sportfish in the Milk River, because "
                 "stocking reduces Mountain Sucker abundance.")
     payload = {"fit": "lossy", "residue": [], "statements": [
@@ -301,7 +311,7 @@ def test_mixed_group_decomposition_links_by_handle(warp_schema):
             "subject": "node:h1", "predicate": "suggested_to", "object": "node:h3", "scope": "contingent",
             "predicate_qualifiers": {"guidance": "avoid"}, "justified_by": ["@s1", "warp:prop/0123456789ab"],
             "statementText": "Avoid stocking predacious sportfish in the Milk River."}}]}
-    envelope = fitter(warp_schema, routed("causal", "recommendation"), payload).annotate(
+    envelope = fitter(warp_070_schema, routed("causal", "recommendation"), payload).annotate(
         state(), finding(sentence, kind="guidance"),
         grounding("stocking", "Mountain Sucker abundance", "decrease in abundance"))
     assert_valid(envelope)

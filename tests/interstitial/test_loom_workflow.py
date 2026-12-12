@@ -330,6 +330,27 @@ def test_a_returned_paper_shows_the_reviewers_note(client, people, assignment, s
     assert b"Sentence f2 overstates the effect." in queue.content
 
 
+def test_interstitial_page_exposes_editability_and_pdf_link(
+    client, people, assignment, service
+):
+    client.force_login(people["writer"])
+    editable_page = client.get(
+        reverse("interstitial-review", args=[assignment.pk])
+    ).content.decode()
+    assert 'data-editable="true"' in editable_page
+    assert 'id="status-notice"' in editable_page
+    assert 'id="submit-form"' in editable_page
+    assert reverse("document-pdf", args=[assignment.document.pk]) in editable_page
+
+    assignment.status = Assignment.STATUS_SUBMITTED
+    assignment.save(update_fields=["status"])
+    readonly_page = client.get(
+        reverse("interstitial-review", args=[assignment.pk])
+    ).content.decode()
+    assert 'data-editable="false"' in readonly_page
+    assert 'id="submit-form"' not in readonly_page
+
+
 def test_starting_again_keeps_the_old_paper(client, people, assignment, service):
     old, _ = open_and_extract(client, people, assignment)
     client.force_login(people["outsider"])

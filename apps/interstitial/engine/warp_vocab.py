@@ -64,7 +64,7 @@ FORMAT = "warp-vocab-proposals/1"
 REVIEW_FIELDS = ["proposal_id", "decision", "action", "id", "label", "definition", "broader", "kind",
                  "upstream_status", "upstream_target", "upstream_reason", "occurrences", "note"]
 SCHEMES = {"term": ("local-classes", "class"), "concept": ("local-concepts", "concept"),
-           "place": ("local-places", "concept")}
+           "place": ("local-places", "concept"), "wplace": ("local-places", "concept")}
 STATUS_NEEDS = {"not_checked": (), "to_request": ("target",), "requested": ("target", "issue"),
                 "accepted": ("target", "replaced_by"), "not_appropriate": ("reason",)}
 

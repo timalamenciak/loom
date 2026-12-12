@@ -60,8 +60,9 @@ def open_set(assignment: Assignment, user) -> AnnotationSet:
     if existing:
         return existing
     document = assignment.document
-    # Asking makes an abstract's text at once and queues a PDF's conversion.
-    document_text.request(document, actor=user)
+    # Asking makes an abstract's text at once and queues a PDF's conversion,
+    # without wiping an existing failure on page reload.
+    document_text.request(document, actor=user, retry_failed=False)
     current = document_text.current(document)
     if current is None:
         raise NotReady(document.pk)

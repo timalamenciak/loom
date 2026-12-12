@@ -75,10 +75,10 @@
 {% if has_pdf %}
 <script type="module">
   import { getDocument, GlobalWorkerOptions }
-    from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
+    from '{% static "js/vendor/pdf.min.mjs" %}';
 
   GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+    '{% static "js/vendor/pdf.worker.min.mjs" %}';
 
   const pdfUrl = '{% url "document-pdf" doc_pk=document.pk %}';
   const container = document.getElementById('pdf-viewer');

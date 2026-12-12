@@ -170,10 +170,14 @@ class SpanCreateView(LoginRequiredMixin, View):
                 start = int(request.POST["start_char"])
                 end = int(request.POST["end_char"])
             except (KeyError, ValueError):
+                if request.headers.get("X-Span-Select") == "true":
+                    return JsonResponse({"error": "invalid_offsets"}, status=422)
                 messages.error(request, "Invalid span offsets.")
                 return redirect("document-read", doc_pk=doc_pk)
 
             if not (0 <= start < end <= len(current.canonical_text)):
+                if request.headers.get("X-Span-Select") == "true":
+                    return JsonResponse({"error": "offsets_out_of_range"}, status=422)
                 messages.error(request, "Offsets out of range.")
                 return redirect("document-read", doc_pk=doc_pk)
             span = create_span(
