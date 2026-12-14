@@ -51,7 +51,10 @@ def test_new_registered_group_is_discovered_without_code_changes(tmp_path, warp_
     root = tmp_path / "release"
     for part in ("src", "config", "templates"):
         shutil.copytree(warp_release.root / part, root / part)
-    schema_path = root / warp_snapshot.SCHEMA
+    rel_schema = warp_release.schema_path.relative_to(warp_release.root)
+    schema_path = root / rel_schema
+    if not schema_path.exists():
+        shutil.copy2(warp_release.schema_path, schema_path)
     schema = yaml.safe_load(schema_path.read_text(encoding="utf-8"))
     schema["enums"]["PhenologyPredicateEnum"] = {"permissible_values": {"flowers_during": {}}}
     schema["classes"]["PhenologyStatement"] = {

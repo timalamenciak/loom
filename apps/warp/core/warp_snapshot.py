@@ -56,6 +56,7 @@ CHECKOUT_ENV = "WARP_CHECKOUT"
 # What is copied out of the commit. Generated output (project/, patterns/)
 # and the long-form proposal/HTML docs are not used at run time.
 INCLUDE = (
+    "warp.yaml",
     "src/warp/schema/",
     "src/warp/owl/",
     "templates/",
@@ -76,8 +77,9 @@ EXCLUDE = ("docs/proposals/", "docs/html/")
 
 # What the tool actually uses. A commit without one of these is not a
 # release this tool can run on. Patterns must each match at least one file.
+# The core schema itself is checked via SCHEMA_CANDIDATES (root warp.yaml or
+# legacy src/warp/schema/warp.yaml) so older approved releases stay verifiable.
 REQUIRED = (
-    "src/warp/schema/warp.yaml",
     "src/warp/schema/warp_templates.yaml",
     "src/warp/schema/upstream/causalmosaic.yaml",
     "src/warp/schema/upstream/sepio_classes.yaml",
@@ -112,7 +114,9 @@ REQUIRED = (
     "docs/predicate-groups.md",
     "docs/rdf-owl.md",
 )
-SCHEMA = "src/warp/schema/warp.yaml"
+SCHEMA = "warp.yaml"
+LEGACY_SCHEMA = "src/warp/schema/warp.yaml"
+SCHEMA_CANDIDATES = (SCHEMA, LEGACY_SCHEMA)
 CAMO = "src/warp/schema/upstream/causalmosaic.yaml"
 UPSTREAM = "src/warp/schema/upstream/UPSTREAM.md"
 RENDERER = "scripts/render_statements.py"
@@ -530,6 +534,19 @@ def _annotation(value: Any) -> Any:
     return value.get("value") if isinstance(value, dict) else value
 
 
+def resolve_schema(paths: Any) -> str | None:
+    """The WARP schema path in a commit or snapshot.
+
+    WARP moved its core schema from src/warp/schema/warp.yaml to warp.yaml at
+    the repo root; prefer the root path and fall back to the legacy location so
+    previously approved snapshots remain verifiable.
+    """
+    for candidate in SCHEMA_CANDIDATES:
+        if candidate in paths:
+            return candidate
+    return None
+
+
 def schema_facts(files: dict[str, bytes]) -> dict[str, Any]:
     """What a manifest records about the schema, read with plain YAML.
 
@@ -537,8 +554,9 @@ def schema_facts(files: dict[str, bytes]) -> dict[str, Any]:
     tell one release from another and to see that its imports are present.
     """
     facts: dict[str, Any] = {}
-    if SCHEMA in files:
-        schema = yaml.safe_load(files[SCHEMA]) or {}
+    schema_rel = resolve_schema(files)
+    if schema_rel is not None:
+        schema = yaml.safe_load(files[schema_rel]) or {}
         facts.update(
             id=schema.get("id"),
             version=str(schema.get("version")),
@@ -599,9 +617,10 @@ def schema_facts(files: dict[str, bytes]) -> dict[str, Any]:
     return facts
 
 
-def missing_imports(files: dict[str, Any], schema: str = SCHEMA) -> list[str]:
+def missing_imports(files: dict[str, Any], schema: str | None = None) -> list[str]:
     """Local imports, followed recursively, that the snapshot does not hold."""
-    missing, seen, queue = [], set(), [schema]
+    resolved = schema or resolve_schema(files) or SCHEMA
+    missing, seen, queue = [], set(), [resolved]
     while queue:
         path = queue.pop()
         if path in seen:
@@ -618,7 +637,8 @@ def missing_imports(files: dict[str, Any], schema: str = SCHEMA) -> list[str]:
         for name in raw.get("imports") or []:
             if ":" in str(name):  # linkml:types and other registered imports
                 continue
-            target = os.path.normpath(f"{base}/{name}.yaml").replace("\\", "/")
+            joined = f"{base}/{name}.yaml" if base else f"{name}.yaml"
+            target = os.path.normpath(joined).replace("\\", "/")
             queue.append(target)
     return sorted(set(missing))
 
@@ -800,13 +820,18 @@ def acquire(
             )
     tree, blobs = read_commit(checkout, commit)
     contents = {path: data for path, (_, data) in blobs.items()}
+    schema_rel = resolve_schema(contents)
     problems = [
         f"required file missing from commit: {pattern}"
         for pattern in missing_required(set(contents), config.required)
     ]
-    problems += [
-        f"schema import not in commit: {path}" for path in missing_imports(contents)
-    ]
+    if schema_rel is None:
+        problems.append(f"required file missing from commit: {SCHEMA}")
+    else:
+        problems += [
+            f"schema import not in commit: {path}"
+            for path in missing_imports(contents, schema_rel)
+        ]
     if problems:
         raise SnapshotError(f"Commit {commit} is not a usable WARP release:", problems)
     facts = schema_facts(contents)
@@ -939,13 +964,18 @@ def verify_snapshot(
     } - {"manifest.json"}
     for extra in sorted(present - set(files)):
         problems.append(f"file not in the manifest (mixed or edited snapshot): {extra}")
+    schema_rel = resolve_schema(files)
     problems += [
         f"required file missing: {pattern}"
         for pattern in missing_required(set(files), config.required)
     ]
-    problems += [
-        f"schema import not in snapshot: {path}" for path in missing_imports(contents)
-    ]
+    if schema_rel is None:
+        problems.append(f"required file missing: {SCHEMA}")
+    else:
+        problems += [
+            f"schema import not in snapshot: {path}"
+            for path in missing_imports(contents, schema_rel)
+        ]
     if check_expectations and not problems:
         facts = schema_facts(contents)
         problems += expectation_problems(facts, config.expect)
@@ -976,6 +1006,12 @@ class Snapshot:
 
     @property
     def schema_path(self) -> Path:
+        rel = resolve_schema(self.manifest.get("files") or {})
+        if rel is not None and (self.root / rel).is_file():
+            return self.path(rel)
+        for candidate in SCHEMA_CANDIDATES:
+            if (self.root / candidate).is_file():
+                return self.path(candidate)
         return self.path(SCHEMA)
 
     @property

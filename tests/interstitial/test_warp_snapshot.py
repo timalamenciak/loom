@@ -23,7 +23,10 @@ def git(repo, *args):
                           text=True).stdout.strip()
 
 
-def schema_text(version="0.7.0", imports=("upstream/sepio_classes", "upstream/causalmosaic")):
+def schema_text(
+    version="0.7.0",
+    imports=("src/warp/schema/upstream/sepio_classes", "src/warp/schema/upstream/causalmosaic"),
+):
     classes = {f"{g.title()}Statement": {"annotations": {
         "warp_group": g, "warp_statements_slot": f"{g}_statements",
         "warp_propositions_slot": f"{g}_propositions",
@@ -33,10 +36,15 @@ def schema_text(version="0.7.0", imports=("upstream/sepio_classes", "upstream/ca
                            "classes": classes}, sort_keys=False)
 
 
-def release_files(version="0.7.0"):
+def release_files(version="0.7.0", schema_path=ws.SCHEMA):
     files = {path: f"# {path}\n" for path in ws.REQUIRED if "*" not in path}
     files["vocab/local/places.yaml"] = "places: []\n"
-    files[ws.SCHEMA] = schema_text(version)
+    imports = (
+        ("upstream/sepio_classes", "upstream/causalmosaic")
+        if schema_path == ws.LEGACY_SCHEMA
+        else ("src/warp/schema/upstream/sepio_classes", "src/warp/schema/upstream/causalmosaic")
+    )
+    files[schema_path] = schema_text(version, imports=imports)
     files["src/warp/schema/upstream/sepio_classes.yaml"] = "id: https://w3id.org/sepio-model\nimports: [linkml:types]\n"
     files[ws.CAMO] = CAMO_TEXT
     files[ws.UPSTREAM] = ("| File | Source | Commit |\n|---|---|---|\n"
@@ -109,6 +117,7 @@ def test_complete_snapshot_loads_from_git_objects_not_working_tree(tmp_path, rel
     assert snapshot.manifest["rule_versions"]["scripts/derive_propositions.py"] == "warp-prop-identity/4"
     environment = snapshot.manifest["environment"]
     assert environment["python"] and "linkml-runtime" in environment["packages"]
+    assert snapshot.schema_path == snapshot.root / ws.SCHEMA
     blob = git(repo, "rev-parse", f"{commit}:{ws.SCHEMA}")
     assert snapshot.manifest["files"][ws.SCHEMA]["git_blob"] == blob
     provenance = snapshot.provenance()
@@ -195,9 +204,36 @@ def test_missing_asset_fails_at_acquisition(tmp_path, release):
 def test_missing_import_fails(tmp_path, release):
     repo, _ = release
     commit = commit_files(repo, {ws.SCHEMA: schema_text(imports=(
-        "upstream/sepio_classes", "upstream/causalmosaic", "upstream/absent"))}, "bad import")
+        "src/warp/schema/upstream/sepio_classes",
+        "src/warp/schema/upstream/causalmosaic",
+        "src/warp/schema/upstream/absent"))}, "bad import")
     config = make_config(tmp_path, repo, commit, tag=None)
     with pytest.raises(ws.SnapshotError, match="schema import not in commit: src/warp/schema/upstream/absent.yaml"):
+        ws.acquire(config, revision=commit)
+
+
+def test_legacy_schema_path_still_acquires_and_loads(tmp_path):
+    """Previously approved WARP releases keep warp.yaml under src/warp/schema/."""
+    repo = tmp_path / "warp-legacy"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    git(repo, "config", "core.autocrlf", "false")
+    commit = commit_files(repo, release_files(schema_path=ws.LEGACY_SCHEMA), "legacy release")
+    git(repo, "tag", "draft-0.7.0")
+    config = make_config(tmp_path, repo, commit)
+    ws.acquire(config)
+    snapshot = ws.load(config, cache=False)
+    assert snapshot.schema_version == "0.7.0"
+    assert snapshot.schema_path == snapshot.root / ws.LEGACY_SCHEMA
+    assert ws.LEGACY_SCHEMA in snapshot.manifest["files"]
+
+
+def test_missing_schema_fails_at_acquisition(tmp_path, release):
+    repo, _ = release
+    git(repo, "rm", "-q", ws.SCHEMA)
+    commit = commit_files(repo, {}, "drop schema")
+    config = make_config(tmp_path, repo, commit, tag=None)
+    with pytest.raises(ws.SnapshotError, match="required file missing from commit: warp.yaml"):
         ws.acquire(config, revision=commit)
 
 
