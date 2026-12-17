@@ -85,7 +85,7 @@ def test_workspace_keeps_review_edits_for_unchanged_proposals(warp_schema, sourc
     assert again["wplace:outer-banks"]["decision"] == "approve"
     assert again["wplace:outer-banks"]["definition"] == "The barrier islands of North Carolina."
     saved = yaml.safe_load((workspace / "proposals.yaml").read_text(encoding="utf-8"))
-    assert saved["format"] == wv.FORMAT and saved["schema_source"]["commit"].startswith("3b2d015")
+    assert saved["format"] == wv.FORMAT and saved["schema_source"]["commit"].startswith("e0c99fe")
 
 
 def approve(workspace, identifier, **changes):

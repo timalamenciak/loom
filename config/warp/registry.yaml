@@ -8,7 +8,7 @@
 
 format: warp-registry/1
 repository: https://github.com/timalamenciak/warp
-default: 3b2d0153adc67906b59876bc7fa9cd8ce6e89c22
+default: e0c99fe024897745127f2af76bd9288576d15bcc
 acquisition:
   checkout:
   - ../../../warp
@@ -97,6 +97,26 @@ approved:
     rule_versions:
       scripts/derive_projects.py: warp-impl-identity/1
       scripts/derive_propositions.py: warp-prop-identity/5
+      scripts/derive_strategies.py: warp-strategy-identity/1
+      scripts/render_statements.py: warp-rosetta/3
+  known_limitations: []
+- commit: e0c99fe024897745127f2af76bd9288576d15bcc
+  tag: null
+  approved_at: '2026-12-17T22:42:34+00:00'
+  facts:
+    schema_version: 0.8.1
+    camo_version: 0.10.0
+    camo_schema_sha256: 6a2261c6a6c16f1582a6049ba3f6e67c5a231dcb2284a7e18deec3f50595864f
+    upstream:
+      sepio_classes.yaml: 4a174b1e879c1de30b111d0669f6a40faa31107c
+      causalmosaic.yaml: 9a89dcbaa393c21828e5c74137201b2c1d8b5f71
+    renderer_rule: warp-rosetta/3
+    groups:
+    - causal
+    - interaction
+    rule_versions:
+      scripts/derive_projects.py: warp-impl-identity/1
+      scripts/derive_propositions.py: warp-prop-identity/6
       scripts/derive_strategies.py: warp-strategy-identity/1
       scripts/render_statements.py: warp-rosetta/3
   known_limitations: []
