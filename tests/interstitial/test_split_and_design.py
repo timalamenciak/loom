@@ -68,8 +68,9 @@ def test_a_value_list_is_flagged_wherever_it_sits():
 def test_the_extract_prompt_says_a_list_of_values_is_not_a_range():
     from apps.interstitial.engine import warp_prompts
     prompts = warp_prompts.parse()
-    assert prompts.version == "warp-mode/6"
+    assert prompts.version == "warp-mode/7"
     assert "A list of values is not a range" in prompts.stage("extract").system
+    assert "unmanipulated covariate" in prompts.stage("fit").system
     assert "{{design}}" in prompts.stage("fit").user
 
 
@@ -187,7 +188,7 @@ def test_generating_sentences_also_reads_the_study_design(tmp_path, warp_release
     assert design["sections_sent"] == [{"index": 1, "heading": "Methods"}]
     assert design["review"] == "pending" and design["facts"]
     assert all(f["checks"]["span_status"] == "exact" for f in design["facts"])
-    assert design["prompt_version"] == "warp-mode/6#design"
+    assert design["prompt_version"] == "warp-mode/7#design"
     assert "Study design:" in state["message"]
 
 

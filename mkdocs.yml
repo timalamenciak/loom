@@ -12,6 +12,7 @@ nav:
       - Start here: user-guide/index.md
       - Receive an assignment: user-guide/assignments.md
       - Find the claims: user-guide/finding-claims.md
+      - Hard cases (decision guide): user-guide/hard-cases.md
       - Manual annotation:
           - The annotation page: user-guide/workspace.md
           - Make nodes: user-guide/creating-nodes.md

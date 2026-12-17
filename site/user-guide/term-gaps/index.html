@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Curate term gaps - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Curate term gaps";
+        var mkdocs_page_input_path = "user-guide\\term-gaps.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Curate term gaps</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#the-queue">The queue</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-threshold">The threshold</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#what-to-do-with-a-cluster">What to do with a cluster</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#sending-requests">Sending requests</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#after-a-release">After a release</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">User guide</li>
+      <li class="breadcrumb-item active">Curate term gaps</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="curating-term-gaps">Curating term gaps<a class="headerlink" href="#curating-term-gaps" title="Permanent link">&para;</a></h1>
+<p>Project admins and reviewers curate the phrases annotators (and the model)
+could not find a term for. Open a project and choose <strong>Term gaps</strong>.</p>
+<h2 id="the-queue">The queue<a class="headerlink" href="#the-queue" title="Permanent link">&para;</a></h2>
+<p>Open flags are gathered into <em>clusters</em>: the same kind of slot (what it
+takes: classes or individuals, from which ontologies) and the same wording
+once lowercased, lemmatized and stripped of punctuation ("Grass-biomasses"
+and "grass biomass" meet). Each cluster shows its phrase variants, the slot
+type, how many distinct source documents it comes from and, inside, every
+sentence with the phrase highlighted and the terms annotators were shown.</p>
+<p>Filter by slot type, by who flagged it, by documents, and by <em>ready</em> or
+<em>priority</em>. Tick clusters and <strong>Merge</strong> them when two wordings mean the same;
+inside a cluster, tick flags and <strong>Split</strong> them out when they don't.</p>
+<h2 id="the-threshold">The threshold<a class="headerlink" href="#the-threshold" title="Permanent link">&para;</a></h2>
+<p>A cluster is <strong>ready</strong> when its flags come from at least
+<code>ECOSKOS_MINT_THRESHOLD</code> source documents (default 2): one paper's odd phrase
+is not yet a term. Set <em>Ready</em> yes or no to override, or tag <strong>Priority</strong> for
+vertical-slice work, which counts as ready whatever the threshold.</p>
+<h2 id="what-to-do-with-a-cluster">What to do with a cluster<a class="headerlink" href="#what-to-do-with-a-cluster" title="Permanent link">&para;</a></h2>
+<p>Every action applies to every flagged slot in the cluster, is logged, and can
+be undone from the cluster's <strong>History</strong>, unless someone changed a slot
+since.</p>
+<ul>
+<li><strong>Map to an existing term</strong>: the fastest. Click a term the annotators saw,
+  or search. Use this whenever an ontology (or a prototype term) already
+  says it.</li>
+<li><strong>Decompose</strong>: the phrase names a node made of parts that each have a term
+  ("nitrogen-limited grassland" is a grassland with a nitrogen limitation).
+  Choose the node template, fill its parts once, preview each changed
+  statement, then apply. <strong>Decompose rather than request</strong> when the parts
+  exist: a new term should name one thing, not a combination.</li>
+<li><strong>Keep as text</strong>: no term is wanted (site jargon, a one-off). Say why. The
+  slot stays unresolved; exports write the phrase as text, or leave out a
+  node definition that would hold it.</li>
+<li><strong>Request a term</strong>: write the label and a definition in the form "A ___
+  that ___.", pick the nearest upstream term and the target ontology
+  (prefilled from the slot type), and keep the phrase variants as synonyms.</li>
+</ul>
+<h2 id="sending-requests">Sending requests<a class="headerlink" href="#sending-requests" title="Permanent link">&para;</a></h2>
+<p><strong>Term requests</strong> lists them. With a GitHub token configured, <strong>Open issues</strong>
+opens one issue per request in the ecoskos repository and records its
+address. Without one, download the issues as Markdown and the commands as a
+shell file; open the issues by hand, paste each address into the shell file
+(or record it on the page) and run it in the ecoskos repository.</p>
+<h2 id="after-a-release">After a release<a class="headerlink" href="#after-a-release" title="Permanent link">&para;</a></h2>
+<p>When a release that mints a requested term is imported with <code>--activate</code>,
+the cluster is grounded with the new term and marked <em>minted</em>. Then:</p>
+<pre><code class="language-bash">python manage.py ecoskos_sync                      # what the release changed
+python manage.py ecoskos_sync --apply --user &lt;you&gt;  # replace retired terms
+</code></pre>
+<p>or use <strong>Release changes</strong> on the Term gaps page. Terms the release accepted
+or deprecated are replaced by where their chain ends; slots holding a
+<em>rejected</em> term become term gaps again (flagged "rejected prototype term")
+rather than being changed to something else. A run can be undone.</p>
+<p>Prototype terms chosen before the project's WARP release declared the
+<code>ecoskos:</code> prefix sit in their slots as <code>TODO:ecoskos-NNNNNNN</code>. Once the
+project is on a release that declares it, an admin can write them as
+<code>ecoskos:</code> CURIEs:</p>
+<pre><code class="language-bash">python manage.py ecoskos_sync --curies                      # what would change, and why the rest stays
+python manage.py ecoskos_sync --curies --apply --user &lt;you&gt;  # write them; --revert &lt;run&gt; undoes it
+</code></pre>
+<p>Statements keep their status: the term is the same, only its notation
+changes.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../reviewing/" class="btn btn-neutral float-left" title="Review submitted work"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../project-admin/" class="btn btn-neutral float-right" title="Run a project">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../reviewing/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../project-admin/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

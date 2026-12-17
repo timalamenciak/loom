@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Data model - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Data model";
+        var mkdocs_page_input_path = "data-model.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Data model</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#accounts-and-projects">Accounts and projects</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#text-and-spans">Text and spans</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#a-manual-annotation-annotation">A manual annotation (annotation)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#interstitial-interstitial">Interstitial (interstitial)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#audit-audit">Audit (audit)</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">Data model</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="data-model">Data model<a class="headerlink" href="#data-model" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for developers.</em></p>
+<p>Loom keeps a thin relational layer for what it queries (who, which document,
+which group and status, when) and stores WARP content as JSONB exactly as the
+form bound it. WARP slots are never columns, so a new WARP release needs no
+migration.</p>
+<h2 id="accounts-and-projects">Accounts and projects<a class="headerlink" href="#accounts-and-projects" title="Permanent link">&para;</a></h2>
+<p><strong>User</strong> (<code>accounts</code>): Django's user, plus <code>orcid</code>. In exports the annotator
+is an <code>EcoAgent</code> with their full name (or username); the ORCID is not yet
+written there.</p>
+<p><strong>Project</strong> (<code>projects</code>): <code>name</code>, <code>description</code>, <code>created_by</code> (the owner,
+who alone changes the project's settings),
+<code>warp_commit</code> (the pinned WARP release), <code>workflow</code> (<code>manual</code> or
+<code>interstitial</code>: how every document in the project is annotated; it changes
+only until work starts, through <code>services.set_project_workflow</code>),
+<code>interstitial_settings</code> (JSONB: default predicate group, models, judge and
+controlled-language switches).</p>
+<p><strong>ProjectMembership</strong>: <code>project</code>, <code>user</code>, <code>role</code> (<code>annotator</code>, <code>reviewer</code>,
+<code>admin</code>).</p>
+<p><strong>Document</strong>: <code>project</code>, <code>source</code> (PDF upload, RIS import, manual), <code>pdf_file</code>,
+<code>sha256</code>, bibliographic fields (<code>title</code>, <code>authors</code>, <code>year</code>, <code>doi</code>, <code>journal</code>,
+<code>abstract</code>) and <code>ris_raw</code>. These become the statements' <code>EcoDocument</code>. For
+a PDF upload, the fields Crossref establishes replace the uploaded ones once
+the PDF is converted (<code>apps/documents/bibliography.py</code>).</p>
+<p><strong>Assignment</strong>: <code>project</code>, <code>document</code>, <code>annotator</code>, <code>assigned_by</code>,
+<code>workflow</code> (copied from the project when assigned: the record of how this
+work is done), <code>status</code> (<code>assigned</code>, <code>in_progress</code>, <code>submitted</code>, <code>reviewed</code>,
+<code>returned</code>), <code>has_validation_issues</code> and <code>validation_issues</code> (what the
+annotator's submission flagged, for the reviewer).</p>
+<p><strong>WorkSession</strong>: <code>assignment</code>, <code>annotator</code>, <code>started_at</code>, <code>ended_at</code>,
+<code>active_seconds</code>, <code>idle_seconds</code>, <code>open_seconds</code>, <code>source</code>. Only
+<code>active_seconds</code> (tab visible and the annotator active) counts as labour.</p>
+<h2 id="text-and-spans">Text and spans<a class="headerlink" href="#text-and-spans" title="Permanent link">&para;</a></h2>
+<p><strong>DocumentText</strong> (<code>documents</code>): one docling conversion of a document:
+<code>conversion</code> (the heading mode), <code>status</code> (pending, running, done, failed),
+<code>canonical_text</code>, <code>markdown</code>, <code>sha256</code>, <code>extractor_version</code>, <code>error</code>, and
+timestamps. Both workflows annotate this text.</p>
+<p><strong>TextSpan</strong>: <code>document</code>, <code>document_text</code>, <code>start_char</code>, <code>end_char</code>, <code>text</code>,
+<code>text_source</code>, <code>created_by</code>. Offsets index <code>document_text.canonical_text</code>, so
+two annotators' passages of one paper are directly comparable. Spans belong
+to the annotator who made them.</p>
+<h2 id="a-manual-annotation-annotation">A manual annotation (<code>annotation</code>)<a class="headerlink" href="#a-manual-annotation-annotation" title="Permanent link">&para;</a></h2>
+<p><strong>AnnotationSet</strong>: one per manual assignment. <code>assignment</code> (one to one),
+<code>document_text</code>, <code>warp_commit</code> (the release it is bound against),
+<code>selected_terms</code> (JSONB: terms the annotator chose, for WARP's grounding
+check), <code>last_handle</code>, and the last whole-set check: <code>check_status</code>
+(pending, running, done, failed), <code>check_result</code> (JSONB: messages by
+statement and general, what was included and skipped, a hash of what was
+checked), <code>check_requested_at</code>, <code>check_finished_at</code>.</p>
+<p><strong>Node</strong>: <code>annotation_set</code>, <code>handle</code> (<code>node:h1</code> ..., unique in the set),
+<code>name</code>, <code>template</code>, <code>record</code> (JSONB: the <code>CausalNode</code>), <code>definition</code> (JSONB:
+the <code>NodeDefinition</code>: template, fillers, refinements), <code>spans</code>, <code>created_by</code>.</p>
+<p><strong>SupportingRecord</strong>: <code>annotation_set</code>, <code>collection</code> (the <code>StatementSet</code> slot
+it belongs to, as the release names it), <code>handle</code>, <code>label</code>, <code>record</code> (JSONB).</p>
+<p><strong>Statement</strong>: <code>annotation_set</code>, <code>handle</code> (<code>@s1</code> ...), <code>group</code> and
+<code>predicate</code> (indexed, for listing), <code>status</code> (<code>draft</code>, <code>complete</code>,
+<code>reviewed</code>, <code>gold</code>), <code>record</code> (JSONB: the group's statement, with references
+kept as handles), <code>spans</code>, <code>validation</code> (JSONB: the quick check: its
+fragment hash, WARP commit, LinkML messages, unknown fields, identifier
+problems), <code>rendering</code> (JSONB: WARP's sentence for it and what the sentence
+leaves out, with the fragment hash it was made from), who created, reviewed
+and adjudicated it, and when.</p>
+<p>Handles become WARP identifiers only on assembly, under identity rule
+<code>warp-tool-identity/2</code>: <code>warp:statement/&lt;paper&gt;/assignment-&lt;pk&gt;/m-s&lt;n&gt;</code>, so two
+annotators of one paper never collide.</p>
+<h2 id="interstitial-interstitial">Interstitial (<code>interstitial</code>)<a class="headerlink" href="#interstitial-interstitial" title="Permanent link">&para;</a></h2>
+<p><strong>InterstitialPaper</strong>: <code>identifier</code>, <code>assignment</code> (one to one), <code>state</code> (JSONB: the
+paper's sentences, verifications, fits and acceptances), <code>predicate_group</code>,
+<code>busy</code>, <code>warp_commit</code>. Working files live in
+<code>MEDIA_ROOT/interstitial/papers/&lt;identifier&gt;/</code>.</p>
+<p><strong>InterstitialJob</strong>: one step of a paper for the worker: <code>paper</code>, <code>step</code>,
+<code>profile</code>, <code>status</code>, <code>requested_by</code>, <code>error</code>, timestamps.</p>
+<p><strong>LLMEndpoint</strong>: a model the workflow may call: <code>key</code>, <code>label</code>, <code>enabled</code>,
+<code>backend</code>, <code>model</code>, <code>base_url</code>, <code>api_key</code> or <code>api_key_env</code>, its generation
+settings, and whether it is the default for each step (<code>default_extract</code>,
+<code>default_annotate</code>, <code>default_judge</code>).</p>
+<h2 id="audit-audit">Audit (<code>audit</code>)<a class="headerlink" href="#audit-audit" title="Permanent link">&para;</a></h2>
+<p><strong>AuditEvent</strong>: <code>actor</code>, <code>ts</code>, <code>action</code> (for example
+<code>annotation.statement.create</code>, <code>annotation.statement.status</code>,
+<code>assignment.submit</code>, <code>assignment.review</code>, <code>assignment.return</code>,
+<code>annotation.export</code>, <code>annotation.import</code>, <code>project.warp.upgrade</code>,
+<code>interstitial.paper.open</code>, <code>interstitial.paper.restart</code>, <code>interstitial.job.done</code>,
+<code>interstitial.export</code>), <code>target_type</code>, <code>target_id</code>, and <code>diff</code> (JSONB: what
+changed; for exports and imports, the file's SHA-256, the WARP commit and the
+exporter or format version). Append-only.</p>
+<p>A reviewer's note is not copied anywhere else: the annotator's queue and work
+pages read it from the latest <code>assignment.return</code> event of a returned
+assignment (<code>projects.services.return_notes</code>).</p>
+<p>An interstitial paper started again is detached from its assignment
+(<code>InterstitialPaper.assignment</code> set to null) rather than deleted; its
+<code>interstitial.paper.restart</code> event names the paper it replaced.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../architecture/" class="btn btn-neutral float-left" title="Architecture"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../ecoskos/" class="btn btn-neutral float-right" title="ecoskos">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../architecture/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../ecoskos/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

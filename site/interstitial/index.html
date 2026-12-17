@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Overview - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Overview";
+        var mkdocs_page_input_path = "interstitial\\README.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" >Interstitial workflow</a>
+    <ul class="current">
+                <li class="toctree-l2 current"><a class="reference internal current" href="#">Overview</a>
+    <ul class="current">
+    <li class="toctree-l3"><a class="reference internal" href="#where-it-lives">Where it lives</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-paper-end-to-end-in-loom">A paper, end to end in Loom</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-pipeline">The pipeline</a>
+        <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#optional-parts">Optional parts</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#models">Models</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#review-semantics">Review semantics</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-second-model-as-judge">A second model as judge</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#command-line-tools">Command-line tools</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#research-subsystems">Research subsystems</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#limitations">Limitations</a>
+    </li>
+    </ul>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+          <li class="breadcrumb-item">Interstitial workflow</li>
+      <li class="breadcrumb-item active">Overview</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="interstitial-workflow-technical-overview">Interstitial workflow: technical overview<a class="headerlink" href="#interstitial-workflow-technical-overview" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for developers and site admins. The annotator's
+side is <a href="../user-guide/interstitial/">Interstitial sentences</a>; the
+reviewer's is <a href="../user-guide/reviewing/">Reviewing</a>.</em></p>
+<p>The interstitial sentences workflow is Loom's model-assisted path from a PDF
+to WARP statements. A model reads the sections an annotator chooses and writes
+one short sentence per finding, with the quotation it comes from; the
+annotator verifies each sentence; a model fits each verified sentence to a
+WARP statement of the paper's predicate group, grounds its terms, and WARP's
+own scripts check and render it; the annotator accepts each statement; a
+reviewer reviews the submission. Models only propose. Nothing a person has not
+verified and accepted reaches the exported <code>StatementSet</code>.</p>
+<p>The workflow began as a stand-alone tool and was merged into Loom in November
+2026. Its earlier history is kept in the repository, in <code>docs/interstitial/history/</code>.</p>
+<h2 id="where-it-lives">Where it lives<a class="headerlink" href="#where-it-lives" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Path</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engine</td>
+<td><code>apps/interstitial/engine/</code></td>
+<td>The workflow itself, framework-free: it imports <code>apps.warp.core</code> and no other part of Loom (<code>tests/warp/test_boundaries.py</code>). <code>review_service.py</code> (<code>ReviewService</code>, the API every caller uses), <code>pipeline.py</code> (conversion and the steps), <code>warp_extract.py</code>, <code>warp_grounding.py</code>, <code>warp_fit.py</code>, <code>warp_judge.py</code>, <code>warp_export.py</code>, the corpus modules, and the prompts (<code>warp_mode_prompts.md</code>, <code>warp_judge_prompts.md</code>, <code>corpus_*_prompts.md</code>).</td>
+</tr>
+<tr>
+<td>Research tools</td>
+<td><code>apps/interstitial/engine/research/</code></td>
+<td>The command-line tools and the research subsystems (rules, discovery, evaluation). Nothing in Loom's web app imports them.</td>
+</tr>
+<tr>
+<td>Django app</td>
+<td><code>apps/interstitial/</code></td>
+<td><code>models.py</code> (<code>InterstitialPaper</code>, <code>InterstitialJob</code>, <code>LLMEndpoint</code>), <code>store.py</code> (the engine's paper store over the database), <code>services.py</code> (builds one <code>ReviewService</code> per process, links papers to assignments, queues jobs, audits every change), <code>views.py</code> and <code>urls.py</code> (the page, its JSON API, submission and review), <code>endpoints.py</code> (model profiles from <code>LLMEndpoint</code> rows).</td>
+</tr>
+<tr>
+<td>Page</td>
+<td><code>templates/interstitial/review.html</code>, <code>static/interstitial/review.js</code>, <code>review.css</code></td>
+<td>The annotator's page. Plain JS, no build step.</td>
+</tr>
+<tr>
+<td>Reviewer page</td>
+<td><code>templates/interstitial/reviewer.html</code></td>
+<td>The read-only page a reviewer decides from.</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td><code>config/interstitial/web_models.yaml</code></td>
+<td>Model profiles, used only while no <code>LLMEndpoint</code> is enabled.</td>
+</tr>
+<tr>
+<td>Runtime state</td>
+<td><code>media/interstitial/papers/&lt;identifier&gt;/</code>, <code>media/interstitial/cache/</code></td>
+<td>Each paper's working files (PDF copy, conversions, caches); the HTTP caches of term and bibliographic lookups.</td>
+</tr>
+</tbody>
+</table>
+<p><code>$INTERSTITIAL_CONFIG_DIR</code>, <code>$INTERSTITIAL_DATA_DIR</code> and
+<code>$INTERSTITIAL_CACHE_DIR</code> move the settings, the papers and the caches
+(<code>engine/paths.py</code>).</p>
+<h2 id="a-paper-end-to-end-in-loom">A paper, end to end in Loom<a class="headerlink" href="#a-paper-end-to-end-in-loom" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Assignment.</strong> A project admin assigns a document in a project whose
+   workflow is <em>interstitial</em> (<code>Project.workflow</code>, chosen by the owner). The
+   document must have a PDF.</li>
+<li><strong>First open.</strong> <code>services.open_paper</code> creates the <code>InterstitialPaper</code> from
+   the document's PDF, pinned to the project's WARP release
+   (<code>InterstitialPaper.warp_commit</code>), applies the project's defaults
+   (predicate group and models, <code>Project.interstitial_settings</code>), audits
+   <code>interstitial.paper.open</code>, and moves the assignment to <em>in progress</em>. Each
+   later open reuses the paper. A work session counts active time exactly as
+   in the manual workflow.</li>
+<li><strong>Steps.</strong> The page's buttons call <code>POST .../api/documents/&lt;id&gt;/&lt;step&gt;</code>
+   for one of <code>convert</code>, <code>extract</code>, <code>annotate</code>, <code>assemble</code>, <code>align</code>, <code>judge</code>.
+   <code>ReviewService.start</code> checks the step may run, marks the paper busy and
+   queues an <code>InterstitialJob</code>; the worker (<code>process_jobs</code>) runs it and the
+   page polls until it finishes. One job runs per paper at a time.</li>
+<li><strong>Shared text.</strong> <code>convert</code> and <code>extract</code> start from the document's own
+   docling conversion for the chosen heading mode when one exists, and leave
+   theirs for the document when it had none (<code>services._shared_conversion</code>,
+   <code>apps/documents/text.py</code>), so both workflows index the same characters.
+   A finished conversion also runs the bibliographic pass: the engine finds
+   the article's DOI or printed title and asks Crossref, and the fields
+   Crossref establishes replace a PDF upload's title, authors, year, journal
+   and DOI (<code>apps/documents/bibliography.py</code>). A RIS record keeps its own.</li>
+<li><strong>People's decisions.</strong> Verifying or ignoring a sentence, editing it,
+   accepting or rejecting an annotation, correcting a statement's scope or
+   its structured record, and reviewing alignments or judgements are engine
+   calls made through <code>services.perform</code>, which records who acted in the
+   paper's own history and writes an <code>AuditEvent</code> for every change.
+5a. <strong>Starting again.</strong> While the assignment is editable and no job runs, the
+   annotator can start the paper again (<code>services.restart_paper</code>, the page's
+   <strong>Start again</strong>): the old paper is detached from the assignment, kept with
+   its working files, and a new one opens from the document's PDF with the
+   project's defaults, audited as <code>interstitial.paper.restart</code>.</li>
+<li><strong>Submission.</strong> Blocked until every sentence not ignored is verified and
+   carries an accepted, current, valid annotation, and no job is running
+   (<code>views.submission_problems</code>). Submitting closes the work session and
+   audits <code>assignment.submit</code>.</li>
+<li><strong>Review.</strong> A reviewer or admin opens the reviewer page from the project
+   dashboard, downloads what they need, and marks the assignment <em>reviewed</em>
+   or <em>returned</em> with an optional note (<code>assignment.review</code> /
+   <code>assignment.return</code>). The annotator sees a return's note on the page and
+   in their queue until they submit again.</li>
+<li><strong>Export.</strong> Every download is audited as <code>interstitial.export</code> with the
+   variant, file name, SHA-256, WARP commit, exporter version and paper
+   version, and the response carries <code>X-Content-SHA256</code> and
+   <code>X-Exporter-Version</code>.</li>
+</ol>
+<p>A paper keeps the WARP release it was made on when its project moves to
+another release, so its model fits stay reproducible; the project's upgrade
+report lists the papers that use a group the new release lacks.</p>
+<h2 id="the-pipeline">The pipeline<a class="headerlink" href="#the-pipeline" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Module</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>convert</td>
+<td><code>pipeline.py</code>, <code>corpus_text.py</code></td>
+<td>docling conversion in the chosen heading mode (<code>docling+font</code> by default; <code>docling</code>, <code>font</code>, <code>flat</code>); sections mapped to WARP's <code>DocumentSectionEnum</code>; the canonical text hashed; the bibliographic pass (<code>source_lookup.py</code>, Crossref)</td>
+</tr>
+<tr>
+<td>extract</td>
+<td><code>warp_extract.py</code>, <code>warp_mode_prompts.md#extract</code></td>
+<td>atomic findings for the paper's predicate group from the chosen sections: a standalone sentence, a verbatim quotation, kind, topics, attribution; hedging and citations checked; the quotation located in the canonical text (exact, fuzzy or not found)</td>
+</tr>
+<tr>
+<td>ground</td>
+<td><code>warp_grounding.py</code></td>
+<td>nodes planned with WARP's node templates; target-specific OLS searches, ELMO, Wikidata and WARP's own register supply terms; draft local terms proposed, never published</td>
+</tr>
+<tr>
+<td>fit</td>
+<td><code>warp_fit.py</code></td>
+<td>statements and supporting records of the paper's group under local handles; provenance, quotation and authorship written by code; judgements (direction, strength, evidence) never filled in to pass validation</td>
+</tr>
+<tr>
+<td>validate</td>
+<td><code>apps/warp/core/warp_validate.py</code></td>
+<td>LinkML, WARP's check scripts in the order the release declares, node definitions, identifiers, source fidelity; a check that did not run is not a pass</td>
+</tr>
+<tr>
+<td>render</td>
+<td><code>apps/warp/core/warp_validate.py</code></td>
+<td>WARP's own <code>render_statements</code> readback of each statement; fit metrics</td>
+</tr>
+<tr>
+<td>judge</td>
+<td><code>warp_judge.py</code>, <code>warp_judge_prompts.md</code></td>
+<td>optional: a second model reads each sentence against its passage and each fit against its sentence (below)</td>
+</tr>
+<tr>
+<td>assemble</td>
+<td><code>apps/warp/core/warp_assemble.py</code></td>
+<td>one <code>StatementSet</code> per paper under identity rule <code>warp-tool-identity/2</code>; WARP's derivation scripts; links resolved to derived propositions</td>
+</tr>
+<tr>
+<td>export</td>
+<td><code>warp_export.py</code></td>
+<td><code>&lt;paper&gt;.warp.statements.yaml</code> (accepted, valid annotations only, validated as written) and <code>&lt;paper&gt;.warp.review.yaml</code> (<code>interstitial-warp-review/2</code>: everything that explains it)</td>
+</tr>
+<tr>
+<td>corpus</td>
+<td><code>corpus_text.py</code>, <code>corpus.py</code>, <code>corpus_export.py</code></td>
+<td>the parallel corpus, built as a by-product of every stage (<a href="CORPUS/">CORPUS.md</a>)</td>
+</tr>
+<tr>
+<td>align</td>
+<td><code>corpus_align.py</code>, <code>corpus_align_prompts.md</code></td>
+<td>semantic alignments of each sentence to its source, role by role (<a href="ALIGNMENT/">ALIGNMENT.md</a>)</td>
+</tr>
+<tr>
+<td>cnl</td>
+<td><code>corpus_cnl.py</code>, <code>corpus_cnl_grammar.lark</code></td>
+<td>optional: each sentence also written in a controlled grammar (<a href="CNL/">CNL.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>annotate</strong> step runs ground, fit, validate and render for every verified
+sentence whose annotation is missing, failed or stale. The judge runs at the
+end of the extract and annotate jobs when the project leaves it on and the
+paper has a judge model (not <strong>No judge</strong>); <strong>Judge again</strong> reruns it over
+existing work. Alignments are proposed in the extract job; <strong>Propose
+alignments again</strong> reruns them.</p>
+<h3 id="optional-parts">Optional parts<a class="headerlink" href="#optional-parts" title="Permanent link">&para;</a></h3>
+<p>A project owner can switch off two parts on <strong>Settings → Interstitial
+sentences</strong>: <em>LLM-as-a-judge</em> (<code>judge_enabled</code>) and <em>controlled natural
+language</em> (<code>cnl_enabled</code>). A part never set is on. The switches are read when
+a step runs (<code>services.paper_switches</code>), so a change applies to the next step
+of every open paper; what was already produced stays.</p>
+<h3 id="models">Models<a class="headerlink" href="#models" title="Permanent link">&para;</a></h3>
+<p>Each step (extract, annotate, judge) uses a model profile. Profiles come from
+the enabled <code>LLMEndpoint</code> rows a site admin keeps in the Django admin
+(backend, model, base URL, an API key or the environment variable holding
+one, generation settings, and which endpoint is the default for each step).
+While no endpoint is enabled, <code>config/interstitial/web_models.yaml</code> is read
+instead, and <code>manage.py import_llm_endpoints</code> copies it into endpoints. API
+keys never enter a profile: profiles are copied into queued jobs and paper
+state, and the key is read from the endpoint when the call is made, so a
+rotated key applies to jobs already queued. For Anthropic endpoints
+<code>ANTHROPIC_API_KEY</code> is the fallback.</p>
+<h2 id="review-semantics">Review semantics<a class="headerlink" href="#review-semantics" title="Permanent link">&para;</a></h2>
+<p><strong>Verifying</strong> a sentence says its wording is right. <strong>Accepting</strong> an
+annotation says its structure says what the source says. Only accepted,
+current and valid annotations reach the <code>StatementSet</code>.</p>
+<p>The engine decides each annotation's state (its <em>freshness</em>) and the page
+shows it with its reasons:</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Shown as</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none</code></td>
+<td>not annotated</td>
+<td>the verified sentence has no annotation yet</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>failed</td>
+<td>the last attempt failed; annotate again to retry</td>
+</tr>
+<tr>
+<td><code>stale</code></td>
+<td>stale</td>
+<td>the sentence, the model, the prompts or the release changed since it was made</td>
+</tr>
+<tr>
+<td><code>unvalidated</code></td>
+<td>not yet validated</td>
+<td>WARP's checks have not run on it</td>
+</tr>
+<tr>
+<td><code>invalid</code></td>
+<td>invalid</td>
+<td>WARP's checks refuse it</td>
+</tr>
+<tr>
+<td><code>needs_review</code></td>
+<td>needs terminology review</td>
+<td>valid, but a term is unresolved</td>
+</tr>
+<tr>
+<td><code>current</code></td>
+<td>draft</td>
+<td>valid and current, not yet accepted</td>
+</tr>
+<tr>
+<td><code>accepted</code></td>
+<td>accepted</td>
+<td>accepted by a person, and still current and valid</td>
+</tr>
+</tbody>
+</table>
+<p>An edit to the sentence, a correction to the record, a model change or a new
+release voids acceptance or makes the annotation stale.</p>
+<h2 id="a-second-model-as-judge">A second model as judge<a class="headerlink" href="#a-second-model-as-judge" title="Permanent link">&para;</a></h2>
+<p>Every extracted sentence can be read back against the passage it was written
+from, and every fitted annotation against the sentence a person approved, by
+a model chosen separately from the one that did the work. Eight criteria per
+stage: for a sentence, supported, atomic, standalone, complete, hedging,
+attribution, group match and quotation verbatim; for a fit, says the same, no
+overclaim, negation and direction, placement, grounding fits, residue honest,
+readback and invented nothing. Each criterion comes back met, unmet or
+unclear; each concern carries a severity and a verbatim quotation; a sentence
+may come back with a suggested rewording.</p>
+<p>Four things make it a check rather than a second opinion dressed as a result:</p>
+<ul>
+<li><strong>A verdict decides nothing.</strong> No sentence, review decision, acceptance,
+  fragment or rewording is written by a judgement; <code>warp_judge.py</code> imports
+  neither the pipeline nor the web app. A suggested sentence is stored as a
+  suggestion; applying it is an edit a person makes. <strong>Accept judgement</strong> on
+  the page records only that the annotator read it.</li>
+<li><strong>The code computes its own verdict</strong> from the severities the judge gave
+  (blocking → reject; a concern or an unmet criterion → revise; otherwise
+  accept) and keeps the judge's own label beside it as <code>model_verdict</code>. When
+  the two disagree, <code>checks.verdict_disagreement</code> keeps both.</li>
+<li><strong>Every quotation a concern gives as evidence is looked for</strong> in the texts
+  the judge was shown and recorded as <code>found: false</code> when it is not there. A
+  suggested rewording meets the extraction's own hedging and certainty
+  checks.</li>
+<li><strong>Self-judging is recorded, never refused.</strong> When the judge is the same
+  model at the same endpoint as the one whose work it reads, it is told so,
+  and the judgement is marked <code>self_judged</code>.</li>
+</ul>
+<p>A judgement is keyed to what it judged: a sentence's by its wording and
+revision, a fit's by its fragment hash. Editing makes it no longer apply. The
+judge model is not an input to an annotation's freshness, so swapping judges
+never makes the annotation stale. A judge that fails costs only its own calls:
+it runs last in its job and is reported rather than raised.</p>
+<h2 id="command-line-tools">Command-line tools<a class="headerlink" href="#command-line-tools" title="Permanent link">&para;</a></h2>
+<p><code>python manage.py interstitial &lt;tool&gt; [arguments]</code> runs one of the engine's
+tools; <code>--help</code> after the tool's name is that tool's help.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>warp_cli</code></td>
+<td>The pipeline without the web page, on the same paper directories: <code>extract</code>, <code>verify</code>, <code>fit</code>, <code>accept</code>, <code>validate</code>, <code>report</code>, <code>export</code>, <code>align</code>, <code>judge</code>, <code>cover</code>, <code>corpus</code>, <code>parse</code>, <code>patterns</code>, <code>discover</code>, <code>cnl</code>, <code>induce</code>, <code>rules</code>, <code>apply-rules</code>, <code>evaluate</code></td>
+</tr>
+<tr>
+<td><code>warp_vocab</code></td>
+<td>Gathers draft local terms and gaps from annotations for review; publishes nothing (<a href="VOCAB_HELPER/">VOCAB_HELPER.md</a>)</td>
+</tr>
+<tr>
+<td><code>warp_eval</code></td>
+<td>The extraction evaluation (track B of <a href="EVALUATION/">EVALUATION.md</a>)</td>
+</tr>
+<tr>
+<td><code>warp_retrieval_smoke</code></td>
+<td>Replays term retrieval for known concepts, offline or live</td>
+</tr>
+<tr>
+<td><code>migrate_corpus</code></td>
+<td>Backfills the parallel corpus of papers saved before it existed, naming every missing piece of provenance</td>
+</tr>
+<tr>
+<td><code>prune_paper_dirs</code></td>
+<td>Lists, and with <code>--delete</code> removes, paper directories no paper row owns</td>
+</tr>
+</tbody>
+</table>
+<p>A command-line run, end to end (<code>--model</code> names a profile, <code>--mock</code> runs on
+offline fixtures and proves mechanics only):</p>
+<pre><code class="language-bash">python manage.py interstitial warp_cli extract paper.pdf --out papers --predicate-group &lt;group&gt; --model &lt;profile&gt;
+python manage.py interstitial warp_cli verify papers/&lt;id&gt; --finding f1 f2 f3
+python manage.py interstitial warp_cli fit papers/&lt;id&gt; --model &lt;profile&gt;
+python manage.py interstitial warp_cli accept papers/&lt;id&gt; --finding f1 f3 --reviewer &quot;A. Reviewer&quot;
+python manage.py interstitial warp_cli export papers/&lt;id&gt; --out exports
+</code></pre>
+<p>Papers made on the web page are in <code>media/interstitial/papers/&lt;id&gt;/</code>, and the
+same tools read them. A command-line paper is not linked to an assignment, so
+it never appears in Loom.</p>
+<h2 id="research-subsystems">Research subsystems<a class="headerlink" href="#research-subsystems" title="Permanent link">&para;</a></h2>
+<p>The workflow also records what research on extraction needs. None of these
+changes what an annotator verifies or accepts.</p>
+<ul>
+<li><strong>Parallel corpus</strong> (<a href="CORPUS/">CORPUS.md</a>): every annotation is also a
+  reusable example: the source passage with exact offsets into a hashed
+  canonical text, the sentence, the structured record, the revision history,
+  and the paragraphs that produced nothing. Exported as JSONL with a
+  manifest.</li>
+<li><strong>Semantic alignments</strong> (<a href="ALIGNMENT/">ALIGNMENT.md</a>): which source
+  characters became which sentence characters, and what was done to them,
+  with deterministic checks that catch a dropped hedge, an added certainty, a
+  reversed negation or causal wording over an association.</li>
+<li><strong>Linguistic analysis</strong> (<a href="PARSING/">PARSING.md</a>): a dependency parse of
+  passages and sentences, abstracted into recurring structures. No model, no
+  network.</li>
+<li><strong>Pattern discovery</strong> (<a href="DISCOVERY/">DISCOVERY.md</a>): whether new
+  extraction patterns level off as the corpus grows, treated as a hypothesis
+  to test.</li>
+<li><strong>Controlled natural language</strong> (<a href="CNL/">CNL.md</a>): an optional closed
+  grammar for findings, parsed and converted into WARP deterministically.</li>
+<li><strong>Executable extraction rules</strong> (<a href="RULES/">RULES.md</a>): declarative rules
+  induced from validated alignments, an executor that abstains rather than
+  guesses, and an evaluation. Experimental: the committed starter library
+  (<code>research/rule_library.yaml</code>) extracts very little of the real corpus, and
+  no rule has an evaluation worth quoting yet.</li>
+<li><strong>Evaluation</strong> (<a href="EVALUATION/">EVALUATION.md</a>): prepared, waiting for a
+  model and a budget.</li>
+</ul>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Nothing here has been evaluated against a real model at scale. Mocked runs
+  test mechanics only, and fixture verdicts are fixtures.</li>
+<li>WARP's checks take a few seconds per annotation (its check and derivation
+  scripts and the renderer, in a persistent worker per release).</li>
+<li>The generated OWL of the current release fails the OWL 2 DL profile (a
+  known limitation recorded in <code>config/warp/registry.yaml</code>), so there is no
+  OWL export.</li>
+<li>No node template variable in the current release accepts a local <code>term:</code>
+  class, so a concept no ontology has stays unresolved, with a draft proposal
+  where the target allows one.</li>
+<li>The fit prompt does not state every WARP group rule; WARP's checks report a
+  fit that misses one as invalid.</li>
+</ul>
+<p>Papers saved in the CAMO era are refused with a pointer to
+<a href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>. The removed CAMO modes
+are documented in <code>docs/interstitial/history/camo-modes.md</code> in the repository.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../ecoskos/" class="btn btn-neutral float-left" title="ecoskos"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="CORPUS/" class="btn btn-neutral float-right" title="Parallel corpus">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../ecoskos/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="CORPUS/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

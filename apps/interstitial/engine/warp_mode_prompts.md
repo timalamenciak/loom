@@ -4,7 +4,7 @@ Prompts for annotating articles into WARP (docs/history/dev_plan-11-24-2026.md, 
 and 6). Read at run time by `warp_prompts.py`; editing this file changes the
 run, and the version below is stored with every output.
 
-Prompt version: `warp-mode/6`
+Prompt version: `warp-mode/7`
 
 | Stage | Unit | Input | Output |
 | --- | --- | --- | --- |
@@ -47,6 +47,17 @@ Conventions:
   one call per paper over the Methods, whose verified record the fit receives
   as the basis for evidence lines and for conditions a results sentence
   leaves implicit. Fits made under `warp-mode/5` read as stale.
+- `warp-mode/7` hardens extraction and fitting against recurring ecological
+  annotation pitfalls observed in inter-annotator audits: (a) extract excludes
+  bare descriptive species-inventory tables without a tested contrast or stated
+  relationship, treats controls/reference sites as comparators rather than
+  drivers, and preserves reverse-causality interpretations from Discussion;
+  (b) fit distinguishes manipulated treatment contrasts from within-experiment
+  observational covariate correlations (preventing ambient soil/covariate
+  regressions from inheriting `randomized_experiment` or `experimental`
+  direction), routes dose/time/site/moderation to their proper slots rather
+  than stuffing ontology terms into `moderator_node_ids`, and enforces null
+  vs. non-significant hygiene. Fits made under `warp-mode/6` read as stale.
 
 ---
 
@@ -112,6 +123,14 @@ split it.
   may stay; table and figure references go.
 - Write methods, site descriptions and aims only when they are themselves a
   statement of the selected group, never as background to another.
+- Skip bare descriptive species presence/absence inventories that report no
+  tested contrast or stated relationship. Treat untreated controls and
+  undisturbed reference sites as comparators of a treatment, never as drivers
+  on their own.
+- When the authors interpret a negative correlation in the reverse direction
+  (for example, stating that plant growth depleted a soil nutrient rather than
+  the nutrient inhibiting growth), preserve the authors' stated direction and
+  keep it hedged as an inferred mechanism or association.
 
 Each sentence also:
 - stands alone: replace "we", "this treatment", "the site", "these plots",
@@ -562,12 +581,21 @@ not restore wording or claims the reviewer removed.
 
 The study design, when given, was verified by the reviewer and describes how
 the whole study was done. Use it as the basis of the statement's evidence
-line (evidence_type is the kind of study it describes) and for what the
-sentence leaves implicit but the design fixes: the unit of a treatment level,
-the comparator, when the measurement was taken, the place. Use only the parts
-that apply to this statement; the sentence decides which statement is made,
-and a design fact never adds a claim, a value or a result the sentence does
-not make. Where the sentence and the design disagree, follow the sentence.
+line (`evidence_type` is the kind of study it describes) for manipulated
+treatment contrasts, and for what the sentence leaves implicit but the design
+fixes: the unit of a treatment level, the comparator, when the measurement
+was taken, the place. However, when a finding inside an experiment is a
+correlation or regression against an unmanipulated covariate (such as ambient
+soil pH, electrical conductivity, soil water, or nutrient concentrations
+across plots or sites), keep `causal_language: associational`, prefer
+`correlated_with` or `associated_with`, do not set
+`causal_direction.evidence_for_direction: experimental`, and set
+`evidence_type` to `observational_cross_sectional` (or
+`observational_longitudinal` for lagged/prior-year covariates) rather than
+`randomized_experiment`. Use only the parts that apply to this statement; the
+sentence decides which statement is made, and a design fact never adds a
+claim, a value or a result the sentence does not make. Where the sentence and
+the design disagree, follow the sentence.
 
 Write statements only in the groups given, using only the slots and enum
 values in the WARP digest. Never invent a slot, an enum value, an identifier,
@@ -605,14 +633,27 @@ Placement (WARP holds these in different places; do not merge them):
 - scope (assertional, contingent, prototypical, universal) is what kind of
   unit the statement is about; causal_language is how strongly the source's
   words commit; neither is evidence strength, and significance is not
-  evidence strength either.
+  evidence strength either;
+- never put treatment dose/intensity, time since intervention, restoration
+  age, season, or site identity into moderation.moderator_node_ids: treatment
+  levels go in dose/dose_level, time/age/season go in temporal_extent, site
+  differences go in place/context or separate assertional statements, and
+  mediator_node_ids / moderator_node_ids may ONLY contain local node handles
+  (node:h1, ...) of distinct nodes in this fragment (never ontology CURIEs);
+- leave optional qualifiers (stability, reversibility, temporal_ordering,
+  philosophical_accounts) omitted unless the sentence explicitly addresses
+  them.
 
 Judgements you must not make:
 - Leave a statement's direction, strength and score empty. The one exception
   is a criteria statement, whose direction is its verdict (supports: meets the
   named definition; disputes: does not), as the source states it.
 - A null result is a statement with negated true (and, for causal,
-  causal_language no_relationship); it is not evidence disputing anything.
+  causal_language no_relationship); it is not evidence disputing anything,
+  and its effect_strength must not carry qualitative_descriptor strong,
+  moderate or weak. A tested finding with p > alpha that is not explicitly
+  asserted as a null relationship keeps negated false and records
+  effect_strength.significance: not_significant.
 - Add an evidence line only when the source (the quotation, or the verified
   study design for the authors' own results) states the basis for the
   statement and whether that basis supports or disputes it. Use evidence_type

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Linguistic analysis - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Linguistic analysis";
+        var mkdocs_page_input_path = "interstitial\\PARSING.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" >Interstitial workflow</a>
+    <ul class="current">
+                <li class="toctree-l2"><a class="reference internal" href="../">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2 current"><a class="reference internal current" href="#">Linguistic analysis</a>
+    <ul class="current">
+    <li class="toctree-l3"><a class="reference internal" href="#what-is-captured">What is captured</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-six-pattern-levels">The six pattern levels</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#provenance-and-caching">Provenance and caching</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#running-it">Running it</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#exports">Exports</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#parser-limitations">Parser limitations</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#files">Files</a>
+    </li>
+    </ul>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+          <li class="breadcrumb-item">Interstitial workflow</li>
+      <li class="breadcrumb-item active">Linguistic analysis</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="linguistic-analysis-and-pattern-abstraction">Linguistic analysis and pattern abstraction<a class="headerlink" href="#linguistic-analysis-and-pattern-abstraction" title="Permanent link">&para;</a></h1>
+<p>A conventional dependency parser reads the article's own passages and the
+interstitial sentences written from them, and records what it finds. No model,
+no network, no prompt: <code>python manage.py interstitial warp_cli parse media/interstitial/papers</code> is the one command in
+this tool that needs nothing but the text.</p>
+<p>The purpose is recurring structure. "The grazing treatment increased plant
+diversity." and "The fire treatment reduced shrub cover." are different claims
+about different systems; they are one grammatical shape, and a shape that
+recurs is a candidate for an executable extraction rule. The pattern layer makes
+the shape an identifier, so counting recurrences is counting ids.</p>
+<p><strong>Derived, not asserted.</strong> Every record here carries <code>derived_by: "parser"</code> and
+<code>validated: false</code>. A dependency label is a general-purpose model's guess about
+ecological prose. The semantic layer (<a href="../ALIGNMENT/">ALIGNMENT.md</a>) is where
+claims live, and the two are joined, never merged: each pattern record lists its
+<code>inputs</code> (<code>parser</code>, <code>alignment</code>, <code>ontology</code>) and is <code>validated</code> only where a
+person accepted the semantic input it rests on.</p>
+<h2 id="what-is-captured">What is captured<a class="headerlink" href="#what-is-captured" title="Permanent link">&para;</a></h2>
+<p><strong>Per token</strong> (<code>corpus-token/1</code>): text and character offsets, lemma, part of
+speech, detailed tag, dependency relation, head, morphological features,
+sentence identifier, and the named-entity type and IOB where the model gives
+one. Offsets are absolute in the text analysed — document offsets for a
+passage, sentence offsets for an interstitial sentence — so a token joins to a
+passage, an alignment span and a coverage row by the same arithmetic.</p>
+<p><strong>Per sentence</strong> (<code>corpus-parse-sentence/1</code>): the dependency tree, the root
+predicate, active or passive voice with the arcs that decided it, subject and
+object candidates, negation markers with their scope, modal verbs,
+conjunctions and coordinated clauses, conditional constructions, comparative
+constructions, noun phrases, and predicate-argument structures where the arcs
+reliably give them — each argument carrying the arc it came from and how far
+that arc can be trusted (<code>high</code> for a subject or object, <code>low</code> for an oblique).</p>
+<h2 id="the-six-pattern-levels">The six pattern levels<a class="headerlink" href="#the-six-pattern-levels" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>level</th>
+<th>inputs</th>
+<th>abstracts away</th>
+<th>keeps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>surface</code></td>
+<td>parser, alignment</td>
+<td>the role fillers</td>
+<td>every word</td>
+</tr>
+<tr>
+<td><code>lemma</code></td>
+<td>parser, alignment</td>
+<td>inflection</td>
+<td>the lexical choice (<code>increase</code> vs <code>reduce</code>)</td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>parser</td>
+<td>the words</td>
+<td>the part-of-speech sequence</td>
+</tr>
+<tr>
+<td><code>dependency</code></td>
+<td>parser</td>
+<td>the words and their order</td>
+<td>the root's voice and its argument arcs</td>
+</tr>
+<tr>
+<td><code>semantic_role</code></td>
+<td>alignment</td>
+<td>the grammar</td>
+<td>which roles are present and how they relate</td>
+</tr>
+<tr>
+<td><code>ontology_constrained</code></td>
+<td>alignment, ontology</td>
+<td>the language</td>
+<td>the terms the annotation selected</td>
+</tr>
+</tbody>
+</table>
+<p>The two sentences above share their <code>pos</code>, <code>dependency</code> and <code>semantic_role</code>
+patterns and differ at <code>surface</code> and <code>lemma</code>: the shared abstract pattern with
+the lexical and semantic distinctions intact. A pattern id is a hash of its
+level and its text, so <code>warp_cli.py patterns</code> only has to count:</p>
+<pre><code class="language-bash">python manage.py interstitial warp_cli patterns media/interstitial/papers --level dependency
+</code></pre>
+<p>An <code>ontology_constrained</code> pattern is only produced where a term the annotation
+actually selected has a label matching a role's wording. That match is a
+documented heuristic, not a mapping anyone asserted; a role with no match keeps
+its role name, and a pattern with no match at all is reported unavailable rather
+than built out of nothing.</p>
+<h2 id="provenance-and-caching">Provenance and caching<a class="headerlink" href="#provenance-and-caching" title="Permanent link">&para;</a></h2>
+<p>Every analysis carries the parser name, library version, model, model version,
+pipeline, disabled components, dependency label scheme and analysis version.
+Analyses are cached under <code>&lt;paper&gt;/corpus/parse/</code> with a key of
+<code>sha256(text)[:16]-sha256(parser provenance)[:16]</code>, so the same text and the
+same parser is never reparsed, and a new parser version is a new key rather
+than an invalidation. <code>state.json</code> keeps only the summary — what was analysed,
+with which parser, and the cache keys — because a parse is a pure function of
+the text and the parser.</p>
+<h2 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">python manage.py interstitial warp_cli parse media/interstitial/papers --verbose
+</code></pre>
+<pre><code class="language-bash">python manage.py interstitial warp_cli parse media/interstitial/papers --model en_core_web_lg --refresh
+</code></pre>
+<p>It also runs automatically at the end of extraction and of the <strong>Propose
+alignments again</strong> step, where it costs nothing and needs no model. Install the
+parser with:</p>
+<pre><code class="language-bash">pip install -e &quot;.[nlp]&quot;
+</code></pre>
+<p>The <code>nlp</code> extra installs spaCy and <code>en_core_web_sm</code> together, pinned to
+spaCy 3.7 and model 3.7.1: the parser tests and the rule-library baseline
+were recorded with that model, and model 3.8 parses some terse sentences
+differently. The <code>interstitial</code> extra includes the same pins.</p>
+<p>Without it, everything else in the tool works unchanged and the layer reports
+itself unavailable with the command that fixes it.</p>
+<h2 id="exports">Exports<a class="headerlink" href="#exports" title="Permanent link">&para;</a></h2>
+<p><code>parses.jsonl</code> — one line per analysed text: each interstitial sentence, and
+each source passage an extraction or an alignment cites, with its tokens and
+sentence analyses. The whole 11,000-token article analysis is not exported;
+every passage actually cited is.</p>
+<p><code>patterns.jsonl</code> — one line per sentence per level, with its pattern id,
+<code>inputs</code>, <code>derived_by</code> and <code>validated</code>.</p>
+<p>The manifest carries <code>versions.linguistic_analysis</code>,
+<code>versions.pattern_abstraction</code>, <code>vocabularies.pattern_levels</code>,
+<code>vocabularies.argument_roles</code>, <code>statistics.linguistic</code>, <code>statistics.patterns</code>
+and the full <code>parser_limitations</code> list, so an exported corpus states its own
+limits.</p>
+<h2 id="parser-limitations">Parser limitations<a class="headerlink" href="#parser-limitations" title="Permanent link">&para;</a></h2>
+<p>These are properties of this layer, recorded rather than discovered later. The
+list below is also in <code>corpus_parse.LIMITATIONS</code> and in every export manifest.</p>
+<ul>
+<li>The model is a <strong>general-purpose English pipeline</strong>, not a biomedical or
+  ecological one. Binomial nomenclature is routinely mis-parsed: in
+  <code>en_core_web_sm</code>, <em>Quercus rubra</em> parses as a proper noun followed by a finite
+  verb, and taxon and habitat names are often labelled <code>ORG</code> or <code>PERSON</code>.</li>
+<li><strong>Named entities are unreliable</strong> on this prose and are recorded as the parser
+  gave them — for filtering, not as classifications to trust.</li>
+<li><strong>Terse scientific sentences are the weakest case.</strong> With a gerund subject and
+  no determiner, <code>en_core_web_sm</code> attaches the main verb as a modifier, so
+  "Grazing increased plant diversity." parses with <em>Grazing</em> as the root and
+  <em>increased</em> as an adjectival modifier. A determiner or a nominal modifier is
+  usually enough to recover the right analysis; a larger model
+  (<code>en_core_web_md</code>, <code>_lg</code>, <code>_trf</code>) is the real fix, and the model is a
+  parameter everywhere in this layer for that reason.</li>
+<li>An <strong>out-of-vocabulary term</strong> is often tagged as a verb ("forb"), which
+  changes the part-of-speech pattern without changing the sentence.</li>
+<li>The article text is <strong>converted markdown</strong>, so headings, tables and figure
+  captions are parsed as running text and sentence segmentation across them is
+  unreliable. A passage view is bounded by the passage's own offsets, which
+  limits but does not remove this.</li>
+<li><strong>Dependency label sets differ between models</strong> (<code>en_core_web_sm</code> emits
+  ClearNLP labels such as <code>dobj</code>, <code>nsubjpass</code>, <code>neg</code>; a Universal Dependencies
+  model emits <code>obj</code>, <code>nsubj:pass</code>, <code>advmod</code>). Every rule here accepts both, and
+  the scheme is recorded in the provenance — but a pattern id from one scheme is
+  not comparable with one from the other, which is why the parser provenance is
+  part of the cache key and of the manifest.</li>
+<li><strong>Voice, conditionality and comparison are heuristics</strong> over the parse, not
+  trained classifiers.</li>
+<li><strong>Predicate-argument structures are read off dependency arcs</strong>, not from a
+  semantic role labeller. Obliques are marked <code>low</code>.</li>
+<li><strong>No coreference resolution.</strong> A pronoun is a pronoun here; resolving it is
+  the semantic layer's claim.</li>
+</ul>
+<h2 id="files">Files<a class="headerlink" href="#files" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>corpus_parse.py</code></td>
+<td>the parser protocol, the spaCy adapter, token and sentence analysis, the cache, and the join onto semantic roles</td>
+</tr>
+<tr>
+<td><code>corpus_patterns.py</code></td>
+<td>the six levels, pattern ids and the recurrence report</td>
+</tr>
+<tr>
+<td><code>warp_fixtures.py</code></td>
+<td><code>FixtureParser</code>, the offline stand-in that implements the same protocol (mechanics only, never linguistics)</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../ALIGNMENT/" class="btn btn-neutral float-left" title="Semantic alignments"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../DISCOVERY/" class="btn btn-neutral float-right" title="Pattern discovery">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../ALIGNMENT/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../DISCOVERY/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

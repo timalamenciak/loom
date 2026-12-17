@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Architecture - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Architecture";
+        var mkdocs_page_input_path = "architecture.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Architecture</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#the-frame-and-the-groups">The frame and the groups</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#apps">Apps</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#warp-releases">WARP releases</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#a-manual-annotation-end-to-end">A manual annotation, end to end</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#an-interstitial-paper-end-to-end">An interstitial paper, end to end</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-worker">The worker</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#front-end">Front end</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">Architecture</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for developers.</em></p>
+<p>Loom is a Django application on PostgreSQL that annotates papers with WARP.
+This page describes how its parts fit; <code>CLAUDE.md</code> gives the rules they keep,
+and <a href="../development/">Development</a> how to work on them.</p>
+<h2 id="the-frame-and-the-groups">The frame and the groups<a class="headerlink" href="#the-frame-and-the-groups" title="Permanent link">&para;</a></h2>
+<p>WARP is a SEPIO profile: every claim is an <code>EcoStatement</code> (subject,
+predicate, object, scope, the passages it comes from) of one <em>predicate group</em>
+(causal, interaction, recommendation, tolerance, cost, implementation,
+criteria ...), gathered in a <code>StatementSet</code> with the nodes (<code>CausalNode</code>,
+defined from WARP's node templates as a <code>NodeDefinition</code>), source document
+(<code>EcoDocument</code>), agents (<code>EcoAgent</code>) and supporting records the statements
+use.</p>
+<p>Loom builds around that <em>frame</em> and names its classes and slots in one place,
+<code>apps/warp/core/policy.py</code>, asserted against the schema by tests. It never
+names a group. Everything about a group (its statement class, predicates,
+slots, the collections it uses, its scripts) is read from the project's
+pinned WARP release, so a group added to WARP gets a form, a workbook sheet,
+an extraction topic, checks and export in both workflows with no Loom code.</p>
+<pre><code>            ┌───────────────────────── apps/warp/core (no Django) ─────────────────────────┐
+WARP repo ─►│ snapshot ─► WarpSchema ─► formspec / binding ─► fragment ─► assemble ─► worker │
+ (acquire)  │ registry     groups,      forms and posted      one unit's   StatementSet  runs │
+            │ manifest     collections, data checked          statements   with IDs     WARP's│
+            │              plans, hints against the release                             scripts│
+            └──────────────────────────────────────────────────────────────────────────────┘
+                     ▲                         ▲                          ▲
+         apps/warp (pins, upgrade)   apps/annotation (manual)   apps/interstitial (models)
+                                              ▲                          ▲
+                              apps/documents (docling text, spans) · apps/projects · apps/audit
+</code></pre>
+<h2 id="apps">Apps<a class="headerlink" href="#apps" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>App</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apps/warp/core</code></td>
+<td>Framework-free WARP core. <code>warp_snapshot</code> (registry, acquire, approve, verify, load), <code>warp_adapter</code> (<code>WarpSchema</code>: groups, collections, reference targets, derivation and check plans), <code>hints</code>, <code>policy</code>, <code>formspec</code> and <code>binding</code> (forms from slots; posted data bound against the release), <code>synth</code> and <code>contract</code>, <code>warp_fragment</code> (one unit's statements, checked), <code>warp_assemble</code> (a <code>StatementSet</code> under identity rule <code>warp-tool-identity/2</code>), <code>warp_validate</code> and <code>worker/</code> (WARP's scripts in a persistent process per release), <code>warp_identifiers</code> and <code>warp_terms</code> (WARP's register, an HTTP-cached OLS/Wikidata/ELMO gateway, <code>TODO:</code> placeholders), <code>excel</code> (workbooks). Imports the standard library, <code>yaml</code>, <code>linkml_runtime</code> and <code>openpyxl</code> only.</td>
+</tr>
+<tr>
+<td><code>apps/warp</code></td>
+<td>Per-project pins (<code>pins.py</code>): the release a project uses, the upgrade report, moving a project; system checks that every pin is approved and acquired; <code>manage.py warp</code>.</td>
+</tr>
+<tr>
+<td><code>apps/documents</code></td>
+<td><code>DocumentText</code>: one docling conversion per document, made in the worker; its canonical text is what every span indexes. <code>TextSpan</code>, the reader, passage search. <code>bibliography.py</code>: after a PDF upload is converted, the fields Crossref establishes replace its title, authors, year, journal and DOI.</td>
+</tr>
+<tr>
+<td><code>apps/projects</code></td>
+<td>Projects, membership and roles (the creator is the <em>owner</em>, who alone changes settings), documents (PDF upload, RIS, bundles), assignments and their workflow, the admin dashboard and bulk assignment, work sessions (active time) and the time-on-task report, access policies (<code>policies.py</code>), and the job queues the worker runs (<code>jobs.py</code>).</td>
+</tr>
+<tr>
+<td><code>apps/annotation</code></td>
+<td>The manual workflow: models, services, fragments, the annotate and review pages, term lookup, whole-set checks (<code>checking.py</code>), export, workbooks and the graph preview.</td>
+</tr>
+<tr>
+<td><code>apps/interstitial</code></td>
+<td>The interstitial sentences workflow. <code>engine/</code> is framework-free (it imports <code>apps.warp.core</code> and nothing else of Loom): extraction, verification, fitting and grounding with models, behind <code>ReviewService</code>. The app adds storage, views and the page's JSON API, the job steps, model endpoints and audit. See the <a href="../interstitial/">interstitial overview</a>.</td>
+</tr>
+<tr>
+<td><code>apps/audit</code></td>
+<td><code>AuditEvent</code> and <code>emit()</code>; every write goes through it.</td>
+</tr>
+<tr>
+<td><code>apps/accounts</code></td>
+<td>Users (with ORCID).</td>
+</tr>
+</tbody>
+</table>
+<p>The manual and interstitial apps never import each other;
+<code>tests/warp/test_boundaries.py</code> enforces the boundaries above.</p>
+<h2 id="warp-releases">WARP releases<a class="headerlink" href="#warp-releases" title="Permanent link">&para;</a></h2>
+<p><code>config/warp/registry.yaml</code> (format <code>warp-registry/1</code>) lists the approved
+releases with the facts recorded at approval (WARP and CAMO versions, upstream
+commits, groups, rule versions) and names the default. A snapshot,
+<code>config/warp/snapshots/&lt;commit&gt;/</code>, is a copy of one commit's Git objects with a
+<code>manifest.json</code> of SHA-256s; every load verifies it against the manifest and
+the facts, so a tampered or mixed snapshot fails instead of producing
+annotations against the wrong schema. The runtime never reads a WARP
+checkout.</p>
+<p>A project pins one release (<code>Project.warp_commit</code>). Each manual annotation
+(<code>AnnotationSet.warp_commit</code>) and interstitial paper records the release it
+was made on. Moving a project moves its open manual annotations that bind
+against the new release; submitted work and interstitial papers stay.</p>
+<p><code>config/warp/loom_hints.yaml</code> (format <code>loom-warp-hints/1</code>) holds optional UI
+hints (widget overrides, slots shown first) and the script order for
+releases that do not declare <code>warp_derivation</code> / <code>warp_checks</code> themselves.</p>
+<h2 id="a-manual-annotation-end-to-end">A manual annotation, end to end<a class="headerlink" href="#a-manual-annotation-end-to-end" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Text.</strong> On upload, a <code>DocumentText</code> conversion is queued; the worker
+   runs docling and stores the canonical text. The annotate page waits for it.</li>
+<li><strong>Forms.</strong> <code>formspec</code> turns the statement class of the chosen group (or the
+   node, document, agent or collection class) into fields, widgets by slot
+   kind: enums, numbers, dates, terms (with lookup), references to nodes,
+   statements and records, nested inlined classes, repeatable rows. Hints only
+   reorder and restyle.</li>
+<li><strong>Binding.</strong> <code>binding.bind</code> turns posted <code>slot__idx__child</code> keys into a
+   record, refusing what the release does not allow and any reference to a
+   handle the annotation lacks. The services store the record as JSONB, with
+   its passages as spans.</li>
+<li><strong>Quick check.</strong> On every save, the statement with what it reaches becomes
+   a fragment, checked in process: LinkML, unknown fields, identifiers.
+   <code>draft → complete</code> is allowed only while that check is current and passes.</li>
+<li><strong>Whole-set check.</strong> In the worker (<code>checking.py</code>), the passing statements
+   are assembled into one <code>StatementSet</code>, derived, checked and rendered by
+   WARP's own scripts from the snapshot. Each statement keeps its plain-language
+   rendering; the set keeps the messages.</li>
+<li><strong>Review and export.</strong> Reviewers move statements to reviewed and gold. An
+   export assembles the finished statements, runs WARP's checks, and is offered
+   only if exactly what is written passes; the audit event records its SHA-256,
+   the WARP commit and schema version, the identity rule and the exporter.</li>
+</ol>
+<h2 id="an-interstitial-paper-end-to-end">An interstitial paper, end to end<a class="headerlink" href="#an-interstitial-paper-end-to-end" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Paper.</strong> On first open, <code>apps/interstitial/services.open_paper</code> makes an
+   <code>InterstitialPaper</code> from the document's PDF, pinned to the project's
+   release, with the project's default group and models.</li>
+<li><strong>Steps.</strong> The page (<code>static/interstitial/review.js</code>) calls the JSON API;
+   each step (<code>convert</code>, <code>extract</code>, <code>annotate</code>, <code>assemble</code>, <code>align</code>, <code>judge</code>)
+   is queued as an <code>InterstitialJob</code> and run by the worker through the
+   engine's <code>ReviewService</code>. <code>convert</code> and <code>extract</code> share the document's
+   <code>DocumentText</code> conversion.</li>
+<li><strong>Decisions.</strong> Verifying sentences, accepting annotations and corrections
+   are engine calls made through <code>services.perform</code>, which audits each one.</li>
+<li><strong>Checks and export.</strong> Model-fitted statements are fragments of the same
+   format as manual ones, checked, rendered and assembled by the same core
+   (steps 4 to 6 above). Only accepted, current, valid annotations are
+   exported, and submission is refused until every verified sentence has one.</li>
+</ol>
+<p>The <a href="../interstitial/">interstitial overview</a> has the detail.</p>
+<h2 id="the-worker">The worker<a class="headerlink" href="#the-worker" title="Permanent link">&para;</a></h2>
+<p><code>python manage.py process_jobs --watch</code> (the <code>interstitial-worker</code> service in
+development, <code>worker</code> in production) runs the registered queues one job at a
+time: docling conversions, interstitial steps, and whole-set checks of manual
+annotations. WARP's scripts run in a persistent subprocess per release,
+at most <code>WARP_MAX_WORKERS</code> (default 2) at once, least recently used closed
+first.</p>
+<h2 id="front-end">Front end<a class="headerlink" href="#front-end" title="Permanent link">&para;</a></h2>
+<p>Django templates with HTMX and Alpine.js, no build step. Plain modules in
+<code>static/js/</code>: <code>span-select.js</code> (passages in the canonical text),
+<code>warp-form.js</code> (repeatable rows, span choice), <code>term-lookup.js</code>,
+<code>graph-preview.js</code> (vis-network, vendored), <code>session-timer.js</code> (active time:
+heartbeat and idle pause), <code>upload-progress.js</code> (upload feedback); the
+interstitial page is <code>static/interstitial/review.js</code>. The project dashboard's
+filters and bulk-assign bar are a small Alpine.js component in
+<code>templates/projects/project_detail.html</code>. The in-app help pages are templates
+in <code>templates/docs/</code>.
+PDF.js displays the PDF; offsets never come from it.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../development/" class="btn btn-neutral float-left" title="Development"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../data-model/" class="btn btn-neutral float-right" title="Data model">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../development/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../data-model/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

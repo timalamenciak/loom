@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Operations - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Operations";
+        var mkdocs_page_input_path = "operations.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Operations</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#production-configuration">Production configuration</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#outbound-network-access">Outbound network access</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#health-probes">Health probes</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#backup-set">Backup set</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#restore-drill">Restore drill</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#upgrades-and-rollback">Upgrades and rollback</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">Operations</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="operating-loom">Operating Loom<a class="headerlink" href="#operating-loom" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for whoever deploys and maintains a Loom server.</em></p>
+<p>This runbook covers the minimum production checks, backups, restores, and
+upgrades expected for a self-hosted Loom deployment. Test every command against
+a non-production copy before relying on it.</p>
+<h2 id="production-configuration">Production configuration<a class="headerlink" href="#production-configuration" title="Permanent link">&para;</a></h2>
+<p>Run Loom with <code>DJANGO_SETTINGS_MODULE=loom.settings.prod</code>. Production startup
+requires <code>SECRET_KEY</code> and <code>ALLOWED_HOSTS</code>; set <code>CSRF_TRUSTED_ORIGINS</code> when Loom
+is served from an HTTPS origin behind a reverse proxy. Use unique database
+credentials and keep PostgreSQL and uploaded media on persistent storage.
+<code>loom.settings.prod</code> also requires a reachable Redis instance
+(<code>REDIS_URL</code>, default <code>redis://cache:6379/1</code>), the cache shared by all
+gunicorn workers. See <code>.env.example</code> for every production-only variable.</p>
+<p><code>docker-compose.prod.yml</code> is the reference deployment: <code>db</code> (Postgres 16,
+matching dev — not 15, so migrations and query behavior are never tested
+against one version and run against another), <code>cache</code> (Redis), <code>migrate</code>
+(runs once, gates <code>web</code>/<code>worker</code> via <code>depends_on:
+condition: service_completed_successfully</code>), <code>web</code> (gunicorn, from the
+Dockerfile's default <code>CMD</code>; unlike the dev compose it does not bind-mount
+the repo or override the command with the dev server), and <code>worker</code>
+(<code>process_jobs --watch</code>: docling conversions, interstitial steps and WARP's
+checks of manual annotations, one job at a time; the development compose file
+calls it <code>interstitial-worker</code>). Bring it up with:</p>
+<pre><code class="language-bash">docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+</code></pre>
+<p>The image carries <code>config/warp/</code>, so acquire the WARP releases the
+deployment runs on before building it (<code>python manage.py warp acquire
+--revision &lt;tag&gt;</code> on a machine with a WARP checkout; see the
+<a href="../admin-guide/#warp-releases">site administration guide</a>). Every load verifies a snapshot
+against its manifest and the registry, so a missing or altered snapshot fails
+with the command that fixes it.</p>
+<p>Before starting a release:</p>
+<pre><code class="language-bash">python manage.py check --deploy --fail-level WARNING --settings=loom.settings.prod
+python manage.py migrate --check
+python manage.py collectstatic --noinput
+python manage.py warp verify --all
+</code></pre>
+<p>The README lists every environment variable. Three more move the interstitial
+workflow's files: <code>INTERSTITIAL_CONFIG_DIR</code> (model profiles, default
+<code>config/interstitial/</code>), <code>INTERSTITIAL_DATA_DIR</code> (paper working files, default
+<code>media/interstitial/papers/</code>) and <code>INTERSTITIAL_CACHE_DIR</code> (lookup caches,
+default <code>media/interstitial/cache/</code>).</p>
+<p>The reverse proxy must set <code>X-Forwarded-Proto</code> accurately and terminate TLS.
+Do not expose the Django development server or PostgreSQL port publicly.
+Enable <code>SECURE_HSTS_PRELOAD</code> only after every subdomain is permanently HTTPS
+and the organization has reviewed the browser preload-list requirements.</p>
+<h2 id="outbound-network-access">Outbound network access<a class="headerlink" href="#outbound-network-access" title="Permanent link">&para;</a></h2>
+<p>Loom works without the internet: term lookup always searches WARP's own
+register, and a <code>TODO:label</code> placeholder is always accepted. With outbound
+HTTPS, the server also uses:</p>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>www.ebi.ac.uk</code> (OLS) and <code>terminology.services.base4nfdi.de</code> (TS4NFDI)</td>
+<td>Ontology term lookup</td>
+</tr>
+<tr>
+<td><code>www.wikidata.org</code></td>
+<td>Places and taxa in term lookup</td>
+</tr>
+<tr>
+<td><code>raw.githubusercontent.com</code></td>
+<td>Downloading the ELMO vocabulary</td>
+</tr>
+<tr>
+<td><code>api.crossref.org</code></td>
+<td>Bibliographic records of uploaded PDFs</td>
+</tr>
+<tr>
+<td>The model endpoints a site admin configures</td>
+<td>The interstitial workflow</td>
+</tr>
+</tbody>
+</table>
+<p>Lookups are cached on disk under the media directory. Only short labels and
+synonyms are sent to term services; the paper's text goes only to the model
+endpoints, so choose them with the papers' licences and your data policy in
+mind.</p>
+<h2 id="health-probes">Health probes<a class="headerlink" href="#health-probes" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>GET /health/live/</code> confirms the Django process is responding.</li>
+<li><code>GET /health/ready/</code> confirms Django can query PostgreSQL.</li>
+</ul>
+<p>Both endpoints return a small JSON response and disable caching. Readiness
+returns HTTP 503 when the database is unavailable. They intentionally do not
+expose version, configuration, or database details.</p>
+<h2 id="backup-set">Backup set<a class="headerlink" href="#backup-set" title="Permanent link">&para;</a></h2>
+<p>A recoverable backup contains all of the following from the same deployment:</p>
+<ol>
+<li>A PostgreSQL custom-format dump.</li>
+<li>The complete media directory: uploaded PDFs, docling's conversions,
+   interstitial working files and the term lookup cache.</li>
+<li>The deployed Git revision and environment/configuration manifest, excluding
+   secret values. The WARP snapshots need no backup: <code>warp acquire</code> rebuilds
+   each one, byte for byte, from the commit <code>config/warp/registry.yaml</code>
+   records.</li>
+</ol>
+<p>Example database backup from the Compose deployment:</p>
+<pre><code class="language-bash">docker compose exec -T db sh -c \
+  'pg_dump --format=custom --no-owner --file=/tmp/loom.dump \
+  --username=&quot;$POSTGRES_USER&quot; &quot;$POSTGRES_DB&quot;'
+docker compose cp db:/tmp/loom.dump ./loom.dump
+</code></pre>
+<p>Archive the media volume or bind-mounted media directory separately, then
+record SHA-256 checksums for both artifacts. Encrypt backups at rest, restrict
+access, retain more than one generation, and copy at least one generation off
+the application host. A scheduler outside Loom should perform this nightly and
+alert on failure.</p>
+<h2 id="restore-drill">Restore drill<a class="headerlink" href="#restore-drill" title="Permanent link">&para;</a></h2>
+<p>Restore into a fresh, isolated deployment—not over a running production
+database:</p>
+<pre><code class="language-bash">docker compose cp ./loom.dump db:/tmp/loom.dump
+docker compose exec -T db sh -c \
+  'pg_restore --clean --if-exists --no-owner \
+  --username=&quot;$POSTGRES_USER&quot; --dbname=&quot;$POSTGRES_DB&quot; /tmp/loom.dump'
+python manage.py migrate
+python manage.py check --deploy --settings=loom.settings.prod
+</code></pre>
+<p>Restore the matching media archive, then verify that <code>/health/ready/</code> succeeds,
+an uploaded PDF opens, <code>warp verify --all</code> passes, and a representative
+annotation's check runs and its StatementSet exports. Perform and document a restore drill before the first
+Evidence Jam and at least quarterly thereafter.</p>
+<h2 id="upgrades-and-rollback">Upgrades and rollback<a class="headerlink" href="#upgrades-and-rollback" title="Permanent link">&para;</a></h2>
+<p>Upgrading from a CAMO release to WARP-only Loom drops CAMO-era data and has
+its own procedure: follow <a href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>.</p>
+<ol>
+<li>Back up PostgreSQL and media.</li>
+<li>Record the current image tag or Git revision.</li>
+<li>Review <code>CHANGELOG.md</code>, especially data migrations and configuration changes.</li>
+<li>Deploy the new revision and run migrations once.</li>
+<li>Run <code>python manage.py warp verify --all</code>, and restart the worker so it
+   runs the new code.</li>
+<li>Verify readiness, login, document access, annotation save, a check in the
+   worker, and export.</li>
+</ol>
+<p>A code upgrade never moves a project to another WARP release; approving a
+release (<a href="../admin-guide/#approving-a-new-release">site administration</a>) and
+moving a project to it
+(<a href="../user-guide/project-admin/#the-warp-release">Run a project</a>) are separate
+steps.</p>
+<p>Application rollback is safe only when the previous release understands the
+new database schema. Prefer a forward fix after irreversible migrations; if a
+database rollback is required, restore the matching database and media backup
+as a pair.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../user-guide/glossary/" class="btn btn-neutral float-left" title="Glossary"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../admin-guide/" class="btn btn-neutral float-right" title="Site administration">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../user-guide/glossary/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../admin-guide/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

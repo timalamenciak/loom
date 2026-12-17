@@ -130,7 +130,7 @@ def run(*args, **kwargs):
 def test_prompt_file_parses_and_describes_atomic_extraction():
     prompts = warp_prompts.load()
     stage = prompts.stage("extract")
-    assert prompts.version == "warp-mode/6" and stage.stage_version == "warp-mode/6#extract"
+    assert prompts.version == "warp-mode/7" and stage.stage_version == "warp-mode/7#extract"
     for word in ("CausalStatement", "StatementSet", "predicate_qualifiers", "WARP", "CAMO"):
         assert word not in stage.system
     assert set(stage.schema["properties"]["findings"]["items"]["properties"]["kind"]["enum"]) == set(wx.KINDS)
@@ -201,7 +201,7 @@ def test_every_category_reaches_review_with_its_quotation(warp_070_schema):
     assert [f["finding_id"] for f in findings] == [f"f{i}" for i in range(1, len(FINDINGS) + 1)]
     coverage = result["extraction"]["coverage"]
     assert coverage["by_topic"]["implementation"] == 1
-    assert result["extraction"]["prompt_version"] == "warp-mode/6#extract"
+    assert result["extraction"]["prompt_version"] == "warp-mode/7#extract"
 
 
 def test_methods_passages_are_kept_and_placed_in_methods(warp_070_schema):

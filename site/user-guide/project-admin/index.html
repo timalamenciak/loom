@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Run a project - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Run a project";
+        var mkdocs_page_input_path = "user-guide\\project-admin.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Run a project</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#who-can-do-what">Who can do what</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-projects-workflow">The project's workflow</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-project-page">The project page</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#add-documents">Add documents</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#members">Members</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#assign-documents">Assign documents</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-interstitial-workflow">The interstitial workflow</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-warp-release">The WARP release</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#review">Review</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#time-on-task">Time on task</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#rename-or-delete-the-project">Rename or delete the project</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">User guide</li>
+      <li class="breadcrumb-item active">Run a project</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="run-a-project">Run a project<a class="headerlink" href="#run-a-project" title="Permanent link">&para;</a></h1>
+<p><em>For project </em><em>admins</em><em>, and for the project's </em><em>owner</em><em> (the person who
+created it). Site-wide setup (WARP releases, model endpoints, the worker) is
+in the technical <a href="../../admin-guide/">site administration</a> guide.</em></p>
+<h2 id="who-can-do-what">Who can do what<a class="headerlink" href="#who-can-do-what" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Annotator</strong></td>
+<td>Annotate the documents assigned to them, mark their statements complete, and submit</td>
+</tr>
+<tr>
+<td><strong>Reviewer</strong></td>
+<td>Everything an annotator can, plus see every annotation in the project, move statements to reviewed and gold or back to draft, and mark assignments reviewed or return them</td>
+</tr>
+<tr>
+<td><strong>Admin</strong></td>
+<td>Everything a reviewer can, plus add documents and members, assign work and download the time-on-task report</td>
+</tr>
+<tr>
+<td><strong>Owner</strong></td>
+<td>The admin who created the project. Only the owner (or a site admin) can change the project's settings: its name, its workflow, the interstitial workflow's options, its WARP release, and deleting it</td>
+</tr>
+</tbody>
+</table>
+<p>Roles belong to one project: someone can be an admin in one project and an
+annotator in another. Anyone with an account can create a project
+(<strong>Projects → + New project</strong>) and becomes its owner. A new project uses the
+default WARP release, and the workflow you choose when you create it.</p>
+<h2 id="the-projects-workflow">The project's workflow<a class="headerlink" href="#the-projects-workflow" title="Permanent link">&para;</a></h2>
+<p>Every document in a project is annotated in one <strong>workflow</strong>: <strong>Manual WARP
+annotation</strong> (select passages and fill in WARP forms) or <strong>Interstitial
+sentences</strong> (check sentences and statements a model proposes). New projects
+use manual annotation unless the owner chooses otherwise. The owner can change
+it under <strong>Settings → Workflow</strong> until work starts: the change moves every
+assignment to the new workflow. Once anyone has opened an assignment, the
+workflow is locked, so no work is left in a workflow it cannot be opened in.</p>
+<h2 id="the-project-page">The project page<a class="headerlink" href="#the-project-page" title="Permanent link">&para;</a></h2>
+<p>As an admin, the project page is your dashboard.</p>
+<p><strong>Stages.</strong> The bar at the top shows every document by stage, and the buttons
+beneath it filter the list:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Needs review</strong></td>
+<td>At least one annotator has submitted</td>
+</tr>
+<tr>
+<td><strong>In progress</strong></td>
+<td>Assigned, and nobody's work is waiting for review</td>
+</tr>
+<tr>
+<td><strong>Unassigned</strong></td>
+<td>Nobody is assigned yet</td>
+</tr>
+<tr>
+<td><strong>Reviewed</strong></td>
+<td>Every assignment has been reviewed</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Search and filter.</strong> Search by title, author or annotator, or choose one
+annotator under <strong>Everyone</strong>. The page address keeps your filters, so you can
+bookmark or share a filtered view. <strong>Clear filters</strong> shows everything again.</p>
+<p><strong>The list.</strong> For each document: its title, authors and year; the text
+available (<strong>PDF</strong>, <strong>Abstract</strong>, or <strong>Attach PDF</strong> when there is none); each
+annotator with their status (a <strong>sentences</strong> tag marks the interstitial
+workflow, <strong>⚠ flagged</strong> a submission with unfinished work); total active time;
+and the last activity. Each annotator's name links to their work for review.
+<strong>Review</strong> opens the manual review page and <strong>Assign</strong> the assignment page.</p>
+<p>The buttons at the top right are <strong>Add documents</strong>, <strong>Members</strong>, <strong>Download</strong>
+and, for the owner, <strong>Settings</strong>.</p>
+<h2 id="add-documents">Add documents<a class="headerlink" href="#add-documents" title="Permanent link">&para;</a></h2>
+<p>Under <strong>Add documents</strong>:</p>
+<ul>
+<li><strong>RIS with PDFs</strong>: a ZIP of one RIS file and its PDFs. The quickest way to
+  load a reference manager's export with full text.</li>
+<li><strong>RIS records only</strong>: the bibliographic records; attach PDFs later. RIS
+  files from Zotero, Mendeley, PubMed, Web of Science and similar work.</li>
+<li><strong>Single PDF</strong>: one paper. Leave the title blank to use the file name.</li>
+</ul>
+<p>Every PDF is converted for annotation in the background; annotators see
+"Preparing the paper's text…" until it is ready. After a <strong>Single PDF</strong> is
+converted, Loom looks the article up in Crossref and, if Crossref recognises
+it, replaces the title, authors, year, journal and DOI with Crossref's record.
+Documents imported from RIS keep their records.</p>
+<p>A document without a PDF can be annotated only on its abstract, in the manual
+workflow. Use <strong>Attach PDF</strong>, on the list or on the document's page, to add
+the full text.</p>
+<h2 id="members">Members<a class="headerlink" href="#members" title="Permanent link">&para;</a></h2>
+<p><strong>Members</strong> lists everyone in the project with their role.</p>
+<ul>
+<li><strong>Add a member</strong> by username, with a role.</li>
+<li>To change someone's role, choose the new value and select <strong>Save</strong> on their
+  row.</li>
+<li><strong>Remove</strong> takes someone out of the project. You cannot remove yourself or
+  the owner, who is always an admin.</li>
+</ul>
+<h2 id="assign-documents">Assign documents<a class="headerlink" href="#assign-documents" title="Permanent link">&para;</a></h2>
+<p><strong>Several documents at once.</strong> Tick documents in the list (the box in the
+header ticks every document shown). A bar appears at the bottom: tick the
+people under <strong>Assign to</strong>, and select <strong>Assign</strong>. Every assignment uses the
+project's workflow. Loom reports how
+many assignments it created, leaves existing ones unchanged, and lists any it
+refused, for example an interstitial assignment of a document without a PDF.</p>
+<p><strong>One document.</strong> <strong>Assign</strong> on a document's row opens a page listing who is
+already assigned. Tick the people to add and select <strong>Assign</strong>.</p>
+<p>Assign two or more people to one document to compare their annotations on
+the review page. Each makes their own annotation of the same text.</p>
+<p>An assignment can be removed (<strong>Remove</strong>, on the document's page or the
+assignment page) only while it is still <strong>Assigned</strong>, before the annotator has
+opened it. After that, the work is kept.</p>
+<h2 id="the-interstitial-workflow">The interstitial workflow<a class="headerlink" href="#the-interstitial-workflow" title="Permanent link">&para;</a></h2>
+<p>A project uses it when the owner chooses <strong>Interstitial sentences</strong> under
+<strong>Settings → Workflow</strong>. Its options are under <strong>Settings → Interstitial
+sentences</strong>:</p>
+<ul>
+<li><strong>Pipeline</strong>: two optional parts. <strong>LLM-as-a-judge</strong> has a second model
+  read each sentence against its passage, and each annotation against its
+  sentence, and give advice the annotator may accept or set aside.
+  <strong>Controlled natural language</strong> has the model also write each sentence in a
+  controlled grammar, for research. Neither changes what an annotator verifies
+  or accepts. A change applies to the next step run on every paper, including
+  papers already open.</li>
+<li><strong>Defaults for new papers</strong>: the <strong>Default predicate group</strong>, the
+  <strong>Sentence generation model</strong>, the <strong>Annotation model</strong> and the <strong>Judge
+  model</strong>. They are applied when an annotator first opens a paper, and the
+  annotator can change them before generating sentences.</li>
+</ul>
+<p>The models offered are the ones a site admin has set up. See
+<a href="../interstitial/">The interstitial sentences workflow</a> for the annotator's
+side.</p>
+<h2 id="the-warp-release">The WARP release<a class="headerlink" href="#the-warp-release" title="Permanent link">&para;</a></h2>
+<p>Each project annotates against one approved WARP release. <strong>Settings → WARP
+release</strong> (owner only) shows the release in use, its predicate groups, and
+every approved release. <strong>Review upgrade</strong> on another release shows what
+moving would do before anything changes:</p>
+<ul>
+<li>what differs between the two releases (predicate groups added or removed,
+  rule versions);</li>
+<li>the manual annotations that move: those still open for editing whose
+  contents all fit the new release. They move with the project and are
+  checked again; their statuses stay;</li>
+<li>the manual annotations that stay, with the reasons: submitted and reviewed
+  work keeps the release it was reviewed on, and an annotation with something
+  the new release refuses stays until that is fixed;</li>
+<li>the interstitial papers, which always keep the release they were made on,
+  and a warning if any use a group the new release lacks or the project's
+  default predicate group disappears.</li>
+</ul>
+<p><strong>Move the project to this release</strong> confirms it. A release marked <strong>not
+acquired here</strong> must first be installed by a site admin.</p>
+<h2 id="review">Review<a class="headerlink" href="#review" title="Permanent link">&para;</a></h2>
+<p>See <a href="../reviewing/">Review submitted work</a>.</p>
+<h2 id="time-on-task">Time on task<a class="headerlink" href="#time-on-task" title="Permanent link">&para;</a></h2>
+<p><strong>Download → Time on task (CSV)</strong> gives, for each document and annotator, the
+number of work sessions, the active seconds and minutes, the seconds the page
+was open, and the workflow. Only active time counts as labour: the timer runs
+while the annotator's tab is visible and they are working, and pauses when
+they are idle or press <strong>Pause timer</strong>.</p>
+<h2 id="rename-or-delete-the-project">Rename or delete the project<a class="headerlink" href="#rename-or-delete-the-project" title="Permanent link">&para;</a></h2>
+<p><strong>Settings → Project</strong> (owner only) changes the name and description. Its
+<strong>Danger zone</strong> deletes the project with all its documents, assignments,
+annotations and work sessions, after you type the project's name. This cannot
+be undone.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../term-gaps/" class="btn btn-neutral float-left" title="Curate term gaps"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../troubleshooting/" class="btn btn-neutral float-right" title="Troubleshooting">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../term-gaps/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../troubleshooting/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

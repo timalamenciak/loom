@@ -26,8 +26,22 @@ check_layers:
 
 # Slots a form shows beside the required ones instead of folding them under
 # "More fields": `slot` or `Class.slot`. WARP renders a statement's claim only
-# once it has a scope, and groups it into a proposition only then.
-prominent: [scope, modality]
+# once it has a scope, and groups it into a proposition only then. Promoting
+# core empirical slots keeps annotators focused on the high-signal fields while
+# keeping explicit-only qualifiers under "More fields".
+prominent:
+  - scope
+  - modality
+  - CausalStatement.causal_language
+  - CausalStatement.comparator
+  - CausalStatement.dose
+  - CausalStatement.dose_level
+  - temporal_extent
+  - hasEvidenceLines
+  - CausalPredicateQualifiers.effect_strength
+  - CausalPredicateQualifiers.causal_direction
+  - CausalPredicateQualifiers.mediation
+  - CausalPredicateQualifiers.moderation
 
 # Supporting collections excluded from the manual annotation sidebar unless
 # the annotation set already holds records in them (critical appraisal and

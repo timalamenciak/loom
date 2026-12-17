@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Upgrading to WARP-only Loom - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Upgrading to WARP-only Loom";
+        var mkdocs_page_input_path = "upgrade-to-warp.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Upgrading to WARP-only Loom</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#1-on-the-last-camo-release">1. On the last CAMO release</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#11-check-that-the-database-is-fully-migrated">1.1 Check that the database is fully migrated</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#12-back-up-the-database-and-media">1.2 Back up the database and media</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#13-dump-the-camo-era-tables-as-json">1.3 Dump the CAMO-era tables as JSON</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#14-write-the-readable-archive">1.4 Write the readable archive</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#2-deploy-the-warp-only-release">2. Deploy the WARP-only release</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#rolling-back">Rolling back</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">Upgrading to WARP-only Loom</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="upgrading-to-warp-only-loom">Upgrading to WARP-only Loom<a class="headerlink" href="#upgrading-to-warp-only-loom" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for whoever runs an instance that predates
+WARP-only Loom. A new instance does not need it.</em></p>
+<p>Loom is moving from the Causal Mosaic (CAMO) schema to WARP as its only
+schema. The WARP-only release <strong>drops all CAMO-era data</strong>:</p>
+<ul>
+<li>causal graphs, nodes and edges, with their text spans;</li>
+<li>the schema registry (<code>SchemaVersion</code>, UI configs, update checks);</li>
+<li>the local ontology index;</li>
+<li>LLM proposals and few-shot examples;</li>
+<li>interstitial papers saved in the legacy CAMO format.</li>
+</ul>
+<p>Interstitial papers in the WARP format are kept, as are projects, documents,
+PDFs, memberships, the audit log and the time-on-task records (<code>WorkSession</code>).
+LLM endpoints move to the interstitial app with their settings intact.</p>
+<p>Graph-annotation assignments are kept, renamed to the <em>manual</em> workflow, and
+set back to <em>assigned</em>. Their previous status is written to the audit log.</p>
+<p>Nothing is converted from CAMO to WARP. Archive everything first, as below.</p>
+<h2 id="1-on-the-last-camo-release">1. On the last CAMO release<a class="headerlink" href="#1-on-the-last-camo-release" title="Permanent link">&para;</a></h2>
+<p>Run every step on the release tagged <code>camo-final</code>, before deploying anything
+newer. The examples use the Compose deployment; outside Docker, drop the
+<code>docker compose exec -T web</code> prefix.</p>
+<h3 id="11-check-that-the-database-is-fully-migrated">1.1 Check that the database is fully migrated<a class="headerlink" href="#11-check-that-the-database-is-fully-migrated" title="Permanent link">&para;</a></h3>
+<p>The WARP-only release squashes the old migrations. Django can only apply the
+squash to a database that has every old migration applied.</p>
+<pre><code class="language-bash">docker compose exec -T web python manage.py migrate
+docker compose exec -T web python manage.py showmigrations | grep '\[ \]'
+</code></pre>
+<p>The second command must print nothing. If it lists a migration, stop and
+investigate before going further.</p>
+<h3 id="12-back-up-the-database-and-media">1.2 Back up the database and media<a class="headerlink" href="#12-back-up-the-database-and-media" title="Permanent link">&para;</a></h3>
+<p>This is the real safety net: it restores the old deployment exactly.</p>
+<pre><code class="language-bash">docker compose exec -T db sh -c \
+  'pg_dump --format=custom --no-owner --file=/tmp/loom-camo-final.dump \
+  --username=&quot;$POSTGRES_USER&quot; &quot;$POSTGRES_DB&quot;'
+docker compose cp db:/tmp/loom-camo-final.dump ./loom-camo-final.dump
+docker compose cp web:/opt/loom/media ./loom-camo-final-media
+sha256sum loom-camo-final.dump &gt; loom-camo-final.sha256
+</code></pre>
+<h3 id="13-dump-the-camo-era-tables-as-json">1.3 Dump the CAMO-era tables as JSON<a class="headerlink" href="#13-dump-the-camo-era-tables-as-json" title="Permanent link">&para;</a></h3>
+<p><code>dumpdata</code> gives a database-independent copy of the rows. The <code>llm</code> dump
+includes LLM endpoint API keys: store the file as a secret.</p>
+<pre><code class="language-bash">docker compose exec -T web python manage.py dumpdata \
+  annotation schemas llm documents projects audit interstitial \
+  --natural-foreign --natural-primary --indent 2 -o /tmp/loom-data.json
+docker compose exec -T web python manage.py dumpdata ontology \
+  --exclude ontology.OntologyTerm --indent 2 -o /tmp/loom-ontology.json
+docker compose cp web:/tmp/loom-data.json ./camo-archive-json/loom-data.json
+docker compose cp web:/tmp/loom-ontology.json ./camo-archive-json/loom-ontology.json
+</code></pre>
+<p><code>ontology.OntologyTerm</code> is left out: the term index is large and can be
+regenerated from the ontology sources.</p>
+<h3 id="14-write-the-readable-archive">1.4 Write the readable archive<a class="headerlink" href="#14-write-the-readable-archive" title="Permanent link">&para;</a></h3>
+<p><code>dump_camo_archive</code> exists only on <code>camo-final</code>: the WARP-only release removed
+it with the rest of CAMO. It writes every graph as CAMO YAML, every schema version, and
+every legacy interstitial paper with its working files. It does not validate:
+a graph that no longer fits its schema is archived as it is. <code>export_graph</code>
+can't be used for this, because it refuses invalid graphs.</p>
+<pre><code class="language-bash">docker compose exec -T web python manage.py dump_camo_archive /tmp/camo-archive
+docker compose cp web:/tmp/camo-archive ./camo-archive
+</code></pre>
+<p>The archive has this layout:</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graphs/&lt;project&gt;/graph-&lt;pk&gt;.yaml</code></td>
+<td>The graph as <code>export_graph</code> would write it, without provenance, plus a <code>_loom</code> block: annotator, document, schema version, each edge's status and origin.</td>
+</tr>
+<tr>
+<td><code>schemas/camo-&lt;version&gt;-&lt;pk&gt;.yaml</code></td>
+<td>The LinkML text of every loaded schema version.</td>
+</tr>
+<tr>
+<td><code>interstitial-legacy/&lt;id&gt;/state.json</code></td>
+<td>A legacy CAMO interstitial paper's stored review state.</td>
+</tr>
+<tr>
+<td><code>interstitial-legacy/&lt;id&gt;/files/</code></td>
+<td>The paper's working directory: PDF copy, conversions, caches.</td>
+</tr>
+<tr>
+<td><code>errors.json</code></td>
+<td>Anything that could not be archived, and why.</td>
+</tr>
+<tr>
+<td><code>manifest.json</code></td>
+<td>Counts, the Loom version, and the SHA-256 of every file.</td>
+</tr>
+</tbody>
+</table>
+<p>Check <code>errors.json</code> and the counts in <code>manifest.json</code> before you continue. Use
+<code>--skip-media</code> to leave out the working files.</p>
+<p>If <code>dump_camo_archive</code> is unavailable, this loop writes the graphs alone:</p>
+<pre><code class="language-bash">docker compose exec -T web python manage.py shell -c &quot;
+import os, yaml
+from apps.annotation.models import CausalGraph
+from apps.export.serializer import serialize_graph
+os.makedirs('/tmp/camo-graphs', exist_ok=True)
+for g in CausalGraph.objects.select_related('document', 'annotator', 'schema_version'):
+    try:
+        d = serialize_graph(g)
+        d['_loom'] = {'graph_pk': g.pk, 'document': g.document.title,
+                      'annotator': g.annotator.username,
+                      'schema': g.schema_version.version}
+        with open(f'/tmp/camo-graphs/graph-{g.pk}.yaml', 'w') as f:
+            f.write(yaml.safe_dump(d, allow_unicode=True, sort_keys=False))
+    except Exception as e:
+        print('FAILED', g.pk, e)
+&quot;
+docker compose cp web:/tmp/camo-graphs ./camo-graphs
+</code></pre>
+<h2 id="2-deploy-the-warp-only-release">2. Deploy the WARP-only release<a class="headerlink" href="#2-deploy-the-warp-only-release" title="Permanent link">&para;</a></h2>
+<p>The release replaces each app's old migrations with one squashed migration.
+If the database stopped partway through the old ones, <code>migrate</code> stops with
+error <code>projects.E001</code>, naming the migrations it lacks: go back to step 1.1.</p>
+<p>The migrations that drop CAMO data refuse to run while CAMO tables still hold
+rows, unless you confirm that the data is archived:</p>
+<pre><code class="language-bash">docker compose exec -T web env LOOM_CAMO_DATA_ARCHIVED=1 python manage.py migrate
+docker compose exec -T web python manage.py remove_stale_contenttypes --include-stale-apps
+</code></pre>
+<p>Then:</p>
+<ol>
+<li>Acquire and approve the WARP release the deployment will use; see
+   <a href="../admin-guide/#warp-releases">site administration</a>.</li>
+<li>Check that <code>/health/ready/</code> succeeds.</li>
+<li>Check that a WARP interstitial paper still opens.</li>
+<li>Check that former graph assignments now show as <em>manual</em> and <em>assigned</em>.
+   Opening one starts a new WARP annotation of the document once its docling
+   conversion is done (<code>python manage.py convert_documents --project &lt;id&gt;</code>
+   queues the project's documents).</li>
+</ol>
+<p>The Compose files no longer define the <code>ontology-worker</code> service. A container
+left from the old deployment is removed by
+<code>docker compose up -d --remove-orphans</code>.</p>
+<h2 id="rolling-back">Rolling back<a class="headerlink" href="#rolling-back" title="Permanent link">&para;</a></h2>
+<p>The drop is irreversible. To go back, restore the <code>camo-final</code> database dump
+and media directory together into a deployment running <code>camo-final</code>; see
+<a href="../operations/#restore-drill">Operations</a>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../admin-guide/" class="btn btn-neutral float-left" title="Site administration"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../development/" class="btn btn-neutral float-right" title="Development">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../admin-guide/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../development/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

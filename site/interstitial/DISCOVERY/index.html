@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Pattern discovery - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Pattern discovery";
+        var mkdocs_page_input_path = "interstitial\\DISCOVERY.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" >Interstitial workflow</a>
+    <ul class="current">
+                <li class="toctree-l2"><a class="reference internal" href="../">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2 current"><a class="reference internal current" href="#">Pattern discovery</a>
+    <ul class="current">
+    <li class="toctree-l3"><a class="reference internal" href="#contents">Contents</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#what-it-reads">What it reads</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#abstraction-levels">Abstraction levels</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#pattern-families-and-their-statistics">Pattern families and their statistics</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#novelty-structure-against-wording">Novelty: structure against wording</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#saturation-analysis">Saturation analysis</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#automation-opportunity">Automation opportunity</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#exploring-and-labelling-families">Exploring and labelling families</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#exports">Exports</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#assumptions">Assumptions</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#files">Files</a>
+    </li>
+    </ul>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+          <li class="breadcrumb-item">Interstitial workflow</li>
+      <li class="breadcrumb-item active">Pattern discovery</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="pattern-discovery-and-the-saturation-question">Pattern discovery and the saturation question<a class="headerlink" href="#pattern-discovery-and-the-saturation-question" title="Permanent link">&para;</a></h1>
+<p><strong>Semantic extraction saturation is a hypothesis, not a finding.</strong> The question
+is whether the number of genuinely new extraction patterns falls off as an
+annotated corpus grows — and if it does, how much of extraction could be
+formalised into deterministic procedures. This module exists to let that be
+tested. It does not assume the answer, it does not report one, and every result
+it produces carries the caveats that bound what it can support.</p>
+<p>Nothing here calls a model. A label or an explanation for a discovered cluster
+may come from a person or from an LLM — <code>label()</code> records which — but the
+analysis never needs one.</p>
+<h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#what-it-reads">What it reads</a></li>
+<li><a href="#abstraction-levels">Abstraction levels</a></li>
+<li><a href="#pattern-families-and-their-statistics">Pattern families and their statistics</a></li>
+<li><a href="#novelty-structure-against-wording">Novelty: structure against wording</a></li>
+<li><a href="#saturation-analysis">Saturation analysis</a></li>
+<li><a href="#automation-opportunity">Automation opportunity</a></li>
+<li><a href="#exploring-and-labelling-families">Exploring and labelling families</a></li>
+<li><a href="#exports">Exports</a></li>
+<li><a href="#assumptions">Assumptions</a></li>
+<li><a href="#files">Files</a></li>
+</ul>
+<h2 id="what-it-reads">What it reads<a class="headerlink" href="#what-it-reads" title="Permanent link">&para;</a></h2>
+<p>The corpus the earlier phases built: the parallel corpus records, the semantic
+alignments and their transformation operations, the dependency analyses, the
+pattern abstractions and the controlled sentences. One finding is one unit of
+analysis, assembled from all of them.</p>
+<p>Two entry points, and the second is the reproducible one:</p>
+<pre><code class="language-bash">python manage.py interstitial warp_cli discover media/interstitial/papers --out discovery
+</code></pre>
+<pre><code class="language-bash">python manage.py interstitial warp_cli discover --export corpus_2026_11 --out discovery
+</code></pre>
+<p>An analysis run from an exported corpus directory depends on nothing but those
+files and the configuration it records — no application state, no model, no
+network.</p>
+<h2 id="abstraction-levels">Abstraction levels<a class="headerlink" href="#abstraction-levels" title="Permanent link">&para;</a></h2>
+<p>A pattern family is an artefact of the abstraction that produced it. Imposing
+one representation would decide the saturation question in advance, so several
+are reported side by side and none is privileged:</p>
+<table>
+<thead>
+<tr>
+<th>view</th>
+<th>abstraction</th>
+<th>structural</th>
+<th>groups findings by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dependency</code></td>
+<td>grammatical</td>
+<td>yes</td>
+<td>the root's voice and its argument arcs, with words and order abstracted away</td>
+</tr>
+<tr>
+<td><code>semantic_role</code></td>
+<td>semantic</td>
+<td>yes</td>
+<td>which semantic roles are present and how they relate</td>
+</tr>
+<tr>
+<td><code>predicate_family</code></td>
+<td>semantic</td>
+<td>yes</td>
+<td>the normalized predicate family, its direction, whether it claims causation, whether it is a null</td>
+</tr>
+<tr>
+<td><code>operation_sequence</code></td>
+<td>transformation</td>
+<td>yes</td>
+<td>the sequence of transformation operations, role by role</td>
+</tr>
+<tr>
+<td><code>feature_combination</code></td>
+<td>mixed</td>
+<td>yes</td>
+<td>voice, root part of speech, roles present, predicate family, and the negation / modality / conditionality / comparison / coordination flags</td>
+</tr>
+<tr>
+<td><code>pos</code></td>
+<td>grammatical</td>
+<td>yes</td>
+<td>the part-of-speech sequence</td>
+</tr>
+<tr>
+<td><code>lemma</code></td>
+<td>lexical</td>
+<td>no</td>
+<td>the sentence with roles slotted and the rest lemmatized</td>
+</tr>
+<tr>
+<td><code>surface</code></td>
+<td>lexical</td>
+<td>no</td>
+<td>the sentence with roles slotted and every other word verbatim</td>
+</tr>
+<tr>
+<td><code>ontology_constrained</code></td>
+<td>semantic</td>
+<td>no</td>
+<td>the semantic pattern with role fillers replaced by selected ontology terms</td>
+</tr>
+</tbody>
+</table>
+<p>A view that has nothing to read reports no families rather than guessing: with
+no controlled sentences in the corpus, <code>predicate_family</code> is empty.</p>
+<h2 id="pattern-families-and-their-statistics">Pattern families and their statistics<a class="headerlink" href="#pattern-families-and-their-statistics" title="Permanent link">&para;</a></h2>
+<p>Per family, at a configured minimum support:</p>
+<ul>
+<li><strong>occurrences</strong> and <strong>distinct documents</strong>;</li>
+<li><strong>journals</strong> and <strong>ecological domains</strong>, with <code>metadata_available</code> saying
+  whether that metadata existed at all — a journal comes from Crossref, and a
+  domain only from a mapping the user supplies (<code>--domains</code>);</li>
+<li><strong>lexical diversity</strong>: distinct surface patterns, distinct lemma patterns,
+  surface patterns per occurrence, and the type-token ratio of the words inside
+  the role fillers;</li>
+<li><strong>semantic role consistency</strong>: the share of members sharing the most common
+  role set, predicate family and evidence class, and their mean — reported
+  separately because a family can be structurally tight and semantically mixed,
+  which is the thing worth seeing rather than averaging away;</li>
+<li><strong>transformation operation frequencies</strong> and evidence classes;</li>
+<li><strong>validation and correction rates</strong> from the review history;</li>
+<li><strong>problems</strong> carried by its members (alignment guards that fired, controlled
+  sentences that would not parse) and the resulting error rate;</li>
+<li><strong>three representative examples</strong>, each with its sentence, source passages,
+  controlled sentence, roles with their operations, and dependency tree.</li>
+</ul>
+<h2 id="novelty-structure-against-wording">Novelty: structure against wording<a class="headerlink" href="#novelty-structure-against-wording" title="Permanent link">&para;</a></h2>
+<p>A new surface pattern over a dependency structure the corpus has already seen
+is a <strong>lexical variation</strong>, not a discovery. Conflating the two is the easiest
+way to make saturation look impossible, so <code>novelty()</code> classifies every finding
+in document order as <code>novel_structure</code>, <code>lexical_variation</code> or <code>seen</code>, against
+the <code>dependency</code> view as the structural reference.</p>
+<p>This is the module's one modelling decision. It is recorded in every
+configuration under <code>view_definitions</code> and <code>structure_reference</code> so a reader can
+disagree with it and re-run.</p>
+<h2 id="saturation-analysis">Saturation analysis<a class="headerlink" href="#saturation-analysis" title="Permanent link">&para;</a></h2>
+<p>Two curves per view, both seeded and recorded:</p>
+<ul>
+<li><strong>cumulative discovery</strong>: distinct patterns against documents, over many
+  randomised document orderings, reporting the mean, minimum, maximum and
+  standard deviation at each position, plus the new patterns each document
+  brought. One ordering says as much about the order as about the corpus.</li>
+<li><strong>rarefaction</strong>: distinct patterns against subsample size, over repeated
+  subsamples without replacement — the same question without an ordering.</li>
+</ul>
+<p>And comparisons across <strong>sections</strong>, <strong>journals</strong> and <strong>domains</strong>, with
+<code>patterns_per_finding</code> alongside the raw counts, because a group with fewer
+documents shows fewer patterns for that reason alone. A comparison whose
+metadata does not exist reports <code>available: false</code> and why.</p>
+<p>Every curve carries an interpretation note: a falling count of new patterns per
+document is <em>consistent with</em> saturation and does not demonstrate it. Over a
+small corpus the curve is dominated by how much each document happens to
+contain.</p>
+<h2 id="automation-opportunity">Automation opportunity<a class="headerlink" href="#automation-opportunity" title="Permanent link">&para;</a></h2>
+<p>Per family: its frequency and spread, its semantic consistency, its error and
+correction rates, which transformation operations it uses, and a verdict —
+<code>deterministic_candidate</code> — with <code>blocked_by</code> listing every reason it is not
+one. A family is blocked when its alignments declare <code>INFER</code> or <code>GENERALIZE</code>
+(which a deterministic rule cannot reproduce), when they use <code>OTHER</code> (so what
+was done is not described), when its semantic consistency is below the
+configured threshold, when its problem rate is above the configured ceiling, or
+when the view is lexical.</p>
+<p><code>estimated_rule_coverage</code> is <strong>an estimate</strong>, labelled as one in the record
+itself (<code>estimate: true</code>, <code>empirically_validated: false</code>): the share of this
+corpus's findings a family accounts for, which is an upper bound on what one
+rule for it could cover. It is not a measured extraction result. Measuring
+coverage is the rule subsystem's job, against held-out documents.</p>
+<h2 id="exploring-and-labelling-families">Exploring and labelling families<a class="headerlink" href="#exploring-and-labelling-families" title="Permanent link">&para;</a></h2>
+<p>The CLI ranks families by frequency per view and prints representatives
+(<code>--limit</code>, <code>--examples</code>). Researchers can then name and reorganise candidate
+families, with nothing overwritten:</p>
+<pre><code class="language-python">store = discover.load_labels(&quot;labels.json&quot;)
+discover.label(store, &quot;fam:dependency:abc123&quot;, label=&quot;simple directed effect&quot;,
+               by=&quot;A. Reviewer&quot;)                       # agent=&quot;llm&quot; is allowed too
+discover.merge(store, [&quot;fam:...a&quot;, &quot;fam:...b&quot;], into=&quot;fam:...c&quot;, note=&quot;one structure&quot;)
+discover.split(store, &quot;fam:...d&quot;, into=[&quot;fam:...e&quot;, &quot;fam:...f&quot;], note=&quot;two readings&quot;)
+discover.save_labels(&quot;labels.json&quot;, store)
+</code></pre>
+<p>Every operation appends a revision with its time, author and agent kind, and a
+merge or split marks both sides rather than deleting either. <code>--labels</code> reads
+the store back into the CLI listing and the CSV export.</p>
+<h2 id="exports">Exports<a class="headerlink" href="#exports" title="Permanent link">&para;</a></h2>
+<p><code>write()</code> produces a directory: <code>pattern_families.jsonl</code> and <code>.csv</code>,
+<code>examples.jsonl</code>, <code>saturation.jsonl</code> and <code>.csv</code>, <code>novelty.jsonl</code>,
+<code>comparisons.jsonl</code>, <code>automation_assessment.jsonl</code>, plus <code>configuration.json</code>,
+<code>summary.json</code>, <code>manifest.json</code> and a <code>README.md</code> that repeats the caveats
+inside the artefact.</p>
+<h2 id="assumptions">Assumptions<a class="headerlink" href="#assumptions" title="Permanent link">&para;</a></h2>
+<p>Stated here because an analysis whose assumptions are implicit cannot be
+argued with:</p>
+<ol>
+<li><strong>One finding is the unit.</strong> A sentence, not a passage and not a statement.
+   A passage that produced two findings contributes two units.</li>
+<li><strong>A family is a set of findings sharing one key at one view.</strong> Nothing is
+   clustered by similarity; keys match exactly. That makes families
+   reproducible and makes them coarser than a human would draw them.</li>
+<li><strong><code>dependency</code> is the structural reference</strong> for the lexical/structural
+   distinction, and the <code>structural</code> flag on each view is this module's
+   judgement, not a property of language.</li>
+<li><strong>Semantic consistency is measured over whatever annotations exist.</strong> Most
+   of a growing corpus is unreviewed, so a "consistent" family may be
+   consistently wrong, and <code>measured_over</code> says how many of the three measures
+   had anything to measure.</li>
+<li><strong>Documents are identified by content.</strong> The same PDF saved twice is one
+   document, which is right for a saturation curve and will surprise anyone
+   counting paper directories.</li>
+<li><strong>Minimum support, iteration count, seed, consistency threshold and error
+   ceiling are configuration</strong>, recorded with every result, not thresholds with
+   a claim behind them.</li>
+<li><strong>A corpus digest is part of the configuration</strong>, so two analyses can be
+   compared only when they really ran over the same material.</li>
+</ol>
+<h2 id="files">Files<a class="headerlink" href="#files" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>corpus_discover.py</code></td>
+<td>the views, the families and their statistics, novelty, the curves, the comparisons, the assessment, the labelling store and the exports</td>
+</tr>
+<tr>
+<td><code>test_corpus_discover.py</code></td>
+<td>reproducible analytical tests over synthetic multi-document corpora, including the case where one view saturates and another does not</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../PARSING/" class="btn btn-neutral float-left" title="Linguistic analysis"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../CNL/" class="btn btn-neutral float-right" title="Controlled natural language">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../PARSING/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../CNL/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>ecoskos - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "ecoskos";
+        var mkdocs_page_input_path = "ecoskos.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">ecoskos</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#settings">Settings</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#commands">Commands</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#how-values-are-stored">How values are stored</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#exports">Exports</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">ecoskos</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="ecoskos-in-loom">ecoskos in Loom<a class="headerlink" href="#ecoskos-in-loom" title="Permanent link">&para;</a></h1>
+<p>ecoskos is EcoWeaver's vocabulary of prototype terms: terms an ontology does
+not have yet. WARP's own register holds enumerations; ecoskos holds the
+instances outside them. Loom imports ecoskos releases, offers their terms
+where slots are grounded, records the phrases no term fits (gap flags), lets
+curators turn those into requests for new terms, and follows a new release
+back into the annotations. <strong>Loom never mints a term or an IRI</strong>: terms are
+made in the ecoskos repository.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ECOSKOS_VERSION</code></td>
+<td>(empty)</td>
+<td>Pin the active release by version. Empty: the release imported with <code>--activate</code>.</td>
+</tr>
+<tr>
+<td><code>ECOSKOS_MINT_THRESHOLD</code></td>
+<td><code>2</code></td>
+<td>Distinct source documents that make a gap cluster <em>ready</em> for a term.</td>
+</tr>
+<tr>
+<td><code>ECOSKOS_REPO</code></td>
+<td>(empty)</td>
+<td><code>owner/name</code> of the ecoskos repository term requests open issues in.</td>
+</tr>
+<tr>
+<td><code>ECOSKOS_GITHUB_TOKEN</code></td>
+<td>(empty)</td>
+<td>A token that may open issues there (a secret: keep it in the environment). Without it, curators export the batch and open the issues by hand.</td>
+</tr>
+</tbody>
+</table>
+<p>The fields of a term-request issue are in <code>config/ecoskos/new-term.yaml</code>
+(format <code>loom-ecoskos-issue/1</code>), which mirrors the repository's
+<code>.github/ISSUE_TEMPLATE/new-term.yml</code> and the arguments of its
+<code>scripts/ecoskos.py new</code>. Check it against them when they change.</p>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash"># Import a release (loom.json): validate, upsert by IRI, print what changed.
+# With --activate it becomes the active release, and requested terms it
+# mints are grounded at once.
+python manage.py import_ecoskos --source &lt;path-or-URL&gt; --user &lt;user&gt; [--activate] [--dry-run]
+
+# After a release: minted requests, and terms it accepted, deprecated or
+# rejected. A dry run (a report) unless --apply.
+python manage.py ecoskos_sync [--project &lt;id&gt;] [--minted | --replacements] [--apply --user &lt;user&gt;]
+python manage.py ecoskos_sync --revert &lt;run&gt; --user &lt;user&gt;
+
+# Placeholders stored before WARP declared ecoskos: written as CURIEs, where
+# they now fit. A dry run (a report, with why each one stays) unless --apply;
+# undone with --revert like a replacement run.
+python manage.py ecoskos_sync --curies [--project &lt;id&gt;] [--apply --user &lt;user&gt;]
+
+# Values stored before gap flags existed (plain text, TODO:label) become flags.
+python manage.py convert_legacy_gaps [--apply | --revert] [--user &lt;user&gt;]
+</code></pre>
+<h2 id="how-values-are-stored">How values are stored<a class="headerlink" href="#how-values-are-stored" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A prototype term sits in a slot as its CURIE, <code>ecoskos:NNNNNNN</code>, where the
+  annotation's WARP release declares the <code>ecoskos:</code> prefix and the slot takes
+  it (WARP 711ae33 and later: every node template variable except taxa and
+  assemblage membership). Everywhere else (statement slots, taxa, releases
+  before the prefix) it sits as <code>TODO:ecoskos-NNNNNNN</code>, a placeholder WARP
+  accepts. Either way its IRI and the release it was chosen from are recorded
+  among the annotation's chosen terms.</li>
+<li><code>ecoskos_sync --curies</code> rewrites placeholders stored earlier as CURIEs
+  where they now fit, in the manual workflow. It changes notation only: the
+  IRI is the same, so statements keep their status; their checks are run
+  again, and a rewrite that would make a passing statement fail is not made.
+  Each rewrite is audited (<code>annotation.node.renotate</code>, <code>ecoskos.curies.apply</code>)
+  and the run keeps every slot before and after, the IRI and the ecoskos
+  release the term was chosen from, so <code>--revert</code> puts them back. Interstitial
+  sentences keep their placeholders (a rewrite would need accepting again);
+  choosing the term again in the review writes the CURIE.</li>
+<li>A flagged slot holds <code>TODO:gap-&lt;key&gt;</code>, pointing at its <code>GapFlag</code>. A
+  statement holding one is <em>partially grounded</em>: a label, not a status; it
+  can still be completed.</li>
+</ul>
+<h2 id="exports">Exports<a class="headerlink" href="#exports" title="Permanent link">&para;</a></h2>
+<p>A StatementSet export writes prototype terms as stored. WARP's StatementSet
+has no prefix map or JSON-LD context, so the file starts with comment lines
+giving the ecoskos release, the prefix
+(<code>ecoskos: &lt;https://w3id.org/ecoskos/ECOSKOS_&gt;</code>) and whether the WARP release
+declares it, and each term's IRI; the export's audit event records the same
+(<code>ecoskos_prefix</code>, <code>ecoskos_prefix_declared</code>, <code>ecoskos_terms</code>). Statements with unresolved term gaps
+are left out and counted; <code>?unresolved=1</code> includes them with their
+placeholders, for review. <code>?replacements=1</code> writes a term the release
+accepted or deprecated as the end of its replacement chain, keeping the
+original IRI in the header and the audit event. A gap a curator kept as text
+is written as its phrase.</p>
+<p>See also <a href="../user-guide/term-gaps/">Curating term gaps</a>.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../data-model/" class="btn btn-neutral float-left" title="Data model"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../interstitial/" class="btn btn-neutral float-right" title="Overview">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../data-model/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../interstitial/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

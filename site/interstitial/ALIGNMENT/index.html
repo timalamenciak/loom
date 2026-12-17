@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Semantic alignments - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Semantic alignments";
+        var mkdocs_page_input_path = "interstitial\\ALIGNMENT.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" >Interstitial workflow</a>
+    <ul class="current">
+                <li class="toctree-l2"><a class="reference internal" href="../">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2 current"><a class="reference internal current" href="#">Semantic alignments</a>
+    <ul class="current">
+    <li class="toctree-l3"><a class="reference internal" href="#contents">Contents</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#what-an-alignment-is">What an alignment is</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#semantic-roles">Semantic roles</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#transformation-operations">Transformation operations</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#explication-versus-inference">Explication versus inference</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#what-is-checked-and-how">What is checked, and how</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#validation-status">Validation status</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#running-it">Running it</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#inspecting-alignments">Inspecting alignments</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#export">Export</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#files">Files</a>
+    </li>
+    </ul>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+          <li class="breadcrumb-item">Interstitial workflow</li>
+      <li class="breadcrumb-item active">Semantic alignments</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="semantic-alignments">Semantic alignments<a class="headerlink" href="#semantic-alignments" title="Permanent link">&para;</a></h1>
+<p>A parallel corpus record says <em>that</em> an interstitial sentence was written from a
+passage (<a href="../CORPUS/">CORPUS.md</a>). An alignment says <em>how</em>: for each semantic
+role the sentence carries, which exact characters of the article became which
+exact characters of the sentence, and what was done to them on the way.</p>
+<p>This is the training signal for replacing LLM extraction with deterministic
+linguistic and semantic methods. A rule induction or program synthesis system
+cannot learn much from "this sentence came from this paragraph". It can learn
+from "this clause is a COPY of these 31 characters, that noun phrase is a
+RESOLVE_COREFERENCE of a pronoun and an antecedent two sentences earlier, and
+this adverb is an INFER with no source at all".</p>
+<h2 id="contents">Contents<a class="headerlink" href="#contents" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="#what-an-alignment-is">What an alignment is</a></li>
+<li><a href="#semantic-roles">Semantic roles</a></li>
+<li><a href="#transformation-operations">Transformation operations</a></li>
+<li><a href="#explication-versus-inference">Explication versus inference</a></li>
+<li><a href="#what-is-checked-and-how">What is checked, and how</a></li>
+<li><a href="#validation-status">Validation status</a></li>
+<li><a href="#running-it">Running it</a></li>
+<li><a href="#inspecting-alignments">Inspecting alignments</a></li>
+<li><a href="#export">Export</a></li>
+<li><a href="#files">Files</a></li>
+</ul>
+<h2 id="what-an-alignment-is">What an alignment is<a class="headerlink" href="#what-an-alignment-is" title="Permanent link">&para;</a></h2>
+<p>One record per semantic role per sentence, versioned <code>corpus-alignment-record/1</code>
+inside an envelope versioned <code>corpus-alignment/1</code>:</p>
+<pre><code class="language-yaml">alignment_id: algn:7b19c4e2f1a0d3c8     # derived from the sentence, role and spans
+sentence_id: isent:4c7190ab2f31de55
+finding_id: f1
+role: source_entity
+source_spans:                            # the article's own characters
+  - quotation: Planting Ammophila breviligulata      # as the model wrote it
+    text: Planting Ammophila breviligulata           # as the article has it
+    start: 11224
+    end: 11256
+    passage_id: txt:4c71af90b2e1d7a3@11224-11256
+    text_id: txt:4c71af90b2e1d7a3
+    resolution: {mode: exact, ratio: 1.0, verbatim: true, in_source_window: true}
+    section_id: txt:4c71af90b2e1d7a3/s6
+    section: results
+    paragraph_id: txt:4c71af90b2e1d7a3/s6/p2
+    sentence_ids: [txt:4c71af90b2e1d7a3/s6/p2/t0]
+sentence_spans:                          # the normalized side: the sentence
+  - quotation: Planting Ammophila breviligulata
+    text: Planting Ammophila breviligulata
+    start: 0
+    end: 32
+    resolution: {mode: exact, ratio: 1.0}
+normalized_text: interstitial_sentence
+operations: [COPY]
+evidence_class: copied
+implicit: false
+implicit_reason: null
+note: null
+proposed_by: llm
+status: valid
+problems: []
+</code></pre>
+<p>The <strong>normalized side</strong> is the interstitial sentence itself: <code>sentence_spans[]</code>
+<code>start</code> and <code>end</code> are character offsets into that sentence's <code>sentence</code> field.
+The <strong>source side</strong> is the canonical document text, so <code>source_spans[]</code> offsets
+and <code>passage_id</code> resolve exactly as any other passage of the corpus does.</p>
+<p>Three properties hold by construction:</p>
+<ul>
+<li><strong>Multiple, non-contiguous source spans</strong>, including spans from different
+  sentences of the article. A resolved pronoun cites both the pronoun and its
+  antecedent; a treatment named in the methods and a result in the results
+  section are two spans of one alignment.</li>
+<li><strong>Implicit components are declared, not invented.</strong> A role the sentence
+  carries that the article does not state anywhere gets <code>implicit: true</code>, no
+  source spans, and a reason. No span is ever fabricated to fill a role.</li>
+<li><strong>Offsets are computed, never asked for.</strong> The model returns quotations; the
+  tool finds them. It is not asked to count characters, because it cannot.</li>
+</ul>
+<h2 id="semantic-roles">Semantic roles<a class="headerlink" href="#semantic-roles" title="Permanent link">&para;</a></h2>
+<p>Each role is a question about the sentence. A sentence answers some and not
+others, and a role it does not carry simply has no alignment — which is itself
+information, and is listed in the envelope's <code>roles_absent</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source_entity</code></td>
+<td>the source entity or influencing factor: what acts, is applied, varies or is present</td>
+</tr>
+<tr>
+<td><code>target_entity</code></td>
+<td>the target entity or affected attribute: what is acted on, measured or changed</td>
+</tr>
+<tr>
+<td><code>predicate</code></td>
+<td>the relationship itself: the verb or nominalisation joining source and target</td>
+</tr>
+<tr>
+<td><code>direction</code></td>
+<td>the direction of change: increase, decrease, no change, or a comparative</td>
+</tr>
+<tr>
+<td><code>modality</code></td>
+<td>modality and uncertainty: hedges, epistemic verbs, confidence or its absence</td>
+</tr>
+<tr>
+<td><code>negation</code></td>
+<td>negation: what the sentence denies, and the words that deny it</td>
+</tr>
+<tr>
+<td><code>conditionality</code></td>
+<td>the conditions, qualifications or scope restrictions the claim holds under</td>
+</tr>
+<tr>
+<td><code>spatial_context</code></td>
+<td>sites, regions, coordinates, habitats, depths</td>
+</tr>
+<tr>
+<td><code>temporal_context</code></td>
+<td>dates, seasons, durations, lags, study periods</td>
+</tr>
+<tr>
+<td><code>population_context</code></td>
+<td>taxa, life stages, cohorts, communities</td>
+</tr>
+<tr>
+<td><code>experimental_context</code></td>
+<td>treatments, designs, controls, comparators, ambient conditions</td>
+</tr>
+<tr>
+<td><code>attribution</code></td>
+<td>whose finding it is: these authors' data, their claim, or a cited work</td>
+</tr>
+<tr>
+<td><code>quantity</code></td>
+<td>values, units, intervals, statistics, sample sizes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="transformation-operations">Transformation operations<a class="headerlink" href="#transformation-operations" title="Permanent link">&para;</a></h2>
+<p>A controlled vocabulary. Several may apply to one alignment, and the one that
+makes the weakest claim about the source decides the alignment's
+<code>evidence_class</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Evidence</th>
+<th>Intended use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>COPY</code></td>
+<td>copied</td>
+<td>The sentence uses the article's own words for this role, unchanged apart from whitespace. The safest label and the most useful one: a COPY is a deterministic rule waiting to be read off.</td>
+</tr>
+<tr>
+<td><code>NORMALIZE</code></td>
+<td>copied</td>
+<td>The same words in a regularised surface form: inflection, capitalisation, number formatting, unit spelling, a symbol written out. Nothing is added and nothing is decided.</td>
+</tr>
+<tr>
+<td><code>REMOVE_DISCOURSE</code></td>
+<td>copied</td>
+<td>Discourse material around the claim is dropped — "Interestingly,", "As shown in Fig. 3,", "In contrast," — with the claim itself untouched. Dropping a hedge is never this; that is a modality change.</td>
+</tr>
+<tr>
+<td><code>REORDER</code></td>
+<td>copied</td>
+<td>The same material in a different order, including a passive turned active or a clause moved. Use it on the roles whose words moved, so a syntactic transformation is visible as one.</td>
+</tr>
+<tr>
+<td><code>RESOLVE_COREFERENCE</code></td>
+<td>explicated</td>
+<td>A pronoun, demonstrative or elliptical reference is replaced by its antecedent <strong>as the article states it</strong>. The antecedent is itself a source span, usually in another sentence; give both spans.</td>
+</tr>
+<tr>
+<td><code>RESOLVE_ABBREVIATION</code></td>
+<td>explicated</td>
+<td>An abbreviation, acronym, code or symbol is replaced by the expansion the article gives. Include the span where the article defines it when there is one.</td>
+</tr>
+<tr>
+<td><code>SPLIT</code></td>
+<td>copied</td>
+<td>One source statement was divided and this sentence carries one part of it. The other parts are other findings.</td>
+</tr>
+<tr>
+<td><code>MERGE</code></td>
+<td>copied</td>
+<td>Material from several source spans was brought together into this role — a treatment named in the methods with a result in the results section.</td>
+</tr>
+<tr>
+<td><code>EXPLICITATE</code></td>
+<td>explicated</td>
+<td>Something the article states elsewhere, or states implicitly in a way the text settles, is made explicit: the units of a bare number, the comparator of "higher", the site of "the plots". It must be recoverable from the source spans given; if it is not, it is <code>INFER</code>.</td>
+</tr>
+<tr>
+<td><code>PRESERVE_MODALITY</code></td>
+<td>copied</td>
+<td>The article's hedging or certainty is deliberately carried over unchanged. Used on the modality role so that keeping uncertainty is recorded as a decision rather than looking like an accident.</td>
+</tr>
+<tr>
+<td><code>GENERALIZE</code></td>
+<td>inferred</td>
+<td>The sentence states something broader than the source span: a species becomes a genus, one site becomes a habitat, one season becomes a rule. Always inference, never explication, and always worth a person's look.</td>
+</tr>
+<tr>
+<td><code>INFER</code></td>
+<td>inferred</td>
+<td>The sentence asserts something the source spans do not state, including a causal reading of an association, a direction the text does not give, or a confidence the authors did not express. Declaring it is honest; it does not make it supported.</td>
+</tr>
+<tr>
+<td><code>OTHER</code></td>
+<td>unclassified</td>
+<td>A transformation none of the above describes. Say what it was in <code>note</code>; it is a candidate for a new operation rather than a catch-all to hide in.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="explication-versus-inference">Explication versus inference<a class="headerlink" href="#explication-versus-inference" title="Permanent link">&para;</a></h2>
+<p>The distinction is the point of the layer, so it is carried in the data rather
+than left to a reader's judgement:</p>
+<ul>
+<li><strong><code>copied</code></strong> — the sentence uses the article's words.</li>
+<li><strong><code>explicated</code></strong> — the sentence says something the article's own text settles:
+  the antecedent of a pronoun, the expansion of an abbreviation, the unit of a
+  number. Supported.</li>
+<li><strong><code>inferred</code></strong> — the sentence asserts more than the source spans state. Not
+  supported, however reasonable.</li>
+<li><strong><code>unclassified</code></strong> — <code>OTHER</code>, which needs a person to name what happened.</li>
+</ul>
+<p>An alignment that both copies and infers is <code>inferred</code>: the inference is the
+part that has to be checked, and averaging it away would be exactly the failure
+this layer exists to prevent. <code>inference_used</code> on the envelope and
+<code>sentences_with_inference</code> in the export manifest make the inferring records
+filterable in one step.</p>
+<p>The four moves the brief forbids doing silently each have a deterministic check
+of their own, and none of them can be cleared by a label alone — see below.</p>
+<h2 id="what-is-checked-and-how">What is checked, and how<a class="headerlink" href="#what-is-checked-and-how" title="Permanent link">&para;</a></h2>
+<p>Labels are proposals about the model's own work. The checks are what the two
+texts actually show. They run on every alignment, with no model call.</p>
+<p><strong>Per alignment:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>source quotation located</td>
+<td>a quotation that is not in the article at all (<code>source_span_not_in_article</code>), or matched only fuzzily (<code>source_span_inexact</code>)</td>
+</tr>
+<tr>
+<td>quoted from what was shown</td>
+<td>a quotation found elsewhere in the paper than the stretch supplied for that finding (<code>outside_source_window</code>)</td>
+</tr>
+<tr>
+<td>sentence quotation located</td>
+<td>a "quotation" of the sentence that is not in it (<code>sentence_span_not_in_sentence</code>)</td>
+</tr>
+<tr>
+<td>one side at least</td>
+<td>an alignment that aligns nothing (<code>no_span</code>); a source span with nothing in the sentence is kept and marked (<code>nothing_in_the_sentence</code>), because a dropped hedge is a real alignment</td>
+</tr>
+<tr>
+<td>implicit consistency</td>
+<td><code>implicit</code> with a source span (<code>implicit_with_source_span</code>), or without a reason (<code>implicit_without_reason</code>)</td>
+</tr>
+<tr>
+<td>a COPY really is one</td>
+<td><code>copy_is_not_verbatim</code>: the source characters and the sentence characters differ by more than whitespace</td>
+</tr>
+<tr>
+<td>vocabularies</td>
+<td><code>unknown_operation:&lt;x&gt;</code> (replaced by <code>OTHER</code>), <code>unknown_role:&lt;x&gt;</code></td>
+</tr>
+<tr>
+<td>the record's own schema</td>
+<td><code>schema:&lt;message&gt;</code> — the stored record is validated against <code>RECORD_SCHEMA</code> as written</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Per sentence</strong>, over the whole sentence and the union of everything its
+alignments cite — because a hedge in one span may be carried by the modality
+alignment rather than by the alignment whose span it sat in:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>modality_lost</code></td>
+<td>the cited source hedges and the sentence does not: a dropped hedge strengthens the claim</td>
+</tr>
+<tr>
+<td><code>certainty_added</code></td>
+<td>a certainty word in the sentence that no cited span uses</td>
+</tr>
+<tr>
+<td><code>negation_dropped</code></td>
+<td>the cited source denies something and the sentence does not: a reversed claim</td>
+</tr>
+<tr>
+<td><code>negation_unsourced</code></td>
+<td>the sentence denies something no cited span denies — either unsupported, or the negation was never aligned</td>
+</tr>
+<tr>
+<td><code>causal_strengthening</code></td>
+<td>association wording in the source and causal wording in the sentence</td>
+</tr>
+<tr>
+<td><code>generalization_declared</code>, <code>inference_declared</code></td>
+<td>an alignment that goes beyond its source spans, by its own label</td>
+</tr>
+</tbody>
+</table>
+<p><code>certainty_added</code> and <code>causal_strengthening</code> drop from <code>problem</code> to <code>declared</code>
+when an alignment declares <code>INFER</code> or <code>GENERALIZE</code> — the move is still recorded
+and still counted, it is simply no longer a surprise. <code>modality_lost</code>,
+<code>negation_dropped</code> and <code>negation_unsourced</code> stay problems whatever the labels
+say: nothing in the vocabulary makes a lost hedge or a reversed negation
+acceptable.</p>
+<p>The envelope also reports <strong>coverage</strong>: how much of the sentence the alignments
+account for, with the stretches no alignment claims listed verbatim. A sentence
+with half of itself unaligned is a weaker training example, and saying so is
+cheaper than discovering it later.</p>
+<h2 id="validation-status">Validation status<a class="headerlink" href="#validation-status" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>valid</code></td>
+<td>every check passed: the quotations are there, the spans resolve, and the labels agree with the texts</td>
+</tr>
+<tr>
+<td><code>unverified</code></td>
+<td>a check disagreed with a label, or a span matched only fuzzily. Usable, with a person's eye</td>
+</tr>
+<tr>
+<td><code>invalid</code></td>
+<td>a fabricated quotation, a span in neither text, or an unknown role</td>
+</tr>
+</tbody>
+</table>
+<p>The envelope's status is the worst of its records plus the sentence-level
+problems. Separately, <code>corpus_align.staleness</code> reports <code>none</code>, <code>failed</code>,
+<code>stale</code> (the sentence was edited), <code>accepted</code> or <code>rejected</code> — an alignment
+describes one wording, and the only things it depends on are that wording and
+the article text.</p>
+<p>A person may accept or reject a sentence's alignments; nothing waits for them
+to, and no alignment is ever built by hand.</p>
+<h2 id="running-it">Running it<a class="headerlink" href="#running-it" title="Permanent link">&para;</a></h2>
+<p>Alignments are proposed in the same job as the sentences, by the same model, as
+soon as extraction finishes — one model call per handful of findings
+(<code>corpus_align.CHUNK</code>, six by default). The sentences are saved first, so a
+failure in alignment costs the alignment calls and nothing else.</p>
+<p>To propose them again — after editing the prompt, or for papers extracted
+before this existed:</p>
+<pre><code class="language-bash">python manage.py interstitial warp_cli align papers/&lt;id&gt; --model spark-gemma
+</code></pre>
+<pre><code class="language-bash">python manage.py interstitial warp_cli align papers/&lt;id&gt; --refresh --chunk 4
+</code></pre>
+<p>On the interstitial page, <strong>Propose alignments again</strong> above the sentence list. Both run
+only on sentences whose alignments are missing, failed or stale unless
+<code>--refresh</code> is given, and never on an ignored sentence.</p>
+<p>A paper needs its corpus first (<code>python manage.py interstitial migrate_corpus apply media/interstitial/papers</code>),
+because alignments are offsets into the canonical text.</p>
+<p>The prompt lives in <code>corpus_align_prompts.md</code>, version <code>corpus-align/1</code>, and is
+read at run time. It is deliberately <strong>not</strong> part of <code>warp_mode_prompts.md</code>:
+that file's version is an input to every annotation's freshness, so adding a
+stage to it would mark every existing annotation stale. Alignments have their
+own version, and can be re-derived without touching an annotation.</p>
+<h2 id="inspecting-alignments">Inspecting alignments<a class="headerlink" href="#inspecting-alignments" title="Permanent link">&para;</a></h2>
+<pre><code>GET /interstitial/assignments/&lt;assignment&gt;/api/documents/&lt;id&gt;/findings/&lt;finding_id&gt;/alignments
+</code></pre>
+<p>returns the sentence, the source windows, and the spans to highlight in each —
+offsets relative to the text it hands over, so a client only has to wrap
+characters in a mark. In the interface, each sentence has a <strong>Semantic
+alignments</strong> panel: the sentence and its source passages with corresponding
+highlights, coloured by evidence class (green copied, blue explicated, amber
+inferred), and a row per role naming the operations, the evidence class, the
+status and any problems. Hovering a highlight or a row lights up its partner on
+the other side. Cross-sentence evidence appears as two highlighted windows, one
+per paragraph.</p>
+<pre><code>POST /interstitial/assignments/&lt;assignment&gt;/api/documents/&lt;id&gt;/findings/&lt;finding_id&gt;/alignments/review
+     {&quot;version&quot;: n, &quot;decision&quot;: &quot;accepted&quot; | &quot;rejected&quot; | &quot;pending&quot;}
+</code></pre>
+<p>records a person's verdict on the proposals. Optional.</p>
+<h2 id="export">Export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
+<p><code>alignments.jsonl</code> in the parallel corpus export, one record per line, with the
+document and passage identifiers that join it to the rest:</p>
+<pre><code class="language-bash">python manage.py interstitial warp_cli corpus media/interstitial/papers/* --out corpus_2026_11
+</code></pre>
+<p>Each line carries the full record above plus <code>sentence_id</code>, <code>run_id</code>,
+<code>sentence_revision</code>, the proposing <code>model</code> and <code>prompt_id</code>, whether a person
+reviewed it, and <code>alignment_status</code>. The manifest's
+<code>statistics.alignments</code> counts them by role, status, evidence class and
+operation, with <code>cross_sentence</code>, <code>implicit</code>, <code>sentences_with_inference</code> and
+the mean sentence coverage; <code>vocabularies.alignment_*</code> carries the controlled
+vocabularies, so the dataset explains its own labels.</p>
+<p>The check to run before trusting an alignment:</p>
+<pre><code class="language-python">import json
+documents = {d[&quot;text_id&quot;]: d for d in map(json.loads, open(&quot;documents.jsonl&quot;, encoding=&quot;utf-8&quot;))}
+sentences = {s[&quot;sentence_id&quot;]: s for s in map(json.loads, open(&quot;interstitial_sentences.jsonl&quot;, encoding=&quot;utf-8&quot;))}
+for a in map(json.loads, open(&quot;alignments.jsonl&quot;, encoding=&quot;utf-8&quot;)):
+    article = documents[a[&quot;source_spans&quot;][0][&quot;text_id&quot;]][&quot;text&quot;][&quot;content&quot;] if a[&quot;source_spans&quot;] else &quot;&quot;
+    for span in a[&quot;source_spans&quot;]:
+        assert article[span[&quot;start&quot;]:span[&quot;end&quot;]] == span[&quot;text&quot;]
+    sentence = sentences[a[&quot;sentence_id&quot;]][&quot;sentence&quot;]
+    for span in a[&quot;sentence_spans&quot;]:
+        assert sentence[span[&quot;start&quot;]:span[&quot;end&quot;]] == span[&quot;text&quot;]
+</code></pre>
+<p>For rule induction, start from <code>status == "valid"</code> and
+<code>evidence_class in ("copied", "explicated")</code>; keep the <code>inferred</code> ones as the
+negative set, which is what they are.</p>
+<h2 id="files">Files<a class="headerlink" href="#files" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>corpus_align.py</code></td>
+<td>the vocabularies, the resolver, every check, the envelope, the run and the inspection payload</td>
+</tr>
+<tr>
+<td><code>corpus_align_prompts.md</code></td>
+<td>the alignment prompt and its output schema, version <code>corpus-align/1</code></td>
+</tr>
+<tr>
+<td><code>test_corpus_align.py</code></td>
+<td>negation, modality, passive voice, coreference, cross-sentence evidence, multiple findings, and every guard</td>
+</tr>
+</tbody>
+</table>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../CORPUS/" class="btn btn-neutral float-left" title="Parallel corpus"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../PARSING/" class="btn btn-neutral float-right" title="Linguistic analysis">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../CORPUS/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../PARSING/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

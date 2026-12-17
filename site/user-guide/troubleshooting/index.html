@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Troubleshooting - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Troubleshooting";
+        var mkdocs_page_input_path = "user-guide\\troubleshooting.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Troubleshooting</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#both-workflows">Both workflows</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#the-timer-is-not-counting">The timer is not counting</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#manual-warp-annotation">Manual WARP annotation</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#the-paper-says-preparing-the-papers-text">The paper says "Preparing the paper's text…"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#use-this-passage-does-not-appear">"Use this passage" does not appear</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-form-will-not-save">A form will not save</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#mark-complete-is-greyed-out">Mark complete is greyed out</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#term-lookup-finds-nothing">Term lookup finds nothing</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#warps-sentence-leaves-something-out">WARP's sentence leaves something out</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#warps-checks-say-out-of-date">WARP's checks say "out of date"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-download-is-refused">The download is refused</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#interstitial-sentences">Interstitial sentences</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#this-document-has-no-pdf">"This document has no PDF"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#convert-pdf-is-greyed-out">Convert PDF is greyed out</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-step-never-finishes">A step never finishes</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#this-document-changed-in-another-tab">"This document changed in another tab"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-step-failed">A step failed</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-quotation-was-not-found-in-the-converted-pdf">The quotation "was not found in the converted PDF"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#accept-annotation-is-greyed-out">Accept annotation is greyed out</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#a-model-is-listed-as-no-longer-configured">A model is listed as "(no longer configured)"</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#the-predicate-group-is-wrong">The predicate group is wrong</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#submit-for-review-is-refused">Submit for review is refused</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">User guide</li>
+      <li class="breadcrumb-item active">Troubleshooting</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h1>
+<h2 id="both-workflows">Both workflows<a class="headerlink" href="#both-workflows" title="Permanent link">&para;</a></h2>
+<h3 id="the-timer-is-not-counting">The timer is not counting<a class="headerlink" href="#the-timer-is-not-counting" title="Permanent link">&para;</a></h3>
+<p>It counts only while the tab is visible and you are active, and not while
+paused. Select <strong>Resume</strong> to start it again.</p>
+<h2 id="manual-warp-annotation">Manual WARP annotation<a class="headerlink" href="#manual-warp-annotation" title="Permanent link">&para;</a></h2>
+<h3 id="the-paper-says-preparing-the-papers-text">The paper says "Preparing the paper's text…"<a class="headerlink" href="#the-paper-says-preparing-the-papers-text" title="Permanent link">&para;</a></h3>
+<p>Loom converts each PDF once, in the background, before anyone can annotate
+it. The page reloads by itself. If it stays there for more than a few
+minutes, tell a project admin: the conversion may have failed.</p>
+<h3 id="use-this-passage-does-not-appear">"Use this passage" does not appear<a class="headerlink" href="#use-this-passage-does-not-appear" title="Permanent link">&para;</a></h3>
+<p>Select text in the left column (the paper's text), not in the PDF. Select at
+least a few characters within the text.</p>
+<h3 id="a-form-will-not-save">A form will not save<a class="headerlink" href="#a-form-will-not-save" title="Permanent link">&para;</a></h3>
+<p>The problems are listed at the top of the form and beside the fields. Common
+causes:</p>
+<ul>
+<li>a required field is empty;</li>
+<li>a value is not one the release allows (choose from the list);</li>
+<li>a term has no prefix: choose a lookup result, or write <code>TODO:label</code>;</li>
+<li>a statement has no passage: tick one under <strong>Passages</strong>;</li>
+<li>a reference names something deleted: choose it again.</li>
+</ul>
+<p>Nothing is stored until a save succeeds.</p>
+<h3 id="mark-complete-is-greyed-out">Mark complete is greyed out<a class="headerlink" href="#mark-complete-is-greyed-out" title="Permanent link">&para;</a></h3>
+<p>The statement does not pass its check. Fix what the check lists under the
+status line and select <strong>Save and check</strong> again.</p>
+<h3 id="term-lookup-finds-nothing">Term lookup finds nothing<a class="headerlink" href="#term-lookup-finds-nothing" title="Permanent link">&para;</a></h3>
+<p>Try a shorter or broader word, or the scientific name. Online sources need
+the server to reach the internet; if they cannot be reached, only WARP's own
+register is searched. Use a <code>TODO:label</code> placeholder and carry on.</p>
+<h3 id="warps-sentence-leaves-something-out">WARP's sentence leaves something out<a class="headerlink" href="#warps-sentence-leaves-something-out" title="Permanent link">&para;</a></h3>
+<p><strong>Not in WARP's sentence</strong> names the fields the rendering does not use. A
+statement without a <strong>scope</strong> is not rendered as a claim at all: set the
+scope.</p>
+<h3 id="warps-checks-say-out-of-date">WARP's checks say "out of date"<a class="headerlink" href="#warps-checks-say-out-of-date" title="Permanent link">&para;</a></h3>
+<p>You changed something since they ran. Select <strong>Run WARP's checks again</strong>.</p>
+<h3 id="the-download-is-refused">The download is refused<a class="headerlink" href="#the-download-is-refused" title="Permanent link">&para;</a></h3>
+<p><strong>Download StatementSet</strong> is offered only when exactly what would be written
+passes WARP's checks. The page lists every reason; fix them, or download only
+what is finished.</p>
+<h2 id="interstitial-sentences">Interstitial sentences<a class="headerlink" href="#interstitial-sentences" title="Permanent link">&para;</a></h2>
+<h3 id="this-document-has-no-pdf">"This document has no PDF"<a class="headerlink" href="#this-document-has-no-pdf" title="Permanent link">&para;</a></h3>
+<p>The workflow reads the PDF. Ask a project admin to attach one.</p>
+<h3 id="convert-pdf-is-greyed-out">Convert PDF is greyed out<a class="headerlink" href="#convert-pdf-is-greyed-out" title="Permanent link">&para;</a></h3>
+<p>Choose a <strong>Predicate group</strong> first. After sentences have been generated, the
+paper's conversion is fixed and cannot be redone.</p>
+<h3 id="a-step-never-finishes">A step never finishes<a class="headerlink" href="#a-step-never-finishes" title="Permanent link">&para;</a></h3>
+<p>Each step runs in the background and the page checks on it every few
+seconds; a long paper can take several minutes. If the message has not
+changed for a long time, reload the page. If it still says a job is running,
+tell a project admin: the background worker may have stopped.</p>
+<h3 id="this-document-changed-in-another-tab">"This document changed in another tab"<a class="headerlink" href="#this-document-changed-in-another-tab" title="Permanent link">&para;</a></h3>
+<p>The paper was changed somewhere else, usually in a second tab. Reload the
+page before editing.</p>
+<h3 id="a-step-failed">A step failed<a class="headerlink" href="#a-step-failed" title="Permanent link">&para;</a></h3>
+<p>The page shows the error. Run the step again; a model call that timed out
+usually succeeds the second time. For an annotation, <strong>Annotate verified
+statements</strong> retries the ones that failed.</p>
+<h3 id="the-quotation-was-not-found-in-the-converted-pdf">The quotation "was not found in the converted PDF"<a class="headerlink" href="#the-quotation-was-not-found-in-the-converted-pdf" title="Permanent link">&para;</a></h3>
+<p>The model's quotation does not match the paper's text exactly. Find the
+passage in the PDF and check the sentence against it before verifying, or
+ignore the sentence if the paper does not say it.</p>
+<h3 id="accept-annotation-is-greyed-out">Accept annotation is greyed out<a class="headerlink" href="#accept-annotation-is-greyed-out" title="Permanent link">&para;</a></h3>
+<p>Only a valid, current annotation can be accepted. Read the problems in the
+panel: correct the scope or the record, or annotate again if the annotation
+is stale or failed.</p>
+<h3 id="a-model-is-listed-as-no-longer-configured">A model is listed as "(no longer configured)"<a class="headerlink" href="#a-model-is-listed-as-no-longer-configured" title="Permanent link">&para;</a></h3>
+<p>A site admin removed that model. Choose another one from the list.</p>
+<h3 id="the-predicate-group-is-wrong">The predicate group is wrong<a class="headerlink" href="#the-predicate-group-is-wrong" title="Permanent link">&para;</a></h3>
+<p>The group is fixed once sentences are generated. Select <strong>Start again</strong> under
+the predicate group to start the paper again from its PDF and choose another;
+see <a href="../interstitial/#starting-again">Starting again</a>.</p>
+<h3 id="submit-for-review-is-refused">Submit for review is refused<a class="headerlink" href="#submit-for-review-is-refused" title="Permanent link">&para;</a></h3>
+<p>Loom lists the reasons:</p>
+<ul>
+<li><strong>"Generate and review sentences first."</strong> There are no sentences yet.</li>
+<li><strong>"Sentence f3 is not verified or ignored."</strong> Verify or ignore it.</li>
+<li><strong>"Sentence f3 has no accepted, current annotation."</strong> Annotate it if
+  needed, then accept its annotation. If it was rejected, annotate it again or
+  ignore the sentence.</li>
+<li><strong>"A job is still running."</strong> Wait for it to finish.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../project-admin/" class="btn btn-neutral float-left" title="Run a project"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../glossary/" class="btn btn-neutral float-right" title="Glossary">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../project-admin/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../glossary/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

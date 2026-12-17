@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Hard cases (decision guide) - Loom Documentation</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Hard cases (decision guide)";
+        var mkdocs_page_input_path = "user-guide\\hard-cases.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../.." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Hard cases (decision guide)</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#1-split-variables-with-distinct-or-opposing-effects">1. Split variables with distinct or opposing effects</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#2-what-gets-a-causal-statement-and-what-does-not">2. What gets a causal statement (and what does not)</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#3-contrasts-vs-correlations-inside-an-experiment">3. Contrasts vs. correlations inside an experiment</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#4-dose-vs-time-vs-site-vs-moderation">4. Dose vs. time vs. site vs. moderation</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#5-null-findings-vs-non-significant-tests">5. Null findings vs. non-significant tests</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#6-keep-optional-philosophical-qualifiers-empty-unless-stated">6. Keep optional philosophical qualifiers empty unless stated</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../development/">Development</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">User guide</li>
+      <li class="breadcrumb-item active">Hard cases (decision guide)</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="hard-cases-decision-guide">Hard cases: decision guide<a class="headerlink" href="#hard-cases-decision-guide" title="Permanent link">&para;</a></h1>
+<p>Use this quick reference whenever a paper is ambiguous about node granularity,
+controls, correlations inside experiments, time/site variation, or null results.
+It applies to both manual WARP annotation and verifying interstitial sentences.</p>
+<h2 id="1-split-variables-with-distinct-or-opposing-effects">1. Split variables with distinct or opposing effects<a class="headerlink" href="#1-split-variables-with-distinct-or-opposing-effects" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Never lump variables that behave differently.</strong> If a paper tests $\text{NH}_4^+$,
+  $\text{NO}_3^-$, $\text{K}$, pH, and electrical conductivity separately and they
+  show opposing responses, make separate neutral variable nodes (never one generic
+  "soil nutrients" node).</li>
+<li><strong>Separate measured traits when analyzed separately</strong> (shoot biomass, root
+  biomass, leaf length, percent cover).</li>
+<li><strong>Use composite variables for multi-species mixes and assemblages</strong> instead of
+  creating dozens of repetitive species-by-treatment edges.</li>
+<li><strong>Keep nodes neutral:</strong> encode direction in the predicate (<code>increases</code>,
+  <code>decreases</code>, <code>inhibits</code>), not in the node name.</li>
+</ul>
+<h2 id="2-what-gets-a-causal-statement-and-what-does-not">2. What gets a causal statement (and what does not)<a class="headerlink" href="#2-what-gets-a-causal-statement-and-what-does-not" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Include:</strong> tested hypotheses, treatment vs. comparator contrasts, reported
+  statistical relationships (including non-significant and null results), and
+  explicitly stated mechanisms.</li>
+<li><strong>Do not turn controls into subject nodes.</strong> Untreated controls, no-amendment
+  plots, and undisturbed reference sites belong in <strong>comparator</strong>, never as a
+  causal subject.</li>
+<li><strong>Do not turn descriptive species inventories into dangling nodes.</strong> Species
+  presence/absence tables with no tested contrast belong in supporting study
+  results, not as isolated nodes.</li>
+<li><strong>Do not create nodes for uniform preconditions</strong> applied identically to every
+  plot (including the control), because they explain no between-arm difference.</li>
+</ul>
+<h2 id="3-contrasts-vs-correlations-inside-an-experiment">3. Contrasts vs. correlations inside an experiment<a class="headerlink" href="#3-contrasts-vs-correlations-inside-an-experiment" title="Permanent link">&para;</a></h2>
+<p>A randomized field experiment often contains both experimental treatment tests
+and observational covariate regressions:</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>Predicate</th>
+<th>Causal language</th>
+<th>Evidence type</th>
+<th>Causal direction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Randomized treatment vs. comparator</td>
+<td><code>increases</code> / <code>decreases</code> / <code>contributes_to</code></td>
+<td><code>direct_causal</code> or <code>uncertain_causal</code></td>
+<td><code>randomized_experiment</code></td>
+<td><code>asserted</code> (<code>experimental</code>)</td>
+</tr>
+<tr>
+<td>Regression against an unmanipulated covariate (ambient pH, EC, soil K, water)</td>
+<td><code>correlated_with</code> (or <code>associated_with</code>)</td>
+<td><code>associational</code></td>
+<td><code>observational_cross_sectional</code> (or <code>observational_longitudinal</code> if lagged)</td>
+<td><code>uncertain</code> or <code>not_addressed</code> (never <code>experimental</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Always check the Discussion for <strong>reverse causality</strong> (e.g., plant growth
+depleting soil $\text{NO}_3^-$ rather than $\text{NO}_3^-$ reducing growth), and
+trust <strong>Results tables and figures</strong> over an Abstract summary if they disagree.</p>
+<h2 id="4-dose-vs-time-vs-site-vs-moderation">4. Dose vs. time vs. site vs. moderation<a class="headerlink" href="#4-dose-vs-time-vs-site-vs-moderation" title="Permanent link">&para;</a></h2>
+<p>Never put ontology quality terms (such as PATO <em>mass</em>, <em>duration</em>, <em>time</em>, or
+<em>age</em>) into <strong>moderation</strong>. Route each factor to its own WARP field:</p>
+<table>
+<thead>
+<tr>
+<th>Factor</th>
+<th>Where it belongs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multiple levels of the subject treatment (e.g., <code>0.5 kg/m²</code> vs. <code>1 kg/m²</code>)</td>
+<td><code>dose</code> / <code>dose_level</code>, comparator <code>comparator_dose</code>, and <code>effect_strength.dose_response</code></td>
+</tr>
+<tr>
+<td>Time since treatment, restoration age, fading effect, or season</td>
+<td><code>temporal_extent</code> (<code>time_since_intervention_months</code>, <code>observation_seasons</code>) + <code>stability: explicitly_denied</code> if an effect disappears</td>
+</tr>
+<tr>
+<td>Different directions across sites (e.g., increase at Site 1, decrease at Site 3)</td>
+<td>Separate <code>assertional</code> statements with <code>place</code>/<code>context</code>, or one <code>contingent</code> statement</td>
+</tr>
+<tr>
+<td>True third-variable interaction (treatment A × treatment B, or treatment × soil type)</td>
+<td><code>moderation</code> referencing an <strong>existing node</strong> in the annotation</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-null-findings-vs-non-significant-tests">5. Null findings vs. non-significant tests<a class="headerlink" href="#5-null-findings-vs-non-significant-tests" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Tested, not significant ($p &gt; 0.05$):</strong> keep the relationship tested and set
+  <code>effect_strength.significance: not_significant</code> with the <code>p_value</code>.</li>
+<li><strong>Explicitly asserted null ("no effect" / "little response"):</strong> set
+  <code>negated: true</code> and <code>causal_language: no_relationship</code>, record
+  <code>significance: not_significant</code>, and leave <code>qualitative_descriptor</code> empty
+  (never mark a null result as <code>weak</code> or <code>strong</code>).</li>
+</ul>
+<h2 id="6-keep-optional-philosophical-qualifiers-empty-unless-stated">6. Keep optional philosophical qualifiers empty unless stated<a class="headerlink" href="#6-keep-optional-philosophical-qualifiers-empty-unless-stated" title="Permanent link">&para;</a></h2>
+<p>Leave <code>stability</code>, <code>reversibility</code>, <code>temporal_ordering</code>, and
+<code>philosophical_accounts</code> blank unless the paper explicitly discusses them. Read
+WARP's plain-language readback sentence before marking a statement complete or
+accepting an interstitial annotation.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../finding-claims/" class="btn btn-neutral float-left" title="Find the claims"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../workspace/" class="btn btn-neutral float-right" title="The annotation page">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../finding-claims/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../workspace/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

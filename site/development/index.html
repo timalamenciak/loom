@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Development - Loom Documentation</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Development";
+        var mkdocs_page_input_path = "development.md";
+        var mkdocs_page_url = null;
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href=".." class="icon icon-home"> Loom Documentation
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Home</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">User guide</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/">Start here</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/assignments/">Receive an assignment</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/finding-claims/">Find the claims</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/hard-cases/">Hard cases (decision guide)</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Manual annotation</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workspace/">The annotation page</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/creating-nodes/">Make nodes</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/statements/">Make statements</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/records/">Supporting records</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/saving-and-resuming/">Save and resume</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/completing-and-submitting/">Complete and submit</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../user-guide/workbooks/">Workbooks</a>
+                </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/interstitial/">Interstitial sentences</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/after-submission/">After submission</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/reviewing/">Review submitted work</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/term-gaps/">Curate term gaps</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/project-admin/">Run a project</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/troubleshooting/">Troubleshooting</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../user-guide/glossary/">Glossary</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Technical documentation</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../operations/">Operations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../admin-guide/">Site administration</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../upgrade-to-warp/">Upgrading to WARP-only Loom</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Development</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#set-up">Set up</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#the-quality-gate">The quality gate</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#where-to-make-a-change">Where to make a change</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#documentation">Documentation</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../architecture/">Architecture</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../data-model/">Data model</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../ecoskos/">ecoskos</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" >Interstitial workflow</a>
+    <ul>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/">Overview</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CORPUS/">Parallel corpus</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/ALIGNMENT/">Semantic alignments</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/PARSING/">Linguistic analysis</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/DISCOVERY/">Pattern discovery</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/CNL/">Controlled natural language</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/RULES/">Extraction rules</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/VOCAB_HELPER/">Vocabulary helper</a>
+                </li>
+                <li class="toctree-l2"><a class="reference internal" href="../interstitial/EVALUATION/">Evaluation</a>
+                </li>
+    </ul>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">Loom Documentation</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Technical documentation</li>
+      <li class="breadcrumb-item active">Development</li>
+    <li class="wy-breadcrumbs-aside">
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="development">Development<a class="headerlink" href="#development" title="Permanent link">&para;</a></h1>
+<p><em>Technical documentation, for people changing Loom's code or documentation.</em></p>
+<p>Read <code>CLAUDE.md</code> at the top of the repository first (<code>AGENTS.md</code> carries the
+same text). It states the rules the code keeps; the most important is that
+<strong>Loom may name WARP's frame, never a predicate group</strong>. Everything about a
+group comes from the project's pinned WARP release. <code>CONTRIBUTING.md</code> lists
+what a pull request must include.</p>
+<h2 id="set-up">Set up<a class="headerlink" href="#set-up" title="Permanent link">&para;</a></h2>
+<p>Follow the README's quick start (Docker) or <em>Running without Docker</em>. In
+short: a PostgreSQL 16 database, Python 3.12+,
+<code>pip install -e ".[dev,nlp,docs]"</code>, a WARP checkout beside <code>loom</code> and
+<code>python manage.py warp acquire</code> for the default release. <code>nlp</code> (spaCy and its
+pinned English model) and <code>docs</code> (MkDocs) are what CI installs beside <code>dev</code>;
+<code>./validate.sh</code> stops early, naming the install, if the spaCy model is
+missing. Install the <code>interstitial</code> extra (<code>pip install -e
+".[interstitial]"</code>) to run the worker's docling conversion and the
+interstitial models locally; the web process and most tests run without it.</p>
+<p>The <code>docker compose</code> setup runs the web app at <code>http://localhost:8000</code> and
+the worker as the <code>interstitial-worker</code> service. Create an account with
+<code>make superuser</code>.</p>
+<h2 id="the-quality-gate">The quality gate<a class="headerlink" href="#the-quality-gate" title="Permanent link">&para;</a></h2>
+<pre><code class="language-bash">ruff check --fix . &amp;&amp; black .     # fix formatting first
+./validate.sh                     # what CI runs
+</code></pre>
+<p><code>validate.sh</code> mirrors <code>.github/workflows/ci.yml</code>. Blocking: the spaCy model
+check, <code>ruff</code>, <code>black --check</code>, the migration-drift check, Django's
+<code>--deploy</code> check, the strict docs build, <code>mypy apps/ loom/</code>, and <code>pytest</code>
+with an 85% coverage floor. Advisory: <code>pip-audit</code>. mypy is pinned in the
+<code>dev</code> extra, and its settings (including the excluded migrations) are in
+<code>pyproject.toml</code>. It needs a
+reachable PostgreSQL; the script prints the <code>docker run</code> line that starts
+one.</p>
+<p>Tests:</p>
+<pre><code class="language-bash">pytest tests/warp                   # one area
+pytest -m slow                      # the tests that run WARP's scripts for real
+DJANGO_SETTINGS_MODULE=loom.settings.test_sqlite pytest   # without PostgreSQL; not authoritative
+</code></pre>
+<p>Tests that need a WARP snapshot skip without one, and tests that need the
+<code>interstitial</code> extra skip without it. <code>tests/warp/test_boundaries.py</code> enforces
+the import boundaries between apps, and <code>tests/warp/test_contract.py</code> (also
+<code>manage.py warp contract</code>) proves every predicate group of every approved
+release gets a working form, binding, check and round trip.</p>
+<h2 id="where-to-make-a-change">Where to make a change<a class="headerlink" href="#where-to-make-a-change" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>You want to</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Support a new predicate group, slot or node template</td>
+<td>WARP, then approve the release (see <a href="../admin-guide/#approving-a-new-release">Site administration</a>). No Loom code.</td>
+</tr>
+<tr>
+<td>Change how a WARP slot is drawn or ordered</td>
+<td>A hint in <code>config/warp/loom_hints.yaml</code></td>
+</tr>
+<tr>
+<td>Change how every form, binding, check or export works</td>
+<td>The generic code in <code>apps/warp/core</code></td>
+</tr>
+<tr>
+<td>Change the manual workflow's pages</td>
+<td><code>apps/annotation</code>, <code>templates/annotation/</code>, <code>static/js/</code></td>
+</tr>
+<tr>
+<td>Change the interstitial workflow</td>
+<td><code>apps/interstitial/engine</code> (the workflow) or <code>apps/interstitial</code> (Loom's side); see the <a href="../interstitial/">interstitial overview</a></td>
+</tr>
+<tr>
+<td>Change projects, assignment or the dashboard</td>
+<td><code>apps/projects</code>, <code>templates/projects/</code></td>
+</tr>
+<tr>
+<td>Add a write</td>
+<td>A service function that emits an <code>AuditEvent</code>, never a direct ORM write from a view</td>
+</tr>
+</tbody>
+</table>
+<p>Ask before changing the storage model (JSONB, not per-slot columns), the span
+offset model (the docling <code>DocumentText</code>), the identity rule, the registry or
+hints formats, or the frame list in <code>apps/warp/core/policy.py</code>.</p>
+<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
+<p>The documentation has two audiences, kept apart:</p>
+<ul>
+<li><strong>User documentation</strong> (<code>docs/user-guide/</code>): for annotators, reviewers and
+  project admins working in the browser. It names what they see on screen,
+  using the exact labels of buttons and fields, and never asks them to run a
+  command. Short versions of it are the in-app <strong>Help</strong> pages, templates in
+  <code>templates/docs/</code> routed in <code>loom/urls.py</code>.</li>
+<li><strong>Technical documentation</strong> (everything else in <code>docs/</code>): for the people
+  who run a Loom server or change its code. Each technical page says so in
+  its first line.</li>
+</ul>
+<p>When a change alters what someone sees or does, update the user guide (and
+the in-app help, if it covers it) in the same pull request; when it alters
+setup, commands, configuration or architecture, update the technical pages
+and the README. <code>CHANGELOG.md</code> records every user-visible change.</p>
+<p><code>docs/history/</code> and <code>docs/interstitial/history/</code> keep documents from earlier
+eras for the record. They describe nothing current; don't update them, and
+move a page there rather than deleting it when what it describes is removed.</p>
+<p>Build the site to check links and navigation. MkDocs is the <code>docs</code> extra;
+<code>./validate.sh</code> and CI run the strict build:</p>
+<pre><code class="language-bash">pip install -e &quot;.[docs]&quot;
+mkdocs serve            # preview at http://127.0.0.1:8000
+mkdocs build --strict   # what a publish would run; fails on a broken link
+</code></pre>
+<p><code>mkdocs.yml</code> holds the navigation: add a new page there under the right
+audience.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../upgrade-to-warp/" class="btn btn-neutral float-left" title="Upgrading to WARP-only Loom"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../architecture/" class="btn btn-neutral float-right" title="Architecture">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+    
+      <span><a href="../upgrade-to-warp/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../architecture/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
