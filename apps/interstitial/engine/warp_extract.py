@@ -72,7 +72,7 @@ REASONING = ("indicated that", "indicates that", "indicating that", "means that"
 # Several things joined in one role: "B, C and D", "B and C", "B or C".
 SHAPE_FLAGS = ("triple_missing", "predicate_not_in_group", "subject_lists_several",
                "object_lists_several", "reasoning_phrase", "value_list")
-LISTED = re.compile(r",[^,]+,|,\s*(?:and|or)\s|\s(?:and|or|as well as)\s")
+LISTED = re.compile(r",[^,]+,|,\s*(?:and|or)\s|\s(?:and|or|as well as)\s", re.IGNORECASE)
 # A list of numbers: "7, 9, 11, 15, and 20", "2016 and 2017", "5, 10, 20". A
 # comma must be followed by a space, so "1,000" is one number, and a list must
 # end with and/or or have three items, so "df = 1, 20" is not one.

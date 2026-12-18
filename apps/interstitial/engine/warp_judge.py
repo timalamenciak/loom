@@ -83,8 +83,11 @@ FIT_GRADES = ("agrees", "full", "lossy", "none")
 EXTRACTION_CRITERIA: dict[str, str] = {
     "supported": "Every part of the sentence's claim is present in the quoted passage. "
                  "Nothing has been added, strengthened, reversed or generalized.",
-    "atomic": "The sentence asserts one claim or relationship of the selected predicate "
-              "group, not several joined together.",
+    "atomic": "The sentence asserts one single claim of the selected predicate group "
+              "(one subject, one relationship, one object, one condition level), not "
+              "several treatments, mixes, taxa, outcomes, clauses, or values bundled "
+              "together (for example, 'seed mixes 1, 2, and 3 increased Y' must be "
+              "three separate sentences, unless the paper only tested them pooled).",
     "standalone": "No pronoun, demonstrative or deictic phrase (\"we\", \"this treatment\", "
                   "\"the site\", \"these plots\") is left for a reader to resolve.",
     "complete": "Every quantity, unit, condition, comparator, timeframe, place, life stage, "

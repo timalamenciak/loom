@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Review — {{ document.title|truncatechars:60 }}{% endblock %}
 
 {% block content %}
@@ -24,7 +25,7 @@
     <a class="btn btn-primary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=schema">WARP statement set</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}">Review bundle</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=corpus">Parallel corpus</a>
-    {% if document.has_pdf %}<a class="btn btn-secondary" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener">Open PDF &#x2197;</a>{% endif %}
+    {% if document.has_pdf %}<a class="btn btn-secondary" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener" data-pdf-window="loom-pdf-{{ document.pk }}" title="Open the article PDF in a separate window for side-by-side review">Open PDF in window <span aria-hidden="true">&#x2197;</span></a>{% endif %}
   </div>
 
   {% if assignment.status == "submitted" %}
@@ -77,4 +78,8 @@
   </table>
   {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_body %}
+<script src="{% static 'js/pdf-window.js' %}" defer></script>
 {% endblock %}

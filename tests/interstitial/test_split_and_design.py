@@ -65,10 +65,26 @@ def test_a_value_list_is_flagged_wherever_it_sits():
     assert "value_list:7, 9, 11, 15, 20" in wx.shape_flags(finding, None)
 
 
+def test_bundled_treatment_mix_list_is_flagged_and_split_suggested():
+    sentence = "Seeds of mix 1, 2, and 3 were effective on Y."
+    finding = {"sentence": sentence, "triple": {
+        "subject": "Seeds of mix 1, 2, AND 3", "predicate": "causes", "object": "Y"}}
+    flags = wx.shape_flags(finding, None)
+    assert "subject_lists_several" in flags
+    assert "value_list:1, 2, 3" in flags
+    suggestion = wx.suggest_split(sentence)
+    assert suggestion is not None
+    assert suggestion["sentences"] == [
+        "Seeds of mix 1 were effective on Y.",
+        "Seeds of mix 2 were effective on Y.",
+        "Seeds of mix 3 were effective on Y.",
+    ]
+
+
 def test_the_extract_prompt_says_a_list_of_values_is_not_a_range():
     from apps.interstitial.engine import warp_prompts
     prompts = warp_prompts.parse()
-    assert prompts.version == "warp-mode/7"
+    assert prompts.version == "warp-mode/8"
     assert "A list of values is not a range" in prompts.stage("extract").system
     assert "unmanipulated covariate" in prompts.stage("fit").system
     assert "{{design}}" in prompts.stage("fit").user
@@ -188,7 +204,7 @@ def test_generating_sentences_also_reads_the_study_design(tmp_path, warp_release
     assert design["sections_sent"] == [{"index": 1, "heading": "Methods"}]
     assert design["review"] == "pending" and design["facts"]
     assert all(f["checks"]["span_status"] == "exact" for f in design["facts"])
-    assert design["prompt_version"] == "warp-mode/7#design"
+    assert design["prompt_version"] == "warp-mode/8#design"
     assert "Study design:" in state["message"]
 
 

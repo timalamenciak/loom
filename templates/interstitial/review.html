@@ -5,10 +5,16 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ document.title|truncatechars:60 }} — Interstitial sentences — Loom</title>
   <link rel="stylesheet" href="{% static 'interstitial/review.css' %}">
+  <script src="{% static 'js/pdf-window.js' %}" defer></script>
   <script src="{% static 'interstitial/review.js' %}" defer></script>
   <style>
-    .loom-bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#193d2e;color:#e8f3ec;padding:10px 28px;font-size:14px}
+    html{scroll-padding-top:64px}
+    .loom-bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#193d2e;color:#e8f3ec;padding:10px 28px;font-size:14px;box-shadow:0 1px 6px rgba(0,0,0,.2)}
     .loom-bar a{color:#b7e4c7}.loom-bar form{margin:0}.loom-bar button{padding:6px 14px}
+    .loom-bar .loom-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+    .loom-bar .loom-pdf-link{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border:1px solid #b7e4c7;border-radius:6px;background:rgba(255,255,255,.08);color:#f0f9f4;font-weight:600;text-decoration:none;white-space:nowrap}
+    .loom-bar .loom-pdf-link:hover{background:rgba(255,255,255,.18);text-decoration:none}
+    .loom-bar a:focus-visible,.loom-bar button:focus-visible{outline:2px solid #b7e4c7;outline-offset:2px}
     .loom-bar .session-status{color:#b7e4c7;font-size:12px}
     .notice{background:#fff7e7;color:#8c541d;border:1px solid #f0d9a8;border-radius:8px;padding:12px 16px;margin-bottom:18px}
     .notice.ok{background:#e0eee5;color:#20543d;border-color:#b7d8c3}
@@ -18,9 +24,11 @@
 <div class="loom-bar">
   <span><a href="{% url 'my-queue' %}">My queue</a> ›
     <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> ›
-    {{ document.title|truncatechars:70 }}
-    {% if document.has_pdf %} · <a href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener">Open PDF &#x2197;</a>{% endif %}</span>
-  <span>
+    {{ document.title|truncatechars:70 }}</span>
+  <span class="loom-bar-actions">
+    {% if document.has_pdf %}
+    <a class="loom-pdf-link" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener" data-pdf-window="loom-pdf-{{ document.pk }}" title="Open the article PDF in a separate window for side-by-side review">Open PDF in window <span aria-hidden="true">&#x2197;</span></a>
+    {% endif %}
     {% if session %}
     <span title="Counts only while this tab is active and you are working">Annotation time:
       <strong id="session-timer-display">{{ session.active_seconds }}s</strong></span>
@@ -74,7 +82,7 @@
     </div>
   </section>
   <section id="document" hidden>
-    <div class="document-heading"><h2 id="filename"></h2><span id="saved" class="muted">Saved</span></div>
+    <div class="document-heading"><h2 id="filename"></h2><span class="document-heading-meta">{% if document.has_pdf %}<a class="button-link" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener" data-pdf-window="loom-pdf-{{ document.pk }}" title="Open the article PDF in a separate window for side-by-side review">Open PDF in window <span aria-hidden="true">&#x2197;</span></a>{% endif %}<span id="saved" class="muted">Saved</span></span></div>
     <div id="progress" role="status" aria-live="polite"><span id="activity" hidden></span><span id="message"></span></div>
     <section id="conversion-panel" class="panel">
       <h2><span class="step">2</span> Convert PDF</h2>

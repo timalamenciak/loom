@@ -333,6 +333,9 @@ def test_a_returned_paper_shows_the_reviewers_note(client, people, assignment, s
 def test_interstitial_page_exposes_editability_and_pdf_link(
     client, people, assignment, service
 ):
+    pdf_url = reverse("document-pdf", args=[assignment.document.pk])
+    window_attr = f'data-pdf-window="loom-pdf-{assignment.document.pk}"'
+
     client.force_login(people["writer"])
     editable_page = client.get(
         reverse("interstitial-review", args=[assignment.pk])
@@ -340,8 +343,31 @@ def test_interstitial_page_exposes_editability_and_pdf_link(
     assert 'data-editable="true"' in editable_page
     assert 'id="status-notice"' in editable_page
     assert 'id="submit-form"' in editable_page
-    assert reverse("document-pdf", args=[assignment.document.pk]) in editable_page
+    assert pdf_url in editable_page
+    assert window_attr in editable_page
+    assert "Open PDF in window" in editable_page
+    assert "js/pdf-window.js" in editable_page
 
+    # The annotator can open the PDF inline, while non-members are refused.
+    pdf_response = client.get(pdf_url)
+    assert pdf_response.status_code == 200
+    assert pdf_response["Content-Type"] == "application/pdf"
+    assert pdf_response["Content-Disposition"].startswith("inline;")
+    pdf_response.close()
+
+    client.force_login(people["outsider"])
+    assert client.get(pdf_url).status_code == 403
+
+    # Reviewers also get the separate-window PDF control.
+    client.force_login(people["checker"])
+    reviewer_page = client.get(
+        reverse("interstitial-reviewer", args=[assignment.pk])
+    ).content.decode()
+    assert pdf_url in reviewer_page
+    assert window_attr in reviewer_page
+    assert "js/pdf-window.js" in reviewer_page
+
+    client.force_login(people["writer"])
     assignment.status = Assignment.STATUS_SUBMITTED
     assignment.save(update_fields=["status"])
     readonly_page = client.get(
@@ -349,6 +375,7 @@ def test_interstitial_page_exposes_editability_and_pdf_link(
     ).content.decode()
     assert 'data-editable="false"' in readonly_page
     assert 'id="submit-form"' not in readonly_page
+    assert window_attr in readonly_page
 
 
 def test_starting_again_keeps_the_old_paper(client, people, assignment, service):

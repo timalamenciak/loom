@@ -21,8 +21,10 @@ assignment moves to **In progress**.
 
 ## The page
 
-The green bar at the top has the path back to **My queue** and the project,
-your **Annotation time** with **Pause timer**, and **Submit for review**.
+The green bar stays at the top of the page as you scroll and has the path back
+to **My queue** and the project, **Open PDF in window** (to view the article
+PDF in a separate side-by-side window without leaving your tab), your
+**Annotation time** with **Pause timer**, and **Submit for review**.
 Below it, the page works down in six numbered steps. Beside the paper's name,
 **Saving…** and **Saved** show that your edits are kept: Loom saves them
 shortly after you stop typing, so there is no save button. When a step runs,

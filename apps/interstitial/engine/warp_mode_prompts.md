@@ -4,7 +4,7 @@ Prompts for annotating articles into WARP (docs/history/dev_plan-11-24-2026.md, 
 and 6). Read at run time by `warp_prompts.py`; editing this file changes the
 run, and the version below is stored with every output.
 
-Prompt version: `warp-mode/7`
+Prompt version: `warp-mode/8`
 
 | Stage | Unit | Input | Output |
 | --- | --- | --- | --- |
@@ -58,6 +58,14 @@ Conventions:
   direction), routes dose/time/site/moderation to their proper slots rather
   than stuffing ontology terms into `moderator_node_ids`, and enforces null
   vs. non-significant hygiene. Fits made under `warp-mode/6` read as stale.
+- `warp-mode/8` strengthens atomic claim splitting during extraction so models
+  do not collapse parallel treatments, seed mixes, taxa, outcomes, predicates,
+  or condition levels into a single compound sentence (for example, "Seed mixes
+  1, 2, and 3 increased Y" must be emitted as three separate atomic sentences).
+  Adds concrete wrong-vs-right examples, an explicit anti-compression rule
+  (repeating a sentence template per item is required), umbrella-phrase
+  unpacking, and a pre-output atomicity check on `triple`. Fits made under
+  `warp-mode/7` read as stale.
 
 ---
 
@@ -93,14 +101,48 @@ Each sentence must read as one statement of the selected group:
 
 Record that reading in triple: the subject and object as short phrases copied
 from your sentence, and the one relationship (from the group's list) that
-connects them. If you cannot write a triple with a single subject, a single
-relationship and a single object, the sentence holds more than one statement:
-split it.
+connects them. Each triple.subject and triple.object must name ONE entity,
+treatment, taxon, or response — never a list joined by commas, "and", "or",
+"as well as", or plural numbered/lettered labels (such as "mixes 1, 2, and 3"
+or "treatments A and B"), unless the source reports one combined treatment
+applied together in the same experimental units or one pooled measure. If you
+cannot write a triple with a single subject, a single relationship and a single
+object, the sentence holds more than one statement: split it.
 
-- Split lists. "A suppressed B, C and D" is three sentences: A suppressed B;
-  A suppressed C; A suppressed D. The same applies to several drivers, several
-  life stages, several taxa or several measured attributes, unless the source
-  reports them only as one combined measure.
+Never compress or group parallel claims into one sentence to avoid repetition
+or sound tidy. Writing three or five nearly identical sentences that differ
+only in the treatment, mix, species, outcome, site, year, or level is expected
+and required.
+
+- Split lists of subjects, treatments, or drivers. Each separately tested
+  treatment, intervention, seed mix, or taxon gets its own sentence:
+  - WRONG: "Seeds of mix 1, 2, and 3 increased cover of Y."
+  - RIGHT (three sentences):
+    "Seed mix 1 increased cover of Y."
+    "Seed mix 2 increased cover of Y."
+    "Seed mix 3 increased cover of Y."
+  - WRONG: "Both mowing and burning reduced cover of Y."
+  - RIGHT (two sentences):
+    "Mowing reduced cover of Y."
+    "Burning reduced cover of Y."
+- Split lists of objects, outcomes, taxa, life stages, or measured attributes:
+  - WRONG: "A suppressed B, C and D."
+  - RIGHT (three sentences): "A suppressed B."; "A suppressed C."; "A suppressed D."
+  - WRONG: "Treatment A increased cover and biomass of Y."
+  - RIGHT (two sentences): "Treatment A increased cover of Y."; "Treatment A increased biomass of Y."
+  Keep multiple items together only when the source reports them solely as one
+  combined/pooled measure (for example, "total native forb cover").
+- Unpack collective or umbrella shorthand ("all three seed mixes", "both
+  treatments", "each species", "mixes 1-3", "treatments A-C") into one atomic
+  sentence per named item whenever the paper names the individual items and
+  states the result holds for each. Keep a group label together only when the
+  paper never disaggregates the items or tested them pooled as one unit.
+- Split compound predicates and contrasting clauses into separate sentences.
+  - WRONG: "Treatment A increased native grass cover and decreased invasive forb cover."
+  - RIGHT (two sentences): "Treatment A increased native grass cover.";
+    "Treatment A decreased invasive forb cover."
+  - WRONG: "Treatment A increased Y in 2019, whereas it had no effect on Y in 2020."
+  - RIGHT (two sentences): one sentence for 2019, one sentence for 2020.
 - Split different results under different conditions (different doses,
   years, sites or comparators) into separate sentences, each repeating the
   conditions it needs.
@@ -109,9 +151,11 @@ split it.
   the result at that density as the source gives it. Keep the values together
   only when the source reports one result pooled across them ("across all
   densities"), and then say so in the sentence.
-- Keep together only what the statement itself needs: a joint treatment
-  applied together, the comparator of a comparison, a dose range reported as
-  one range.
+- Keep together only what a single statement genuinely needs: a joint treatment
+  applied together in the same experimental units (for example, "seeding
+  combined with mulching reduced Y", NOT separate "seeding" and "mulching"
+  treatments that happened to share an outcome), the comparator of a
+  comparison, or a continuous dose range reported as one range.
 - Split chains of reasoning. "X, which probably explains Y", "X indicated
   that Y", "Because X, Y", "X, probably through Y" contain two statements:
   the observation, and the relationship the authors infer from it. Write each
@@ -131,6 +175,11 @@ split it.
   (for example, stating that plant growth depleted a soil nutrient rather than
   the nutrient inhibiting growth), preserve the authors' stated direction and
   keep it hedged as an inferred mechanism or association.
+
+Before returning JSON, check every finding you drafted: if any sentence or its
+triple mentions two or more separate treatments, mixes, taxa, outcomes,
+predicates, levels, sites, or years that each carry a result, split it into
+separate findings (each quoting the same verbatim source_span.text).
 
 Each sentence also:
 - stands alone: replace "we", "this treatment", "the site", "these plots",
@@ -164,7 +213,10 @@ Return JSON only, matching the output schema.
 Selected sentence type: {{predicate_group}}
 {{sentence_type}}
 
-Write one sentence per statement of this predicate group, as defined above.
+Write one atomic sentence per statement of this predicate group, as defined above.
+Never bundle multiple treatments, mixes, species, outcomes, levels, sites, or
+years into one sentence: emit one separate sentence per item, repeating the
+wording as needed (each quoting the same verbatim source_span.text).
 
 Tag each item with every topic it bears on (the selected group among them):
 {{topics}}
