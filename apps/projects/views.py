@@ -22,6 +22,7 @@ from .forms import (
     AddMemberForm,
     AssignmentForm,
     AttachPDFForm,
+    DocumentBibliographyForm,
     InterstitialSettingsForm,
     PDFUploadForm,
     ProjectDeleteForm,
@@ -295,7 +296,11 @@ class ProjectSettingsView(LoginRequiredMixin, View):
 
     def post(self, request, pk):
         project = self._project(request, pk)
-        old = {"name": project.name, "description": project.description}
+        old = {
+            "name": project.name,
+            "description": project.description,
+            "annotation_pass": project.annotation_pass,
+        }
         form = ProjectSettingsForm(
             request.POST, instance=project, workflow_locked=workflow_locked(project)
         )
@@ -320,6 +325,7 @@ class ProjectSettingsView(LoginRequiredMixin, View):
                 "after": {
                     "name": configured.name,
                     "description": configured.description,
+                    "annotation_pass": configured.annotation_pass,
                 },
             },
         )
@@ -339,7 +345,15 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
     def get(self, request, pk):
         project = self._project(request, pk)
         form = InterstitialSettingsForm(instance=project)
-        return render(request, self.template_name, {"project": project, "form": form})
+        return render(
+            request,
+            self.template_name,
+            {
+                "project": project,
+                "form": form,
+                "warp_behind": pins.behind_default(project),
+            },
+        )
 
     def post(self, request, pk):
         project = self._project(request, pk)
@@ -347,7 +361,13 @@ class ProjectInterstitialSettingsView(LoginRequiredMixin, View):
         form = InterstitialSettingsForm(request.POST, instance=project)
         if not form.is_valid():
             return render(
-                request, self.template_name, {"project": project, "form": form}
+                request,
+                self.template_name,
+                {
+                    "project": project,
+                    "form": form,
+                    "warp_behind": pins.behind_default(project),
+                },
             )
         configured = form.save()
         AuditEvent.objects.create(
@@ -678,6 +698,15 @@ class DocumentDetailView(LoginRequiredMixin, View):
             ProjectMembership.ROLE_ADMIN,
             ProjectMembership.ROLE_REVIEWER,
         )
+        my_assignment = next(
+            (a for a in assignments if a.annotator_id == request.user.pk),
+            None,
+        )
+        can_edit_bib = (
+            request.user.is_superuser
+            or is_reviewer
+            or (my_assignment is not None and assignment_is_editable(my_assignment))
+        )
         return render(
             request,
             "projects/document_detail.html",
@@ -685,17 +714,92 @@ class DocumentDetailView(LoginRequiredMixin, View):
                 "project": project,
                 "document": doc,
                 "assignments": assignments,
-                "my_assignment": next(
-                    (a for a in assignments if a.annotator_id == request.user.pk),
-                    None,
-                ),
+                "my_assignment": my_assignment,
                 "is_admin": _is_admin(request, membership),
                 "can_review": request.user.is_superuser or is_reviewer,
+                "can_edit_bib": can_edit_bib,
+                "bib_form": (
+                    DocumentBibliographyForm.for_document(doc) if can_edit_bib else None
+                ),
                 "has_manual_work": any(
                     a.review_url and a.workflow == Workflow.MANUAL for a in assignments
                 ),
             },
         )
+
+
+class DocumentBibliographyView(LoginRequiredMixin, View):
+    """POST: edit a document's bibliographic fields or pull them from Crossref by DOI."""
+
+    def post(self, request, pk, doc_pk):
+        from apps.documents import bibliography
+
+        project = get_object_or_404(Project, pk=pk)
+        _, membership = _get_membership(request, project)
+        doc = get_object_or_404(Document, pk=doc_pk, project=project)
+        is_reviewer = membership is not None and membership.role in (
+            ProjectMembership.ROLE_ADMIN,
+            ProjectMembership.ROLE_REVIEWER,
+        )
+        my_assignment = Assignment.objects.filter(
+            document=doc, annotator=request.user
+        ).first()
+        can_edit = (
+            request.user.is_superuser
+            or is_reviewer
+            or (my_assignment is not None and assignment_is_editable(my_assignment))
+        )
+        if not can_edit:
+            raise PermissionDenied
+
+        if request.POST.get("action") == "crossref":
+            raw_doi = (request.POST.get("doi") or "").strip()
+            if not raw_doi:
+                messages.error(request, "Enter a DOI to pull from Crossref.")
+                return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+            try:
+                result = bibliography.lookup_doi_for_document(
+                    doc, raw_doi, actor=request.user
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+            for warning in result.get("warnings") or []:
+                messages.warning(request, warning)
+            if (result.get("skipped") or {}).get("doi"):
+                messages.warning(
+                    request,
+                    "That DOI is already used by another document in this project.",
+                )
+            if result.get("changes"):
+                messages.success(
+                    request,
+                    "Updated from Crossref: " + ", ".join(result["changes"]) + ".",
+                )
+            elif not result.get("warnings"):
+                messages.info(
+                    request, "Crossref matched, and all fields already match."
+                )
+            return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+
+        form = DocumentBibliographyForm(request.POST)
+        if not form.is_valid():
+            for field, errs in form.errors.items():
+                for err in errs:
+                    messages.error(request, f"{field}: {err}")
+            return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+        changes, skipped = bibliography.update_document(
+            doc, form.cleaned_data, actor=request.user, source="human"
+        )
+        if skipped.get("doi"):
+            messages.warning(
+                request, "That DOI is already used by another document in this project."
+            )
+        if changes:
+            messages.success(request, "Source document updated.")
+        elif not skipped:
+            messages.info(request, "No changes to save.")
+        return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
 
 
 class AttachPDFView(LoginRequiredMixin, View):

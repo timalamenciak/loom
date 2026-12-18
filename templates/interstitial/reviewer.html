@@ -41,6 +41,33 @@
   </form>
   {% endif %}
 
+  {% if can_reopen_pass2 %}
+  <form method="post" action="{% url 'interstitial-review-decision' assignment.pk %}"
+        style="border:1px solid #d8dfd7;border-radius:6px;padding:1rem;margin-bottom:1.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem">
+    {% csrf_token %}
+    <span>Pass 1 (study record) is reviewed. Ready to annotate Pass 2 statements?</span>
+    <button type="submit" name="decision" value="reopen_pass2" class="btn btn-primary">Open for Pass 2 (statements)</button>
+  </form>
+  {% endif %}
+
+  {% if studies %}
+  <h2>Study records (Pass 1)</h2>
+  <table class="data-table" style="margin-bottom:1.25rem">
+    <thead><tr><th>Study</th><th>Derived design</th><th>Location</th><th>Period</th><th>Review</th></tr></thead>
+    <tbody>
+      {% for s in studies %}
+      <tr>
+        <td><strong>{{ s.label|default:s.study_id }}</strong>{% if s.summary %}<div class="muted" style="font-size:.82rem">{{ s.summary }}</div>{% endif %}</td>
+        <td><code>{{ s.derived.study_design|default:"—" }}</code></td>
+        <td>{{ s.fields.study_country.value|default:"—" }}{% if s.fields.study_state_or_province.value %}, {{ s.fields.study_state_or_province.value }}{% endif %}{% if s.derived.place %} <span class="muted">({{ s.derived.place }})</span>{% endif %}</td>
+        <td>{{ s.fields.study_period_start.value|default:"—" }}{% if s.fields.study_period_end.value %}–{{ s.fields.study_period_end.value }}{% endif %}</td>
+        <td><span class="badge">{{ s.review }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
   {% if problems %}
   <div class="alert alert-warning" style="margin-bottom:1rem">
     Not every sentence is finished: {{ problems.0 }}{% if problems|length > 1 %} (and {{ problems|length|add:"-1" }} more){% endif %}

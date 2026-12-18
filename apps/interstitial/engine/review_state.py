@@ -194,14 +194,41 @@ def model_inputs(profile: dict[str, Any] | None) -> dict[str, Any]:
 
 def verified_design(state: dict[str, Any]) -> dict[str, Any] | None:
     """The study design a fit may use (warp_design.py): the verified record's
-    summary and included facts, or None while there is no verified record."""
+    summary, included facts, and verified structured studies, or None while
+    nothing is verified."""
     design = state.get("design")
-    if not isinstance(design, dict) or design.get("review") != "verified" or design.get("error"):
+    if not isinstance(design, dict) or design.get("error"):
         return None
-    return {"summary": design.get("summary") or "",
-            "facts": [{"aspect": fact["aspect"], "text": fact["text"],
-                       "quotation": (fact.get("source_span") or {}).get("text", "")}
-                      for fact in design.get("facts") or [] if fact.get("included")]}
+    studies = [
+        {
+            "study_id": s.get("study_id"),
+            "label": s.get("label") or "",
+            "summary": s.get("summary") or "",
+            "study_design": (s.get("derived") or {}).get("study_design"),
+            **{
+                k: v.get("value")
+                for k, v in (s.get("fields") or {}).items()
+                if isinstance(v, dict) and v.get("value") not in (None, "", [])
+            },
+        }
+        for s in design.get("studies") or []
+        if s.get("review") == "verified"
+    ]
+    if design.get("review") != "verified" and not studies:
+        return None
+    return {
+        "summary": design.get("summary") or "",
+        "facts": [
+            {
+                "aspect": fact["aspect"],
+                "text": fact["text"],
+                "quotation": (fact.get("source_span") or {}).get("text", ""),
+            }
+            for fact in design.get("facts") or []
+            if fact.get("included")
+        ],
+        **({"studies": studies} if studies else {}),
+    }
 
 
 def annotation_inputs(state: dict[str, Any], finding: dict[str, Any],

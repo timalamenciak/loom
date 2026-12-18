@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 # The Document fields Crossref is authoritative for (source_lookup.BIBLIOGRAPHIC).
 FIELDS = ("title", "authors", "year", "journal", "doi")
+EDITABLE_FIELDS = ("title", "authors", "year", "journal", "doi", "pmid")
 
 
 def look_up(document, markdown: str) -> dict:
@@ -34,14 +35,21 @@ def look_up(document, markdown: str) -> dict:
 
 def _value(field: str, value):
     if field == "authors":
-        return [str(name) for name in value] if isinstance(value, list) else None
+        return (
+            [str(name).strip() for name in value if str(name).strip()]
+            if isinstance(value, list)
+            else None
+        )
     if field == "year":
-        return value if isinstance(value, int) else None
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
     if field == "doi":
-        return str(value).lower()[:512]
+        cleaned = str(value).strip().lower()[:512]
+        return cleaned or None
+    if field == "pmid":
+        return str(value).strip()[:64]
     if field == "journal":
-        return str(value)[:512]
-    return str(value)
+        return str(value).strip()[:512]
+    return str(value).strip()
 
 
 def _cited_doi(source: dict) -> bool:
@@ -129,3 +137,93 @@ def fill_in(document, markdown: str, actor=None) -> dict:
     except Exception:  # the worker must outlive any one document
         logger.exception("bibliographic lookup for document %s failed", document.pk)
         return {}
+
+
+def update_document(
+    document,
+    fields: dict,
+    *,
+    actor,
+    source: str = "human",
+    matched_on: str | None = None,
+) -> tuple[dict, dict]:
+    """Update a Document's bibliographic fields from a human edit or Crossref
+    DOI pull. Returns (changes, skipped); emits an audited `document.bibliography`
+    event whenever at least one field changes."""
+    from apps.projects.models import Document
+
+    changes: dict = {}
+    skipped: dict = {}
+    for field in EDITABLE_FIELDS:
+        if field not in fields:
+            continue
+        raw = fields[field]
+        new: object
+        if raw in (None, ""):
+            new = (
+                [] if field == "authors" else (None if field in ("year", "doi") else "")
+            )
+        else:
+            new = _value(field, raw)
+            if new is None and field not in ("year", "doi"):
+                continue
+        if field == "title" and not new:
+            continue  # Document.title is required
+        old = getattr(document, field)
+        if new != old:
+            changes[field] = {"from": old, "to": new}
+    doi = (changes.get("doi") or {}).get("to")
+    if doi:
+        taken = (
+            Document.objects.filter(project=document.project_id, doi=doi)
+            .exclude(pk=document.pk)
+            .first()
+        )
+        if taken:
+            del changes["doi"]
+            skipped["doi"] = {"value": doi, "held_by_document": taken.pk}
+    if not changes:
+        return {}, skipped
+    for field, change in changes.items():
+        setattr(document, field, change["to"])
+    document.save(update_fields=[*changes, "updated_at"])
+    emit(
+        actor,
+        "document.bibliography",
+        "Document",
+        document.pk,
+        {
+            "source": source,
+            **({"matched_on": matched_on} if matched_on else {}),
+            "changes": changes,
+            **({"skipped": skipped} if skipped else {}),
+        },
+    )
+    return changes, skipped
+
+
+def lookup_doi_for_document(document, raw_doi: str, *, actor) -> dict:
+    """Look up a user-supplied DOI in Crossref and apply established fields to
+    `document`. Returns `{record, changes, skipped, warnings}`."""
+    from apps.interstitial.engine import source_lookup
+
+    result = source_lookup.lookup_by_doi(media_dir(document), raw_doi)
+    record = result.get("record") or {}
+    to_apply = {
+        field: record[field]
+        for field in FIELDS
+        if record.get(field) not in (None, "", [])
+    }
+    changes, skipped = update_document(
+        document,
+        to_apply,
+        actor=actor,
+        source="crossref",
+        matched_on=(result.get("crossref") or {}).get("matched_on"),
+    )
+    return {
+        "record": record,
+        "changes": changes,
+        "skipped": skipped,
+        "warnings": list(result.get("warnings") or []),
+    }

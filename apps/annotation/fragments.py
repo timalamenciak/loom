@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 from django.utils import timezone
 
-from apps.warp.core import warp_fragment
+from apps.warp.core import policy, warp_fragment
 
 from .models import AnnotationSet, Statement
 
@@ -28,6 +28,7 @@ def source_state(aset: AnnotationSet) -> dict[str, Any]:
     record = {
         "title": document.title,
         "doi": document.doi or None,
+        "pmid": document.pmid or None,
         "year": document.year,
         "authors": list(document.authors or []),
     }
@@ -105,7 +106,12 @@ def build(
             if handle in by_handle:
                 frontier |= strings(by_handle[handle].record)
         nodes = {h: n for h, n in nodes.items() if h in wanted}
-        records = [r for r in records if r.handle in wanted]
+        records = [
+            r
+            for r in records
+            if r.handle in wanted
+            or collections[r.collection].class_name == policy.STUDY_CLASS
+        ]
     supporting: dict[str, list[dict[str, Any]]] = {}
     for record in records:
         key = collections[record.collection].key

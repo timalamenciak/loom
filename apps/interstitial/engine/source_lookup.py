@@ -27,6 +27,167 @@ DOI = re.compile(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]*[A-Za-z0-9])")
 
 # Fields Crossref is authoritative for.
 BIBLIOGRAPHIC = ("doi", "title", "authors", "year", "journal")
+EDITABLE = ("doi", "title", "authors", "year", "journal", "pmid")
+_DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.I)
+
+
+def normalize_doi(raw: str) -> str:
+    """Strip common URL/CURIE prefixes and validate a DOI string."""
+    cleaned = _DOI_PREFIX.sub("", str(raw or "").strip()).strip().rstrip(".")
+    match = DOI.fullmatch(cleaned)
+    if not match:
+        raise ValueError(f"Invalid DOI format: {raw!r}. Expected e.g. 10.1000/xyz123.")
+    return cleaned.lower()
+
+
+def from_document(record: dict, *, source: str = "ris") -> dict:
+    """Build a source_document block from an inherited Document record (e.g. RIS)."""
+    clean: dict = {}
+    provenance: dict = {}
+    for key in EDITABLE:
+        val = (record or {}).get(key)
+        if val in (None, "", []):
+            continue
+        if key == "authors":
+            if not isinstance(val, (list, tuple)):
+                continue
+            items = [str(a).strip() for a in val if str(a).strip()]
+            if not items:
+                continue
+            clean[key] = items
+        elif key == "year":
+            if isinstance(val, int) and not isinstance(val, bool):
+                clean[key] = val
+            else:
+                continue
+        elif key == "doi":
+            clean[key] = _DOI_PREFIX.sub("", str(val).strip()).strip().rstrip(".").lower()
+        else:
+            text = str(val).strip()
+            if not text:
+                continue
+            clean[key] = text
+        provenance[key] = {"source": source}
+    if clean.get("doi"):
+        clean.setdefault("document_id", clean["doi"])
+        provenance.setdefault("document_id", provenance["doi"])
+    return {
+        "version": VERSION,
+        "record": clean,
+        "provenance": provenance,
+        "article": {},
+        "crossref": {"matched_on": None, "record": {}, "retrievals": []},
+        "warnings": [],
+        "review": "pending",
+        "history": [],
+    }
+
+
+def _has_authoritative_source(existing: dict | None) -> bool:
+    if not isinstance(existing, dict) or not existing.get("record"):
+        return False
+    if existing.get("review") == "verified":
+        return True
+    prov = existing.get("provenance") or {}
+    return any(
+        (prov.get(k) or {}).get("source") in ("ris", "human", "document")
+        for k in EDITABLE
+    )
+
+
+def merge_converted(existing: dict | None, converted: dict) -> dict:
+    """Merge a PDF conversion's bibliographic pass with an existing record.
+
+    RIS-imported, manually edited, or verified fields stay authoritative: PDF
+    conversion never overwrites them, only fills blank slots and warns if the
+    PDF's printed DOI disagrees with the inherited one.
+    """
+    if not _has_authoritative_source(existing):
+        merged = dict(converted)
+        merged.setdefault("review", "pending")
+        merged.setdefault("history", list((existing or {}).get("history") or []))
+        return merged
+    assert existing is not None
+    record = dict(existing.get("record") or {})
+    provenance = dict(existing.get("provenance") or {})
+    warnings = list(existing.get("warnings") or [])
+    conv_rec = converted.get("record") or {}
+    conv_prov = converted.get("provenance") or {}
+    for key in EDITABLE:
+        if record.get(key) in (None, "", []) and conv_rec.get(key) not in (None, "", []):
+            record[key] = conv_rec[key]
+            provenance[key] = conv_prov.get(key) or {"source": "article"}
+    if record.get("doi"):
+        record["document_id"] = record["doi"]
+        provenance.setdefault("document_id", provenance.get("doi", {"source": "ris"}))
+    pdf_doi = (converted.get("article") or {}).get("doi")
+    if pdf_doi and record.get("doi") and pdf_doi.lower() != str(record["doi"]).lower():
+        msg = (
+            f"The PDF prints DOI {pdf_doi}, which differs from this document's "
+            f"DOI {record['doi']}. Check that the right PDF is attached."
+        )
+        if msg not in warnings:
+            warnings.append(msg)
+    return {
+        "version": VERSION,
+        "record": record,
+        "provenance": provenance,
+        "article": converted.get("article") or existing.get("article") or {},
+        "crossref": converted.get("crossref") or existing.get("crossref") or {
+            "matched_on": None, "record": {}, "retrievals": []
+        },
+        "warnings": warnings,
+        "review": existing.get("review", "pending"),
+        "verified_by": existing.get("verified_by"),
+        "verified_at": existing.get("verified_at"),
+        "history": list(existing.get("history") or []),
+    }
+
+
+def lookup_by_doi(directory, raw_doi: str, existing: dict | None = None) -> dict:
+    """Query Crossref directly for a user-supplied DOI and reconcile."""
+    doi = normalize_doi(raw_doi)
+    service = Crossref(Path(directory) / "crossref")
+    warnings: list[str] = []
+    work = None
+    try:
+        work = service.by_doi(doi)
+    except LookupError as exc:
+        warnings.append(f"Crossref lookup for {doi} failed: {exc}")
+    if not work:
+        if not warnings:
+            warnings.append(f"No Crossref record found for {doi}.")
+        return {
+            "found": False,
+            "doi": doi,
+            "version": VERSION,
+            "record": dict((existing or {}).get("record") or {}),
+            "provenance": dict((existing or {}).get("provenance") or {}),
+            "article": dict((existing or {}).get("article") or {}),
+            "crossref": {"matched_on": None, "record": {}, "retrievals": service.http.log},
+            "warnings": warnings,
+        }
+    crossref = from_crossref(work)
+    if crossref.get("doi") and crossref["doi"] != doi:
+        warnings.append(f"Crossref answered for {crossref['doi']}, not {doi}.")
+    prior = dict((existing or {}).get("record") or {})
+    prior_prov = dict((existing or {}).get("provenance") or {})
+    record, provenance, matched_on = reconcile(
+        (existing or {}).get("article") or {}, crossref, "doi"
+    )
+    if prior.get("pmid") and not record.get("pmid"):
+        record["pmid"] = prior["pmid"]
+        provenance["pmid"] = prior_prov.get("pmid") or {"source": "human"}
+    return {
+        "found": True,
+        "doi": doi,
+        "version": VERSION,
+        "record": record,
+        "provenance": provenance,
+        "article": dict((existing or {}).get("article") or {}),
+        "crossref": {"matched_on": matched_on, "record": crossref, "retrievals": service.http.log},
+        "warnings": warnings,
+    }
 
 
 def article_body(markdown, sections=None):

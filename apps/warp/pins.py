@@ -68,6 +68,29 @@ def groups_for(project) -> list[str]:
     return groups_of(commit_for(project))
 
 
+def behind_default(project) -> dict | None:
+    """Info about the default release when `project` is pinned to an older one
+    and the default release is acquired locally; None otherwise."""
+    found = registry()
+    if not found or not found.default:
+        return None
+    current = commit_for(project)
+    if not current or current == found.default:
+        return None
+    if not (found.snapshot_root / found.default).is_dir():
+        return None
+    current_facts = (found.entry(current) or {}).get("facts") or {}
+    default_facts = (found.entry(found.default) or {}).get("facts") or {}
+    return {
+        "current": current,
+        "current_version": current_facts.get("schema_version") or "",
+        "current_groups": list(current_facts.get("groups") or []),
+        "default": found.default,
+        "default_version": default_facts.get("schema_version") or "",
+        "default_groups": list(default_facts.get("groups") or []),
+    }
+
+
 def releases() -> list[dict]:
     """Approved releases, default first, each marked present or not."""
     found = registry()
@@ -91,6 +114,7 @@ def upgrade_report(project, commit: str) -> dict:
     Raises SnapshotError when `commit` is not an approved, acquired release.
     """
     from apps.interstitial.models import InterstitialPaper
+    from apps.interstitial.services import paper_can_move
 
     found = warp_snapshot.load_registry()
     target = found.config(commit)  # refuses an unapproved commit
@@ -103,7 +127,11 @@ def upgrade_report(project, commit: str) -> dict:
     old = (found.entry(current) or {}).get("facts") or {}
     new = target.expect
     groups = set(new.get("groups") or [])
-    papers = InterstitialPaper.objects.filter(assignment__project=project)
+    papers = InterstitialPaper.objects.filter(
+        assignment__project=project
+    ).select_related("assignment")
+    other_papers = [p for p in papers if p.warp_commit != commit]
+    moving_papers = [p for p in other_papers if paper_can_move(p)]
     default_group = (project.interstitial_settings or {}).get("predicate_group")
     return {
         "from": current,
@@ -111,7 +139,9 @@ def upgrade_report(project, commit: str) -> dict:
         "same": current == commit,
         "changes": warp_snapshot.facts_diff(old, new),
         "papers": papers.count(),
-        "papers_on_other_releases": papers.exclude(warp_commit=commit).count(),
+        "papers_on_other_releases": len(other_papers),
+        "papers_moving": len(moving_papers),
+        "papers_staying": len(other_papers) - len(moving_papers),
         "papers_losing_group": sorted(
             papers.exclude(predicate_group="")
             .exclude(predicate_group__in=groups)
@@ -190,5 +220,16 @@ def upgrade_pin(project, commit: str, actor) -> dict:
             pk__in=[entry["set"] for entry in report["manual_moving"]]
         ):
             manual.move_release(aset, commit, actor)
+    if report["papers_moving"]:
+        from apps.interstitial.models import InterstitialPaper
+        from apps.interstitial.services import move_paper_release, paper_can_move
+
+        for item in (
+            InterstitialPaper.objects.filter(assignment__project=project)
+            .exclude(warp_commit=commit)
+            .select_related("assignment")
+        ):
+            if paper_can_move(item):
+                move_paper_release(item, commit, actor)
     emit(actor, "project.warp.upgrade", "Project", project.pk, diff=report)
     return report

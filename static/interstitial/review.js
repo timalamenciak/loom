@@ -139,14 +139,12 @@ function renderJudgement(body, found, finding, what) {
     `The judge would have graded this fit “${found.fit_grade}” rather than `
     + `“${found.fit_grade_given || 'unstated'}”.`, 'muted'));
   if (found.suggested_sentence) {
-    body.append(element('h4', 'A rewording the judge offered'));
+    body.append(element('h4', 'Suggested wording'));
     body.append(element('blockquote', found.suggested_sentence));
-    body.append(element('p', 'A suggestion only. Nothing applies it: edit the sentence above '
-      + 'yourself if you want it.', 'muted'));
   }
   if (what !== 'sentence') return;
   const verdict = element('div', undefined, 'actions');
-  for (const [decision, label] of [['accepted', 'Accept judgement'], ['rejected', 'Set aside'],
+  for (const [decision, label] of [['accepted', 'Accept'], ['rejected', 'Set aside'],
                                    ['pending', 'Reset']]) {
     const button = element('button', label, decision === 'accepted' ? 'primary' : '');
     button.disabled = locked();
@@ -158,8 +156,7 @@ function renderJudgement(body, found, finding, what) {
     }));
     verdict.append(button);
   }
-  body.append(element('p', 'Accepting records that you have read it. It does not verify the '
-    + 'sentence or change its wording.', 'muted'), verdict);
+  body.append(verdict);
 }
 
 function judgementPanel(found, finding, what = 'sentence') {
@@ -206,14 +203,11 @@ function renderJudgementNote() {
     totals.fitsFlagged += found.verdict === 'accept' ? 0 : 1;
   }
   $('judgement-counts').textContent = judged.length
-    ? `Judged by a second model: ${judged.length} of ${state.findings.length} sentences`
-      + ` · ${totals.reject} rejected, ${totals.revise} to revise,`
-      + ` ${totals.blocking} blocking concern(s)`
-      + (totals.fits ? ` · ${totals.fits} annotation(s) judged, ${totals.fitsFlagged} flagged` : '')
-      + (totals.problems ? ` · ${totals.problems} problem(s) with the judge's own replies` : '')
-      + (totals.self ? ' · self-assessed' : '')
-      + '. A verdict is advice; nothing acts on it. '
-    : 'No second model has judged these sentences yet. ';
+    ? `Judge: ${judged.length}/${state.findings.length} · ${totals.reject} reject, ${totals.revise} revise, ${totals.blocking} blocking`
+      + (totals.fits ? ` · ${totals.fits} annotations (${totals.fitsFlagged} flagged)` : '')
+      + (totals.problems ? ` · ${totals.problems} judge errors` : '')
+      + (totals.self ? ' · self-assessed' : '') + ' '
+    : 'Not judged yet. ';
 }
 
 function alignmentSummary(finding) {
@@ -292,7 +286,7 @@ function renderAlignments(body, view, finding) {
     }));
     verdict.append(button);
   }
-  body.append(element('p', 'The operations above are what the model says it did, checked against both texts. Accepting is optional.', 'muted'), verdict);
+  body.append(verdict);
 }
 function markDirty() {
   if (!editable) return;
@@ -333,47 +327,58 @@ async function save() {
   if (dirty) await save();
   updateControls();
 }
+function isPass1Only() {
+  return config?.annotation_pass === 'pass1_study';
+}
 function updateControls() {
   if (!state) return;
   const isLocked = locked();
+  const pass1 = isPass1Only();
   const hasModels = Object.keys(config?.models || {}).length > 0;
+  if ($('setup')) $('setup').hidden = pass1;
+  if ($('statements-workflow')) $('statements-workflow').hidden = pass1;
   const verified = state.findings.filter(f => f.review === 'verified').length;
   const ignored = state.findings.filter(f => f.review === 'ignored').length;
   const active = state.findings.filter(f => f.review !== 'ignored' && !f.split_into?.length);
   const readyToSubmit = active.filter(f => f.review === 'verified' && current(f)).length;
+  const studies = state.design?.studies || [];
+  const verifiedStudies = studies.filter(s => s.review === 'verified').length;
   $('counts').textContent = `${verified} verified · ${ignored} ignored · ${state.findings.length - verified - ignored} pending`;
   if ($('submit-readiness')) {
-    $('submit-readiness').textContent = !state.findings.length
-      ? ''
-      : (readyToSubmit === active.length && active.length > 0
-        ? `Ready (${readyToSubmit}/${active.length})`
-        : `${readyToSubmit}/${active.length} accepted`);
+    if (pass1) {
+      $('submit-readiness').textContent = !studies.length
+        ? ''
+        : (verifiedStudies === studies.length
+          ? `Ready (${verifiedStudies}/${studies.length} studies)`
+          : `${verifiedStudies}/${studies.length} studies verified`);
+    } else {
+      $('submit-readiness').textContent = !state.findings.length
+        ? ''
+        : (readyToSubmit === active.length && active.length > 0
+          ? `Ready (${readyToSubmit}/${active.length})`
+          : `${readyToSubmit}/${active.length} accepted`);
+    }
   }
   if ($('submit-btn')) $('submit-btn').disabled = state.busy;
-  // No section list means conversion has not finished or has failed; an empty
-  // choice means the server would refuse the job anyway.
   const ready = !!state.sections && chosenSections().length > 0 &&
     !!$('predicate-group').value && hasModels;
   $('predicate-group').disabled = isLocked || groupLocked();
   if ($('restart')) $('restart').querySelector('button').disabled = isLocked;
-  $('convert').disabled = isLocked || !!state.extraction || !$('predicate-group').value;
+  $('convert').disabled = isLocked || !!state.extraction || (!pass1 && !$('predicate-group').value);
   $('extract').disabled = isLocked || !!state.extraction || !ready;
   $('extract-model').disabled = isLocked || !!state.extraction || !hasModels;
   $('annotate').disabled = isLocked || !verified || !hasModels;
   $('annotate-model').disabled = isLocked || !hasModels;
-  // The review bundle needs any annotation; the StatementSet needs accepted annotations.
-  $('download').disabled = state.busy || !state.findings.some(f => f.annotation);
-  $('download-schema').disabled = state.busy || !state.findings.some(current);
-  // The corpus is the prose, the sentences and the coverage, so it is ready as
-  // soon as the PDF has been converted: it does not wait for an annotation.
+  const hasAnyWork = state.findings.some(f => f.annotation) || studies.length > 0;
+  const hasExportable = state.findings.some(current) || verifiedStudies > 0;
+  $('download').disabled = state.busy || !hasAnyWork;
+  $('download-schema').disabled = state.busy || !hasExportable;
   $('download-corpus').disabled = state.busy || !(state.corpus && state.corpus.document);
   $('align').disabled = isLocked || !state.findings.length || !(state.corpus && state.corpus.document);
-  // Judging reads the sentences and whatever annotations exist; it needs no
-  // converted text and no verified sentence, but it does need a judge.
   $('judge-model').disabled = isLocked;
   $('judge').disabled = isLocked || !state.findings.length
     || $('judge-model').value === config.judge?.off;
-  $('assemble').disabled = isLocked || !state.findings.some(f => f.annotation);
+  $('assemble').disabled = isLocked || !hasAnyWork;
   $('activity').hidden = !state.busy; $('message').textContent = state.message;
   placeProgress();
   $('empty').hidden = state.findings.length > 0;
@@ -383,64 +388,149 @@ function updateControls() {
   for (const id of ['design-save', 'design-verify', 'design-reset']) $(id).disabled = isLocked || !design;
   $('design-verify').hidden = !design || state.design.review === 'verified';
   $('design-reset').hidden = !design || state.design.review !== 'verified';
-  for (const el of document.querySelectorAll('#design-body textarea, #design-body input')) el.disabled = isLocked;
+  for (const el of document.querySelectorAll('#design-body textarea, #design-body input, #design-body select')) el.disabled = isLocked;
 }
-// The SourceDocument slots, in reading order, with the label to show. Study
-// fields come after the bibliographic ones because only the article can answer
-// them, so they are the ones a reviewer has to judge rather than check.
+// Source document bibliographic fields (EcoDocument). Study-level fields
+// live in the Study design panel (EcoStudy).
 const SOURCE_FIELDS = [
-  ['title', 'Title'], ['authors', 'Authors'], ['year', 'Year'], ['journal', 'Journal'],
-  ['doi', 'DOI'], ['pmid', 'PubMed ID'], ['document_id', 'Document ID'],
-  ['study_design', 'Study design'],
-  ['study_country', 'Country'], ['study_state_or_province', 'Region'],
-  ['study_coordinates', 'Coordinates'],
-  ['study_period_start', 'Data collection from'], ['study_period_end', 'to'],
-  ['study_duration_months', 'Duration (months)'], ['study_temporal_note', 'Temporal note'],
-  ['sample_size_value', 'Sample size'], ['sample_size_unit', 'Sample size unit'],
-  ['sampling_effort_protocol', 'Sampling effort protocol'],
-  ['is_sampling_effort_reported', 'Sampling effort reported'],
+  ['doi', 'DOI', 'doi'],
+  ['title', 'Title', 'text'],
+  ['authors', 'Authors (one per line)', 'authors'],
+  ['year', 'Year', 'number'],
+  ['journal', 'Journal', 'text'],
+  ['pmid', 'PubMed ID', 'text'],
 ];
-function sourceValue(key, value) {
-  if (key === 'study_coordinates')
-    return value.map(point => point.latitude !== undefined && point.longitude !== undefined
-      ? `${point.latitude}, ${point.longitude}` + (point.elevation_m ? ` (${point.elevation_m} m)` : '')
-      : [point.bbox_north, point.bbox_south, point.bbox_east, point.bbox_west].join(' / ')).join(' · ');
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  return Array.isArray(value) ? value.join(', ') : String(value);
+const SOURCE_ORIGIN_LABEL = {
+  ris: 'RIS',
+  crossref: 'Crossref',
+  human: 'Edited',
+  document: 'Document',
+  article: 'From PDF',
+};
+function sourceFieldInputValue(key, value) {
+  if (value === undefined || value === null) return '';
+  if (key === 'authors' && Array.isArray(value)) return value.join('\n');
+  return String(value);
+}
+function sourceFormPayload() {
+  const payload = {version: state.version};
+  for (const [key] of SOURCE_FIELDS) {
+    const input = $(`src-${key}`);
+    if (!input) continue;
+    const raw = input.value;
+    if (key === 'authors') {
+      payload.authors = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    } else if (key === 'year') {
+      payload.year = raw.trim() ? Number(raw.trim()) : null;
+    } else {
+      payload[key] = raw.trim() || null;
+    }
+  }
+  return payload;
 }
 function renderSource() {
-  const source = state.source_document;
+  const source = state.source_document || {record: {}, provenance: {}, warnings: []};
+  const record = source.record || {};
   const panel = $('source');
-  panel.hidden = !source || !Object.keys(source.record || {}).length;
+  panel.hidden = false;
   $('source-fields').replaceChildren();
   $('source-warnings').replaceChildren();
-  if (panel.hidden) return;
-  const matched = source.crossref?.matched_on;
-  $('source-match').textContent = matched
-    ? `Matched in Crossref by ${matched}`
-    : 'No Crossref match — every field below is the article\u2019s own';
-  for (const [key, label] of SOURCE_FIELDS) {
-    const value = source.record[key];
-    if (value === undefined || value === null || value === '' ||
-        (Array.isArray(value) && !value.length)) continue;
-    const where = source.provenance?.[key] || {};
-    const term = element('dt', label);
-    const definition = element('dd', undefined, 'source-value');
-    definition.append(element('span', sourceValue(key, value)));
-    // Say where every value came from: a reviewer correcting the record needs
-    // to know whether they are overruling the article or a published record.
-    const tag = element('span', where.source === 'crossref'
-      ? (where.status === 'corrected' ? 'Crossref (differs)' : 'Crossref') : 'from the article',
-      `source-tag ${where.source === 'crossref' ? 'crossref' : 'article'}` +
-      (where.status === 'corrected' ? ' differs' : ''));
-    if (where.status === 'corrected')
-      tag.title = 'The article reads: ' + sourceValue(key, where.article_said);
-    definition.append(tag);
-    if (where.status === 'corrected')
-      definition.append(element('span', 'the article reads \u201c' +
-        sourceValue(key, where.article_said) + '\u201d', 'source-said'));
-    $('source-fields').append(term, definition);
+  const verified = source.review === 'verified';
+  const statusEl = $('source-status');
+  if (statusEl) {
+    const hasAny = Object.keys(record).length > 0;
+    statusEl.hidden = !hasAny;
+    statusEl.textContent = verified ? 'verified' : 'unverified';
+    statusEl.className = `tag ${verified ? 'status-accepted' : ''}`;
   }
+  const matched = source.crossref?.matched_on;
+  const fromRis = Object.values(source.provenance || {}).some(p => p?.source === 'ris');
+  $('source-match').textContent = fromRis
+    ? 'Inherited from RIS'
+    : matched
+      ? `Crossref (${matched})`
+      : '';
+  const grid = element('div', undefined, 'source-grid');
+  for (const [key, label, kind] of SOURCE_FIELDS) {
+    const value = record[key];
+    const where = source.provenance?.[key] || {};
+    const wrap = element('div', undefined, `source-field${key === 'title' || key === 'authors' || key === 'doi' ? ' wide' : ''}`);
+    const head = element('div', undefined, 'source-field-head');
+    const lbl = element('label', label); lbl.htmlFor = `src-${key}`;
+    head.append(lbl);
+    if (where.source) {
+      const origin = where.source;
+      const tagText = origin === 'crossref' && where.status === 'corrected'
+        ? 'Crossref (differs)'
+        : (SOURCE_ORIGIN_LABEL[origin] || origin);
+      const tag = element('span', tagText, `source-tag ${origin}${where.status === 'corrected' ? ' differs' : ''}`);
+      if (where.status === 'corrected' && where.article_said)
+        tag.title = 'PDF reads: ' + (Array.isArray(where.article_said) ? where.article_said.join(', ') : String(where.article_said));
+      head.append(tag);
+    }
+    wrap.append(head);
+    let input;
+    if (kind === 'authors') {
+      input = element('textarea');
+      input.rows = Math.max(2, Math.min(6, Array.isArray(value) ? value.length : 2));
+    } else {
+      input = element('input');
+      input.type = kind === 'number' ? 'number' : 'text';
+      if (kind === 'number') { input.min = '1400'; input.max = '2100'; }
+    }
+    input.id = `src-${key}`;
+    input.value = sourceFieldInputValue(key, value);
+    input.disabled = locked();
+    if (kind === 'doi') {
+      input.placeholder = '10.1000/xyz123';
+      const row = element('div', undefined, 'doi-row');
+      const pull = element('button', 'Pull from Crossref');
+      pull.type = 'button';
+      pull.id = 'source-crossref';
+      pull.disabled = locked();
+      pull.addEventListener('click', () => action(async () => {
+        const doi = input.value.trim();
+        if (!doi) throw new Error('Enter a DOI first.');
+        await save();
+        const res = await api(endpoint('/source/crossref'), {
+          method: 'POST', body: {version: state.version, doi},
+        });
+        state = res;
+        render();
+        if (res.crossref_found) showNotice(`Pulled metadata from Crossref for ${doi}.`);
+        else showNotice(res.crossref_warnings?.[0] || `No Crossref match for ${doi}.`);
+      }));
+      row.append(input, pull);
+      wrap.append(row);
+    } else {
+      wrap.append(input);
+    }
+    grid.append(wrap);
+  }
+  const actions = element('div', undefined, 'actions');
+  const saveBtn = element('button', 'Save source');
+  saveBtn.type = 'button'; saveBtn.id = 'source-save'; saveBtn.disabled = locked();
+  saveBtn.addEventListener('click', () => action(async () => {
+    await save();
+    const res = await api(endpoint('/source'), {method: 'PATCH', body: sourceFormPayload()});
+    state = res;
+    render();
+    showNotice(res.document_sync_skipped?.doi
+      ? 'Source saved (DOI is already used by another document in this project).'
+      : 'Source document saved.');
+  }));
+  const verifyBtn = element('button', verified ? 'Reset verification' : 'Verify source', verified ? '' : 'primary');
+  verifyBtn.type = 'button'; verifyBtn.id = 'source-verify'; verifyBtn.disabled = locked() || !Object.keys(record).length;
+  verifyBtn.addEventListener('click', () => action(async () => {
+    await save();
+    state = await api(endpoint('/source/verify'), {
+      method: 'POST', body: {version: state.version, review: verified ? 'pending' : 'verified'},
+    });
+    render();
+    showNotice(verified ? 'Source verification reset.' : 'Source document verified.');
+  }));
+  actions.append(saveBtn, verifyBtn);
+  $('source-fields').append(grid, actions);
   for (const warning of source.warnings || [])
     $('source-warnings').append(element('div', warning, 'warning'));
 }
@@ -482,7 +572,7 @@ function renderSections() {
   const frozen = !!state.extraction || !editable;
   $('conversion').value = state.conversion || config.default_conversion;
   $('conversion').disabled = state.busy || frozen;
-  $('convert').disabled = state.busy || frozen || !$('predicate-group').value;
+  $('convert').disabled = state.busy || frozen || (!isPass1Only() && !$('predicate-group').value);
   $('convert').textContent = state.sections ? 'Convert again' : 'Convert PDF';
   for (const id of ['sections-default', 'sections-findings', 'sections-all']) {
     $(id).hidden = !state.sections;
@@ -519,15 +609,12 @@ function renderSections() {
     row.append(box, text);
     $('section-list').append(row);
   }
-  const levels = new Set(state.sections.map(entry => entry.depth || 1)).size;
   const stale = !frozen && state.converted_with && state.conversion !== state.converted_with;
   $('section-note').textContent = frozen
-    ? `The sentences below were generated from the sections checked here, converted with ${state.converted_with || 'flat'}. Select Start again (under the predicate group) to choose different sections.`
+    ? `Converted with ${state.converted_with || 'flat'}.`
     : stale
-      ? `These sections came from ${state.converted_with}. Click Convert again to apply ${state.conversion}.`
-      : levels > 1
-        ? 'Only the checked sections are sent to the sentence generation model. Subsections are indented under the section they belong to, and each label is the kind of section that heading maps to.'
-        : 'Only the checked sections are sent to the sentence generation model. This conversion put every heading on one level, so "inherited" means position supplied the label rather than the heading itself.';
+      ? `Converted with ${state.converted_with}. Click Convert again to apply ${state.conversion}.`
+      : '';
   updateSectionCounts();
 }
 
@@ -549,10 +636,8 @@ function renderAlignmentNote() {
     totals.problems += (v.problems || []).length;
   }
   $('alignment-counts').textContent = aligned.length
-    ? `Semantic alignments: ${totals.alignments} over ${aligned.length} of ${state.findings.length} sentences`
-      + ` · ${totals.unverified} to check, ${totals.invalid} invalid, ${totals.inferred} inferred`
-      + ` · ${totals.problems} sentence-level problem(s). Open a sentence to see the highlights. `
-    : 'Semantic alignments have not been proposed for these sentences yet. ';
+    ? `Alignments: ${totals.alignments} across ${aligned.length}/${state.findings.length} · ${totals.unverified} to check, ${totals.invalid} invalid `
+    : 'Not aligned yet. ';
 }
 
 // The prompt the sentences came from, exactly as the run recorded it
@@ -678,36 +763,174 @@ function splitControls(finding, card, buttons) {
     parts.querySelector('textarea')?.focus();
   });
   const controls = element('div', undefined, 'actions'); controls.append(add, confirm, cancel);
-  box.append(element('p', 'Each sentence below replaces this one and is verified on its own. Each keeps this sentence’s quotation. Edit the wording so each states one statement.', 'muted'), parts, controls);
+  box.append(parts, controls);
   buttons.append(toggle);
   return box;
 }
 
-// --- the study design (warp_design.py) -----------------------------------------------
-// Read once per paper from the methods. Only a verified record reaches the
-// fits, as the basis for evidence lines and for conditions a sentence leaves
-// implicit; verifying or changing it makes existing annotations stale.
+// --- the study design / Pass 1 EcoStudy cards (warp_design.py) --------------
+const STUDY_FIELD_SPECS = [
+  ['study_country', 'Country', 'text', false, false],
+  ['study_state_or_province', 'State / province', 'text', false, false],
+  ['printed_coordinates', 'Coordinates (as printed)', 'text', true, true],
+  ['study_period_start', 'Data collection start (YYYY / YYYY-MM)', 'text', false, false],
+  ['study_period_end', 'Data collection end', 'text', false, false],
+  ['study_duration_months', 'Duration (months)', 'number', false, false],
+  ['study_temporal_note', 'Temporal note', 'text', false, false],
+  ['source_study_design', 'Author-named design', 'text', false, false],
+  ['has_comparator', 'Control / comparator?', 'ynu', false, false],
+  ['has_before_period', 'Before-treatment period?', 'ynu', true, false],
+  ['randomised', 'Randomised?', 'ynu', false, false],
+  ['treatments_applied', 'Treatments applied by researchers?', 'ynu', false, false],
+  ['units_lost', 'Units lost / dropped?', 'ynu', true, false],
+  ['inferential_statistics', 'Inferential statistics?', 'ynu', false, false],
+  ['sample_size_value', 'Sample size', 'number', true, false],
+  ['sample_size_unit', 'Sample size unit', 'text', true, false],
+  ['is_sampling_effort_reported', 'Sampling effort reported?', 'bool', false, false],
+  ['sampling_effort_protocol', 'Sampling effort protocol', 'textarea', false, true],
+  ['dataset_dois', 'Dataset DOIs (comma-separated)', 'list', false, true],
+];
+
+function renderStudyCard(study, canRemove) {
+  const card = element('div', undefined, 'study-card');
+  card.dataset.studyId = study.study_id;
+  const head = element('div', undefined, 'study-card-head');
+  const titleWrap = element('div', undefined, 'inline-row');
+  const lblInput = element('input');
+  lblInput.type = 'text'; lblInput.value = study.label || study.study_id;
+  lblInput.className = 'study-label-input';
+  lblInput.setAttribute('aria-label', `Name for ${study.study_id}`);
+  titleWrap.append(lblInput);
+  const derived = study.derived || {};
+  if (derived.study_design)
+    titleWrap.append(element('span', `Design: ${derived.study_design.replaceAll('_', ' ')}`, 'tag derived'));
+  if (derived.place)
+    titleWrap.append(element('span', derived.place, 'tag derived'));
+  const badge = element('span', study.review === 'verified' ? 'verified' : 'pending',
+    `tag ${study.review === 'verified' ? 'status-accepted' : ''}`);
+  titleWrap.append(badge);
+  head.append(titleWrap);
+  if (canRemove && !locked()) {
+    const rm = element('button', 'Remove study'); rm.type = 'button';
+    rm.addEventListener('click', () => action(() => reviewDesign({remove_study: study.study_id})));
+    head.append(rm);
+  }
+  card.append(head);
+
+  const grid = element('div', undefined, 'study-grid');
+  const fields = study.fields || {};
+  for (const [name, label, kind, closely, wide] of STUDY_FIELD_SPECS) {
+    const slot = fields[name] || {};
+    const wrap = element('div', undefined,
+      `study-field${wide ? ' wide' : ''}${closely ? ' check-closely' : ''}`);
+    const fhead = element('div', undefined, 'study-field-head');
+    const fid = `st-${study.study_id.replace(/[^a-z0-9]/gi, '')}-${name}`;
+    const lbl = element('label', label); lbl.htmlFor = fid;
+    fhead.append(lbl);
+    if (closely) fhead.append(element('span', 'Check closely', 'tag closely'));
+    if (!slot.reported && (slot.value === null || slot.value === undefined || slot.value === '' ||
+        (Array.isArray(slot.value) && !slot.value.length)))
+      fhead.append(element('span', 'not reported', 'muted'));
+    wrap.append(fhead);
+
+    let input;
+    if (kind === 'ynu') {
+      input = document.createElement('select');
+      for (const opt of [['', '—'], ['yes', 'yes'], ['no', 'no'], ['unclear', 'unclear']])
+        input.add(new Option(opt[1], opt[0]));
+      input.value = slot.value || '';
+    } else if (kind === 'bool') {
+      input = document.createElement('select');
+      for (const opt of [['', '—'], ['true', 'yes'], ['false', 'no']])
+        input.add(new Option(opt[1], opt[0]));
+      input.value = slot.value === true ? 'true' : slot.value === false ? 'false' : '';
+    } else if (kind === 'textarea') {
+      input = element('textarea'); input.rows = 2; input.value = slot.value || '';
+    } else {
+      input = element('input');
+      input.type = kind === 'number' ? 'number' : 'text';
+      if (kind === 'number') input.step = 'any';
+      input.value = kind === 'list'
+        ? (Array.isArray(slot.value) ? slot.value.join(', ') : (slot.value || ''))
+        : (slot.value ?? '');
+    }
+    input.id = fid; input.dataset.fieldName = name; input.dataset.fieldKind = kind;
+    input.disabled = locked();
+    wrap.append(input);
+
+    if (name === 'printed_coordinates') {
+      if ((derived.study_coordinates || []).length) {
+        const parsed = derived.study_coordinates
+          .map(c => `${c.latitude}, ${c.longitude}` + (c.elevation_m ? ` (${c.elevation_m} m)` : ''))
+          .join(' · ');
+        wrap.append(element('div', `Parsed WGS 84: ${parsed}`, 'muted'));
+      }
+      for (const w of derived.coordinate_warnings || [])
+        wrap.append(element('div', w, 'warning'));
+    }
+    if (slot.source_span?.text) {
+      wrap.append(element('blockquote',
+        `${slot.source_span.section ? slot.source_span.section + ': ' : ''}“${slot.source_span.text}”`,
+        'study-quote'));
+      if (slot.checks?.span_status && slot.checks.span_status !== 'exact' && slot.checks.span_status !== 'none')
+        wrap.append(element('div', 'Quotation match is approximate or missing — verify in PDF.', 'warning'));
+    }
+    grid.append(wrap);
+  }
+  card.append(grid);
+  return card;
+}
+
 function renderDesign() {
   const design = state.design, body = $('design-body');
-  $('design-panel').hidden = !state.sections;
+  $('design-panel').hidden = !state.sections && !design;
   body.replaceChildren();
-  $('design').textContent = design ? 'Read the methods again' : 'Read the methods';
+  $('design').textContent = design ? 'Re-read methods' : 'Read methods';
   const status = $('design-status');
   status.hidden = !design || !!design.error;
   status.textContent = design?.review === 'verified' ? 'verified' : 'pending';
   status.className = `tag ${design?.review === 'verified' ? 'status-accepted' : ''}`;
   if (!design) {
-    body.append(element('p', 'No study design yet. It is read from the methods when sentences are generated, or now with the button below.', 'muted'));
+    const bar = element('div', undefined, 'study-summary-bar');
+    bar.append(element('span', 'No study record yet.', 'muted'));
+    if (!locked()) {
+      const addBtn = element('button', '+ Add study manually'); addBtn.type = 'button';
+      addBtn.addEventListener('click', () => action(() => reviewDesign({add_study: true})));
+      bar.append(addBtn);
+    }
+    body.append(bar);
     return;
   }
-  if (design.error) { body.append(element('div', `The study design could not be read: ${design.error}`, 'warning')); return; }
-  const sent = (design.sections_sent || []).map(entry => entry.heading).join('; ');
-  if (sent) body.append(element('p', `Read from: ${sent}`, 'muted'));
+  if (design.error) { body.append(element('div', `Study extraction failed: ${design.error}`, 'warning')); return; }
+
+  const studies = design.studies || [];
+  const bar = element('div', undefined, 'study-summary-bar');
+  const countEl = element('div', undefined, 'inline-row');
+  countEl.append(
+    element('strong', `${studies.length} ${studies.length === 1 ? 'study' : 'studies'} in this paper`),
+    element('span', 'Confirm study count first', 'tag closely'),
+  );
+  bar.append(countEl);
+  if (!locked()) {
+    const addBtn = element('button', '+ Add study'); addBtn.type = 'button';
+    addBtn.addEventListener('click', () => action(() => reviewDesign({add_study: true})));
+    bar.append(addBtn);
+  }
+  body.append(bar);
+
+  for (const study of studies)
+    body.append(renderStudyCard(study, studies.length > 1));
+
+  // Context summary + prose facts (for Pass 2 fits); folded when structured studies exist.
+  const contextHost = studies.length ? element('details') : element('div');
+  if (studies.length) {
+    contextHost.dataset.panelKey = 'design:context';
+    contextHost.append(element('summary', `Methods context facts (${(design.facts || []).length})`));
+  }
   const label = element('label', 'Summary'); label.htmlFor = 'design-summary';
   const summary = element('textarea'); summary.id = 'design-summary'; summary.rows = 2; summary.value = design.summary || '';
-  body.append(label, summary);
-  if (!design.facts.length) body.append(element('p', 'The model reported no facts.', 'muted'));
-  for (const fact of design.facts) {
+  contextHost.append(label, summary);
+  for (const fact of design.facts || []) {
     const row = element('div', undefined, `design-fact${fact.included ? '' : ' left-out'}`);
     row.dataset.id = fact.fact_id;
     const head = element('div', undefined, 'design-fact-head');
@@ -715,24 +938,43 @@ function renderDesign() {
     const use = element('label', undefined, 'inline');
     const box = element('input'); box.type = 'checkbox'; box.checked = fact.included;
     box.addEventListener('change', () => row.classList.toggle('left-out', !box.checked));
-    use.append(box, document.createTextNode(' Use this fact'));
+    use.append(box, document.createTextNode(' Use'));
     head.append(aspect, use);
     const text = element('textarea'); text.rows = 2; text.value = fact.text;
     text.setAttribute('aria-label', `Design fact ${fact.fact_id}: ${fact.aspect.replaceAll('_', ' ')}`);
     row.append(head, text, element('blockquote', `${fact.source_span.section}: “${fact.source_span.text}”`));
     if (fact.checks?.span_status !== 'exact') row.append(element('div',
-      fact.checks?.span_status === 'fuzzy' ? 'Source quotation is an approximate match. Check the wording.'
-        : 'Source quotation was not found in the converted PDF. Please check the original.', 'warning'));
-    body.append(row);
+      fact.checks?.span_status === 'fuzzy' ? 'Quotation is an approximate match.'
+        : 'Quotation not found in converted PDF.', 'warning'));
+    contextHost.append(row);
   }
-  if (state.findings.some(f => f.annotation)) body.append(element('p',
-    'Annotations made before this record was verified, or before it last changed, read as stale. Annotate again to use it.', 'muted'));
+  body.append(contextHost);
 }
 function designEdits() {
   const edits = {facts: [...document.querySelectorAll('.design-fact')].map(row => ({
     fact_id: row.dataset.id, text: row.querySelector('textarea').value,
     included: row.querySelector('input[type=checkbox]').checked}))};
   if ($('design-summary')) edits.summary = $('design-summary').value;
+  const cards = [...document.querySelectorAll('.study-card')];
+  if (cards.length) {
+    edits.studies = cards.map(card => {
+      const fields = {};
+      for (const el of card.querySelectorAll('[data-field-name]')) {
+        const name = el.dataset.fieldName;
+        const kind = el.dataset.fieldKind;
+        const raw = el.value.trim();
+        if (kind === 'bool') fields[name] = raw === 'true' ? true : raw === 'false' ? false : null;
+        else if (kind === 'number') fields[name] = raw ? Number(raw) : null;
+        else if (kind === 'list') fields[name] = raw ? raw.split(/[\s,;]+/).filter(Boolean) : [];
+        else fields[name] = raw || null;
+      }
+      return {
+        study_id: card.dataset.studyId,
+        label: card.querySelector('.study-label-input')?.value || card.dataset.studyId,
+        fields,
+      };
+    });
+  }
   return edits;
 }
 async function reviewDesign(extra) {
@@ -750,10 +992,9 @@ function render() {
   // Starting again is a Loom form, present only while the assignment is editable.
   if ($('restart')) $('restart').hidden = !groupLocked();
   $('predicate-group-note').textContent = groupLocked()
-    ? ($('predicate-group').value
-      ? 'Fixed for this paper. Select Start again to generate sentences for another predicate group.'
-      : 'This saved paper was generated before predicate-group selection. Select Start again to generate sentences for a specific group.')
-    : 'Choose the type of atomic sentence to extract. This choice guides generation and annotation and is fixed when generation starts.';
+    ? ($('predicate-group').value ? '' : 'Created before predicate-group selection. Use Start again to pick one.')
+    : (config?.project_warp_commit && state.schema?.dependency?.commit && config.project_warp_commit !== state.schema.dependency.commit
+      ? 'This paper is on an older WARP release than the project. Use Start again to switch.' : '');
   for (const step of ['extract', 'annotate', 'judge']) {
     const select = $(step + '-model');
     const allowed = key => Object.hasOwn(config.models, key)
@@ -771,9 +1012,10 @@ function render() {
   $('judge-model').value = state.models.judge ?? config.judge?.default ?? config.judge?.off;
   renderAlignmentNote();
   renderJudgementNote();
+  if ($('sentence-tools')) $('sentence-tools').hidden = !state.findings.length && !state.extraction;
   $('documents').value = state.id;
   $('schema-version').textContent =
-    `WARP ${state.schema.dependency.schema_version} · release ${state.schema.dependency.commit.slice(0, 8)} · prompts ${state.schema.dependency.prompt_version}`;
+    `WARP ${state.schema.dependency.schema_version} · ${state.schema.dependency.commit.slice(0, 8)} · prompts ${state.schema.dependency.prompt_version}`;
   renderSource();
   renderSections();
   renderPrompt();

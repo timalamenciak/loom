@@ -234,19 +234,31 @@ class WarpPipeline:
             groundings[finding["finding_id"]] = grounding
             if status["status"] == "accepted":
                 accepted.append(finding["finding_id"])
+        from apps.interstitial.engine import warp_design
+
+        studies = warp_design.verified_studies(state, include_pending=not accepted_only)
         record: dict[str, Any] = {"format": warp_assemble.ASSEMBLY_FORMAT, "accepted_only": accepted_only,
                                   "skipped": skipped, "dependency": self.provenance(), "created": review_state.now()}
-        if not fragments:
+        if not fragments and not studies:
             return {**record, "statement_set": None, "validation": None, "rendering": None,
-                    "error": "no annotation is ready to assemble"}
+                    "error": "no annotation or verified study is ready to assemble"}
         models = sorted({((f.get("annotation") or {}).get("model") or {}).get("model", "")
                          for f in findings.values()} - {""})
         try:
             built = warp_assemble.build(self.schema, state, fragments, model=models[0] if len(models) == 1 else
                                         ("+".join(models) or None), accepted=accepted, reviewer=reviewer,
-                                        workdir=workdir)
+                                        workdir=workdir, studies=studies)
         except Exception as exc:
             return {**record, "statement_set": None, "validation": None, "rendering": None, "error": str(exc)}
+        if studies:
+            study_terms = [
+                {"id": curie, "source": "iso3166-2"}
+                for s in studies
+                for curie in (s.get("place") or [])
+                if isinstance(curie, str) and curie.startswith("ISO3166-2:")
+            ]
+            if study_terms:
+                groundings["_studies"] = {"selected_terms": study_terms}
         validation = warp_validate.validate(self.schema, built["statement_set"],
                                             statement_findings=built["statement_findings"],
                                             findings=findings, groundings=groundings)
@@ -274,11 +286,10 @@ def _clean_records(schema: warp_adapter.WarpSchema, records: dict[str, Any], ori
     if not isinstance(records, dict):
         raise ValueError("records must be an object of StatementSet lists")
     groups = {g.statements_slot: g for g in schema.groups}
+    collections = {c.name for c in schema.collections}
     clean: dict[str, Any] = {}
     for key, items in records.items():
-        if key not in original and key not in groups and key not in (
-                "nodes", "node_definitions", "agents", "criteria_sets", "study_results",
-                "site_definitions", "strategy_definitions", "documents"):
+        if key not in original and key not in groups and key not in collections:
             removed.append({"path": key, "reason": "not a fragment list"})
             continue
         if not isinstance(items, list):

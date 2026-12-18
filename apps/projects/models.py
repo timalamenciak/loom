@@ -11,6 +11,15 @@ class Workflow(models.TextChoices):
     INTERSTITIAL = "interstitial", "Interstitial sentences"
 
 
+class AnnotationPass(models.TextChoices):
+    """How deep this project annotates each paper. Projects can start on Pass 1
+    (EcoStudy metadata and Level 0 design facts) and later switch to Pass 2
+    (full statements) when capacity is available."""
+
+    PASS1_STUDY = "pass1_study", "Pass 1: Study metadata & design only"
+    PASS2_STATEMENTS = "pass2_statements", "Pass 1 + Pass 2: Studies & statements"
+
+
 def default_warp_commit():
     """The registry's default release, pinned when a project is made."""
     from apps.warp.pins import default_commit
@@ -33,6 +42,14 @@ class Project(models.Model):
     # work has started.
     workflow = models.CharField(
         max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
+    )
+    # Which annotation passes this project runs. Reversible: a project that
+    # started with Pass 1 (study catalogue) can enable Pass 2 (statements)
+    # whenever capacity arrives without losing verified studies.
+    annotation_pass = models.CharField(
+        max_length=24,
+        choices=AnnotationPass.choices,
+        default=AnnotationPass.PASS2_STATEMENTS,
     )
     # Defaults for new interstitial papers: predicate_group, and the model
     # profile for each step (extract, annotate, judge) by name.
@@ -113,6 +130,7 @@ class Document(models.Model):
     authors = models.JSONField(default=list)
     year = models.IntegerField(null=True, blank=True)
     doi = models.CharField(max_length=512, null=True, blank=True, db_index=True)
+    pmid = models.CharField(max_length=64, blank=True)
     journal = models.CharField(max_length=512, blank=True)
     abstract = models.TextField(blank=True)
     ris_raw = models.JSONField(null=True, blank=True)
@@ -196,6 +214,9 @@ class Assignment(models.Model):
     workflow = models.CharField(
         max_length=20, choices=Workflow.choices, default=Workflow.MANUAL
     )
+    # Per-pass completion state tracked in Loom (never via WARP review_flags,
+    # which cause quantitative exporters to drop records).
+    pass_status = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -40,7 +40,7 @@ def make_service(tmp_path, warp_release):
     holder = {}
     service = review_service.ReviewService(
         config=review_service.load_models(models), store=paper_store.FileStore(tmp_path / "papers"),
-        engine=fx.FakeWebPipeline(), warp=warp_pipeline.WarpPipeline(),
+        engine=fx.FakeWebPipeline(), warp=warp_pipeline.WarpPipeline(warp_release),
         submit=lambda identifier, step, profile: holder["service"].work(identifier, step, profile),
         caller_factory=lambda profile, step: fx.mock_caller(set(), []),
         gateway_factory=lambda directory: fx.FakeGateway(False),

@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 
-from .models import Project, ProjectMembership, Workflow
+from .models import AnnotationPass, Project, ProjectMembership, Workflow
 from .upload_validation import (
     UploadValidationError,
     validate_bundle_upload,
@@ -25,30 +25,39 @@ WORKFLOW_HELP = (
     "is model-assisted and reads each paper's PDF. The workflow can change "
     "only until work starts."
 )
+PASS_HELP = (
+    "Pass 1 builds a study catalogue (EcoStudy metadata and Level 0 design facts) "
+    "with one human check per study. Switch to Pass 1 + Pass 2 at any time when "
+    "there is capacity for full statements."
+)
 
 
 class ProjectForm(forms.ModelForm):
     class Meta:
         model = Project
-        fields = ["name", "description", "workflow"]
+        fields = ["name", "description", "workflow", "annotation_pass"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
-        help_texts = {"workflow": WORKFLOW_HELP}
+        labels = {"annotation_pass": "Annotation pass"}
+        help_texts = {"workflow": WORKFLOW_HELP, "annotation_pass": PASS_HELP}
 
 
 class ProjectSettingsForm(forms.ModelForm):
-    """Name, description and workflow. The workflow is not saved by the form:
-    the view moves it through services.set_project_workflow, and it is
-    disabled once work has started."""
+    """Name, description, workflow and annotation pass. The workflow is not
+    saved by the form: the view moves it through services.set_project_workflow,
+    and it is disabled once work has started. Annotation pass stays reversible."""
 
     workflow = forms.ChoiceField(
         choices=Workflow.choices, label="Workflow", help_text=WORKFLOW_HELP
     )
+    annotation_pass = forms.ChoiceField(
+        choices=AnnotationPass.choices, label="Annotation pass", help_text=PASS_HELP
+    )
 
     class Meta:
         model = Project
-        fields = ["name", "description"]
+        fields = ["name", "description", "annotation_pass"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, workflow_locked=False, **kwargs):
@@ -231,6 +240,51 @@ class AssignmentForm(forms.Form):
             label="Assign to",
             widget=forms.CheckboxSelectMultiple,
             error_messages={"required": "Choose at least one person."},
+        )
+
+
+class DocumentBibliographyForm(forms.Form):
+    """Editable bibliographic fields for a Document, plus optional Crossref pull."""
+
+    doi = forms.CharField(max_length=512, required=False, label="DOI")
+    title = forms.CharField(max_length=2000, required=True, label="Title")
+    authors = forms.CharField(
+        required=False,
+        label="Authors (one per line)",
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    year = forms.IntegerField(
+        required=False, min_value=1400, max_value=2100, label="Year"
+    )
+    journal = forms.CharField(max_length=512, required=False, label="Journal")
+    pmid = forms.CharField(max_length=64, required=False, label="PubMed ID")
+
+    def clean_doi(self):
+        raw = (self.cleaned_data.get("doi") or "").strip()
+        if not raw:
+            return None
+        from apps.interstitial.engine import source_lookup
+
+        try:
+            return source_lookup.normalize_doi(raw)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean_authors(self):
+        raw = self.cleaned_data.get("authors") or ""
+        return [line.strip() for line in raw.splitlines() if line.strip()]
+
+    @classmethod
+    def for_document(cls, document) -> "DocumentBibliographyForm":
+        return cls(
+            initial={
+                "doi": document.doi or "",
+                "title": document.title or "",
+                "authors": "\n".join(document.authors or []),
+                "year": document.year,
+                "journal": document.journal or "",
+                "pmid": document.pmid or "",
+            }
         )
 
 

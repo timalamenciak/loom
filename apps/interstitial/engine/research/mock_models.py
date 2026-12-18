@@ -199,7 +199,20 @@ def design(user: str) -> dict[str, Any]:
                       if len(s.split()) >= 6]
     facts = [{"aspect": "other", "text": s, "source_span": {"section": "methods", "text": s}}
              for s in sentences[:3]]
-    return {"summary": sentences[0] if sentences else "", "facts": facts}
+    first_span = {"section": "methods", "text": sentences[0] if sentences else ""}
+    studies = [{
+        "label": "Fixture study 1",
+        "summary": sentences[0] if sentences else "",
+        "fields": {
+            "has_comparator": {"value": "yes", "reported": True, "source_span": first_span},
+            "has_before_period": {"value": "no", "reported": True, "source_span": first_span},
+            "randomised": {"value": "yes", "reported": True, "source_span": first_span},
+            "treatments_applied": {"value": "yes", "reported": True, "source_span": first_span},
+            "units_lost": {"value": "unclear", "reported": False, "source_span": {"section": "", "text": ""}},
+            "inferential_statistics": {"value": "yes", "reported": True, "source_span": first_span},
+        },
+    }]
+    return {"summary": sentences[0] if sentences else "", "facts": facts, "studies": studies}
 
 
 def _known(user: str) -> str | None:

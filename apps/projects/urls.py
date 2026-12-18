@@ -57,6 +57,11 @@ urlpatterns = [
         name="document-detail",
     ),
     path(
+        "<int:pk>/documents/<int:doc_pk>/bibliography/",
+        views.DocumentBibliographyView.as_view(),
+        name="document-bibliography",
+    ),
+    path(
         "<int:pk>/documents/<int:doc_pk>/attach-pdf/",
         views.AttachPDFView.as_view(),
         name="document-attach-pdf",

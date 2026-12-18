@@ -24,7 +24,7 @@ from apps.audit.services import emit
 from apps.ecoskos import export as ecoskos_export
 from apps.interstitial.engine.paper_store import PaperNotFound
 from apps.interstitial.engine.review_service import ServiceError
-from apps.projects.models import Assignment, Workflow, WorkSession
+from apps.projects.models import AnnotationPass, Assignment, Workflow, WorkSession
 from apps.projects.policies import assignment_is_editable
 from apps.projects.services import return_notes
 from apps.projects.sessions import close_session, open_session
@@ -137,13 +137,14 @@ class ConfigApi(ApiView):
     def get(self, request, assignment_pk):
         assignment = annotator_assignment(request, assignment_pk)
         paper = InterstitialPaper.objects.filter(assignment=assignment).first()
-        commit = (paper.warp_commit if paper else "") or pins.commit_for(
-            assignment.project
-        )
+        project_commit = pins.commit_for(assignment.project)
+        commit = (paper.warp_commit if paper else "") or project_commit
         return JsonResponse(
             {
                 **services.get_service().settings(commit or None),
                 "switches": services.pipeline_switches(assignment.project),
+                "project_warp_commit": project_commit,
+                "annotation_pass": assignment.project.annotation_pass,
             }
         )
 
@@ -207,6 +208,42 @@ class FindingApi(ApiView):
         )
 
 
+class SourceApi(ApiView):
+    """PATCH .../source (edit fields), POST .../source/crossref (pull by DOI),
+    POST .../source/verify (verify or reset source document)."""
+
+    def patch(self, request, assignment_pk, identifier, action=None):
+        if action is not None:
+            raise Http404
+        paper = self.paper(request, assignment_pk, identifier)
+        result = services.perform(
+            paper, request.user, "update_source", body_of(request)
+        )
+        skipped = services.sync_source_to_document(paper, request.user, source="human")
+        if skipped:
+            result["document_sync_skipped"] = skipped
+        return JsonResponse(result)
+
+    def post(self, request, assignment_pk, identifier, action=None):
+        paper = self.paper(request, assignment_pk, identifier)
+        if action == "crossref":
+            result = services.perform(
+                paper, request.user, "lookup_source_doi", body_of(request)
+            )
+            if result.get("crossref_found"):
+                skipped = services.sync_source_to_document(
+                    paper, request.user, source="crossref", matched_on="doi"
+                )
+                if skipped:
+                    result["document_sync_skipped"] = skipped
+            return JsonResponse(result)
+        if action == "verify":
+            return JsonResponse(
+                services.perform(paper, request.user, "verify_source", body_of(request))
+            )
+        raise Http404
+
+
 class DesignApi(ApiView):
     """POST .../design/review: edit, leave out, verify or reset the paper's
     study design record. Extracting it again is the `design` step."""
@@ -264,7 +301,14 @@ class CoverageApi(ApiView):
 class StartApi(ApiView):
     def post(self, request, assignment_pk, identifier, step):
         paper = self.paper(request, assignment_pk, identifier)
-        result = services.perform(paper, request.user, "start", step, body_of(request))
+        body = body_of(request)
+        if (
+            step == "convert"
+            and paper.assignment is not None
+            and paper.assignment.project.annotation_pass == AnnotationPass.PASS1_STUDY
+        ):
+            body = {**body, "pass1_only": True}
+        result = services.perform(paper, request.user, "start", step, body)
         return JsonResponse(result, status=202)
 
 
@@ -323,12 +367,28 @@ class DownloadApi(ApiView):
 def submission_problems(paper: InterstitialPaper) -> list[str]:
     """Why this paper cannot be submitted yet; empty when it can.
 
-    Every sentence not ignored must be verified and carry an annotation that
-    is accepted, current and valid (the engine's freshness says "accepted").
+    In Pass 1 (`pass1_study`), every study record must be verified (at least
+    one study, zero sentences needed). In Pass 2 (`pass2_statements`), every
+    sentence not ignored must be verified and carry an accepted, current, valid
+    annotation.
     """
     state = services.get_service().document(paper.identifier)
     if state.get("busy"):
         return ["A job is still running."]
+    pass_mode = (
+        paper.assignment.project.annotation_pass
+        if paper.assignment_id
+        else AnnotationPass.PASS2_STATEMENTS
+    )
+    if pass_mode == AnnotationPass.PASS1_STUDY:
+        studies = (state.get("design") or {}).get("studies") or []
+        if not studies:
+            return ["Extract or add a study record and verify it first."]
+        return [
+            f"Study {s.get('label') or s.get('study_id')} is not verified."
+            for s in studies
+            if s.get("review") != "verified"
+        ]
     findings = state.get("findings") or []
     if not findings:
         return ["Generate and review sentences first."]
@@ -365,7 +425,16 @@ class SubmitView(LoginRequiredMixin, View):
             close_session(session)
         old_status = assignment.status
         assignment.status = Assignment.STATUS_SUBMITTED
-        assignment.save(update_fields=["status"])
+        pass_status = dict(assignment.pass_status or {})
+        if assignment.project.annotation_pass == AnnotationPass.PASS1_STUDY:
+            pass_status["pass1_study"] = "submitted"
+            pass_status.setdefault("pass2_statements", "not_started")
+        else:
+            pass_status["pass2_statements"] = "submitted"
+            if (paper.state.get("design") or {}).get("studies"):
+                pass_status["pass1_study"] = "submitted"
+        assignment.pass_status = pass_status
+        assignment.save(update_fields=["status", "pass_status"])
         emit(
             request.user,
             "assignment.submit",
@@ -415,6 +484,13 @@ class ReviewerView(LoginRequiredMixin, View):
             )["active_seconds__sum"]
             or 0
         )
+        design = (state or {}).get("design") or {}
+        can_reopen_pass2 = (
+            assignment.status == Assignment.STATUS_REVIEWED
+            and assignment.project.annotation_pass == AnnotationPass.PASS2_STATEMENTS
+            and (assignment.pass_status or {}).get("pass2_statements")
+            in (None, "not_started")
+        )
         return render(
             request,
             "interstitial/reviewer.html",
@@ -424,21 +500,51 @@ class ReviewerView(LoginRequiredMixin, View):
                 "document": assignment.document,
                 "paper": paper,
                 "state": state,
+                "studies": design.get("studies") or [],
                 "findings": (state or {}).get("findings") or [],
                 "problems": submission_problems(paper) if paper else [],
                 "active_minutes": round(active / 60, 1),
+                "can_reopen_pass2": can_reopen_pass2,
             },
         )
 
 
 class ReviewDecisionView(LoginRequiredMixin, View):
-    """POST decision=reviewed|returned on a submitted assignment."""
+    """POST decision=reviewed|returned|reopen_pass2 on an assignment."""
 
     def post(self, request, assignment_pk):
         assignment = readable_assignment(request, assignment_pk)
         if not services.can_review(assignment.project, request.user):
             raise PermissionDenied
         decision = request.POST.get("decision")
+        if decision == "reopen_pass2":
+            if (
+                assignment.status != Assignment.STATUS_REVIEWED
+                or assignment.project.annotation_pass != AnnotationPass.PASS2_STATEMENTS
+            ):
+                messages.info(
+                    request,
+                    "Only reviewed Pass 1 assignments in a Pass 2 project can be opened for statements.",
+                )
+                return redirect("interstitial-reviewer", assignment_pk=assignment.pk)
+            pass_status = dict(assignment.pass_status or {})
+            pass_status["pass1_study"] = "reviewed"
+            pass_status["pass2_statements"] = "in_progress"
+            assignment.status = Assignment.STATUS_IN_PROGRESS
+            assignment.pass_status = pass_status
+            assignment.save(update_fields=["status", "pass_status"])
+            emit(
+                request.user,
+                "assignment.reopen_pass2",
+                "Assignment",
+                assignment.pk,
+                {"from": Assignment.STATUS_REVIEWED, "to": assignment.status},
+            )
+            messages.success(
+                request,
+                "Opened for Pass 2 (statements). Verified study records were preserved.",
+            )
+            return redirect("interstitial-reviewer", assignment_pk=assignment.pk)
         targets = {
             "reviewed": Assignment.STATUS_REVIEWED,
             "returned": Assignment.STATUS_RETURNED,
@@ -451,7 +557,17 @@ class ReviewDecisionView(LoginRequiredMixin, View):
             )
         else:
             assignment.status = targets[decision]
-            assignment.save(update_fields=["status"])
+            pass_status = dict(assignment.pass_status or {})
+            if decision == "reviewed":
+                if assignment.project.annotation_pass == AnnotationPass.PASS1_STUDY:
+                    pass_status["pass1_study"] = "reviewed"
+                    pass_status.setdefault("pass2_statements", "not_started")
+                else:
+                    pass_status["pass2_statements"] = "reviewed"
+                    if pass_status.get("pass1_study") == "submitted":
+                        pass_status["pass1_study"] = "reviewed"
+            assignment.pass_status = pass_status
+            assignment.save(update_fields=["status", "pass_status"])
             emit(
                 request.user,
                 "assignment.review" if decision == "reviewed" else "assignment.return",

@@ -5,25 +5,26 @@
 <div class="breadcrumb"><a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> / Settings / Interstitial sentences</div>
 <div class="page-header"><h1>Interstitial sentences</h1></div>
 
+{% if warp_behind %}
+<div class="message message-warning">
+  This project is pinned to WARP {{ warp_behind.current_version|default:warp_behind.current|slice:":12" }} ({{ warp_behind.current_groups|join:", " }}).
+  The default release is {{ warp_behind.default_version|default:warp_behind.default|slice:":12" }} ({{ warp_behind.default_groups|join:", " }}).
+  <a href="{% url 'project-warp-settings' project.pk %}?to={{ warp_behind.default }}">Review upgrade</a>.
+</div>
+{% endif %}
+
 <form method="post" class="settings-form">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="message message-error">{{ form.non_field_errors }}</div>{% endif %}
 
   <section class="settings-card">
     <h2>Workflow</h2>
-    <p class="muted">A model-assisted workflow: a model writes one sentence per finding from the
-    sections an annotator chooses and fits each to a WARP statement; the annotator verifies every
-    sentence and accepts every statement, and a reviewer reviews the submission.</p>
     <p>This project's workflow: <strong>{{ project.get_workflow_display }}</strong>.
-    {% if project.workflow != "interstitial" %}The settings below apply once the project uses
-    interstitial sentences, which the owner chooses in <a href="{% url 'project-settings' project.pk %}">Settings</a>.{% endif %}</p>
+    {% if project.workflow != "interstitial" %}Change in <a href="{% url 'project-settings' project.pk %}">Settings</a>.{% endif %}</p>
   </section>
 
   <section class="settings-card">
     <h2>Pipeline</h2>
-    <p class="muted">Optional parts of the pipeline. Neither changes what an annotator verifies or
-    accepts, and a paper is complete without them. A change applies to the next step run on every
-    paper in this project, including papers already open; what was produced before stays.</p>
     {% for field in form %}{% if field.name == "judge_enabled" or field.name == "cnl_enabled" %}
     <div class="field checkbox-field">
       {{ field }}
@@ -37,8 +38,6 @@
 
   <section class="settings-card">
     <h2>Defaults for new papers</h2>
-    <p class="muted">Applied when an annotator first opens a paper; they can change them before
-    generating sentences.</p>
     {% for field in form %}{% if field.name == "predicate_group" or field.name == "extract_model" or field.name == "annotate_model" or field.name == "judge_model" %}
     <div class="field">
       <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}

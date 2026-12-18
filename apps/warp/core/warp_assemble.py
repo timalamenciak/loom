@@ -179,6 +179,7 @@ class Assembler:
         person: dict[str, str] | None = None,
         accepted: Iterable[str] = (),
         include: Iterable[str] | None = None,
+        studies: Iterable[dict[str, Any]] = (),
     ) -> dict[str, Any]:
         """The StatementSet before derivation, plus what was excluded and why.
 
@@ -229,21 +230,102 @@ class Assembler:
             "@annotator": annotator_id,
             **{h: a["id"] for h, a in authors.items()},
         }
+        study_list = list(studies or ())
         out["documents"] = [document]
         out["agents"] = list(authors.values()) + [annotator]
-        if self.reviewer and set(accepted):
-            # The person who accepted annotations; named as configured, never inferred.
+        reviewer_id: str | None = None
+        if self.reviewer and (
+            set(accepted) or any(s.get("_verified") for s in study_list)
+        ):
+            # The person who accepted annotations or verified studies; named as configured.
+            reviewer_id = self.ids.mint(
+                f"warp:agent/reviewer/{_slug(self.reviewer)}",
+                {"reviewer": self.reviewer},
+            )
             out["agents"].append(
                 {
-                    "id": self.ids.mint(
-                        f"warp:agent/reviewer/{_slug(self.reviewer)}",
-                        {"reviewer": self.reviewer},
-                    ),
+                    "id": reviewer_id,
                     "type": "EcoAgent",
                     "name": self.reviewer,
                     "subtype": "person",
                 }
             )
+        study_seq = 0
+        if study_list and self.schema.is_class(policy.STUDY_CLASS):
+            study_handles: dict[str, str] = {}
+            for raw_study in study_list:
+                study_seq += 1
+                handle = str(raw_study.get("id") or f"@study-{study_seq}")
+                sid = self.ids.mint(
+                    f"warp:study/{self.paper}/s{study_seq}",
+                    {"paper": self.paper, "study": handle, "n": study_seq},
+                )
+                study_handles[handle] = sid
+            for raw_study in study_list:
+                handle = str(raw_study.get("id") or "")
+                sid = study_handles.get(handle) or next(iter(study_handles.values()))
+                verified = bool(raw_study.get("_verified"))
+                created_at = str(raw_study.get("_created") or warp_fragment.now())
+                study_model = raw_study.get("_model")
+                clean = {
+                    k: v
+                    for k, v in raw_study.items()
+                    if not k.startswith("_") and k != "id"
+                }
+                rewritten = _rewrite(clean, {**paper_handles, **study_handles}, "study")
+                rewritten["id"] = sid
+                rewritten["type"] = policy.STUDY_CLASS
+                rewritten["reportedIn"] = [doc_id]
+                contribs: list[dict[str, Any]] = []
+                base = sid.replace("warp:study/", "study-")
+                if study_model:
+                    model_agent_id = self.ids.mint(
+                        f"warp:agent/tool/{_slug(str(study_model))}",
+                        {"model": str(study_model)},
+                    )
+                    if model_agent_id not in {a["id"] for a in out["agents"]}:
+                        out["agents"].append(
+                            {
+                                **warp_fragment.annotator_agent(
+                                    {"model": str(study_model)}
+                                ),
+                                "id": model_agent_id,
+                            }
+                        )
+                    contribs.append(
+                        {
+                            "id": f"warp:contrib/{base}-draft",
+                            "type": "EcoContribution",
+                            "role": "annotator",
+                            "contributor": model_agent_id,
+                            "date": created_at[:10],
+                        }
+                    )
+                else:
+                    contribs.append(
+                        {
+                            "id": f"warp:contrib/{base}-annotation",
+                            "type": "EcoContribution",
+                            "role": "annotator",
+                            "contributor": annotator_id,
+                            "date": created_at[:10],
+                        }
+                    )
+                if verified and reviewer_id:
+                    contribs.append(
+                        {
+                            "id": f"warp:contrib/{base}-review",
+                            "type": "EcoContribution",
+                            "role": "reviewer",
+                            "contributor": reviewer_id,
+                            "date": created_at[:10],
+                        }
+                    )
+                rewritten["recordMetadata"] = {
+                    "dateRecordCreated": created_at,
+                    "contributions": contribs,
+                }
+                out.setdefault("studies", []).append(rewritten)
         for finding_id in chosen:
             fragment = fragments[finding_id]
             records = fragment["records"]
@@ -338,6 +420,13 @@ class Assembler:
                     f"warp:result/{self.paper}/{self.annotation}/{finding_id}-r{n}",
                     {**self.scope(finding_id), "n": n},
                 )
+            for study in records.get("studies") or []:
+                study_seq += 1
+                handle = study["id"]
+                local[handle] = self.ids.mint(
+                    f"warp:study/{self.paper}/s{study_seq}",
+                    {**self.scope(finding_id), "study": handle, "n": study_seq},
+                )
             for group in self.schema.groups:
                 for statement in records.get(group.statements_slot) or []:
                     handle = statement["id"]
@@ -361,6 +450,24 @@ class Assembler:
                         c.get("id") for c in out.get(key, [])
                     }:
                         continue
+                    if (
+                        collection.class_name == policy.STUDY_CLASS
+                        and "recordMetadata" not in rewritten
+                    ):
+                        base = str(rewritten["id"]).replace("warp:study/", "study-")
+                        created_at = warp_fragment.now()
+                        rewritten["recordMetadata"] = {
+                            "dateRecordCreated": created_at,
+                            "contributions": [
+                                {
+                                    "id": f"warp:contrib/{base}-annotation",
+                                    "type": "EcoContribution",
+                                    "role": "annotator",
+                                    "contributor": annotator_id,
+                                    "date": created_at[:10],
+                                }
+                            ],
+                        }
                     out.setdefault(key, []).append(rewritten)
             for group in self.schema.groups:
                 for statement in records.get(group.statements_slot) or []:
@@ -657,10 +764,17 @@ def build(
     reviewer: str | None = None,
     workdir: Path | None = None,
     annotation: str | None = None,
+    studies: Iterable[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """Assemble, derive and resolve: the paper-level assembly record."""
+    study_list = list(studies or ())
     assembled = Assembler(schema, state, reviewer, annotation).assemble(
-        fragments, model=model, person=person, accepted=accepted, include=include
+        fragments,
+        model=model,
+        person=person,
+        accepted=accepted,
+        include=include,
+        studies=study_list,
     )
     derived = derive(schema, assembled["statement_set"], workdir)
     final = derived["statement_set"]
@@ -670,6 +784,7 @@ def build(
             f: fragments[f].get("fragment_hash") or _hash(fragments[f], 64)
             for f in assembled["included"]
         },
+        **({"studies": _hash(study_list, 64)} if study_list else {}),
         "dependency": schema.snapshot.manifest.get("files_sha256"),
         "rule": IDENTITY_RULE,
         "model": model,

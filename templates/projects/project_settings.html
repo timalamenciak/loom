@@ -20,11 +20,16 @@
   </section>
 
   <section class="settings-card">
-    <h2>Workflow</h2>
+    <h2>Workflow &amp; annotation pass</h2>
     <div class="field">
       <label for="{{ form.workflow.id_for_label }}">{{ form.workflow.label }}</label>{{ form.workflow }}
       <div class="help">{{ form.workflow.help_text }}</div>
       {% if form.workflow.errors %}<div class="field-error">{{ form.workflow.errors }}</div>{% endif %}
+    </div>
+    <div class="field">
+      <label for="{{ form.annotation_pass.id_for_label }}">{{ form.annotation_pass.label }}</label>{{ form.annotation_pass }}
+      <div class="help">{{ form.annotation_pass.help_text }}</div>
+      {% if form.annotation_pass.errors %}<div class="field-error">{{ form.annotation_pass.errors }}</div>{% endif %}
     </div>
   </section>
 

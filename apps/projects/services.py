@@ -54,6 +54,14 @@ def _ris_doi(rec: dict) -> str | None:
     return doi or None
 
 
+def _ris_pmid(rec: dict) -> str:
+    for key in ("pmid", "accession_number"):
+        val = str(rec.get(key) or "").strip()
+        if val and re.fullmatch(r"(?:PMID:\s*)?\d{4,12}", val, re.I):
+            return re.sub(r"^PMID:\s*", "", val, flags=re.I)
+    return ""
+
+
 def _ris_journal(rec: dict) -> str:
     for key in ("journal_name", "secondary_title", "alternate_title3", "periodical"):
         val = (rec.get(key) or "").strip()
@@ -105,6 +113,7 @@ def import_ris_file(
             authors=_ris_authors(rec),
             year=_ris_year(rec),
             doi=doi,
+            pmid=_ris_pmid(rec),
             journal=_ris_journal(rec),
             abstract=abstract,
             ris_raw=rec,

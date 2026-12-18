@@ -138,8 +138,6 @@ class Pipeline:
         result = warp_extract.run(caller, markdown, sections, depths, include, citation,
                                   label=directory.name, conversion=conversion, progress=progress,
                                   predicate_group=predicate_group, schema=schema, prompts=prompts)
-        source = lookup_source(directory, markdown, sections)
         result["extraction"]["model"] = profile
-        return {**result, "source_document": source,
-                "citation": source_lookup.citation(source["record"]) or citation}
+        return result
 

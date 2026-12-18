@@ -122,6 +122,89 @@ def test_upgrade_moves_the_project_not_its_papers(project, owner):
 
 
 @pytest.mark.django_db
+def test_upgrade_moves_untouched_interstitial_papers_and_keeps_started_ones(
+    project, owner, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from apps.interstitial import services as interstitial_services
+    from apps.interstitial.engine import review_state
+
+    untouched = paper(project, owner, "cost", OLD)
+    untouched.state = review_state.new_state(
+        untouched.identifier,
+        "a.pdf",
+        schema={"kind": "warp", "dependency": {"commit": OLD}},
+        models={"extract": "m", "annotate": "m", "judge": "none"},
+        conversion="docling+font",
+    )
+    untouched.state["busy"] = False
+    untouched.state["predicate_group"] = "cost"
+    untouched.save(update_fields=["state"])
+
+    started = paper(project, owner, "causal", OLD)
+    started.state = review_state.new_state(
+        started.identifier,
+        "b.pdf",
+        schema={"kind": "warp", "dependency": {"commit": OLD}},
+        models={"extract": "m", "annotate": "m", "judge": "none"},
+        conversion="docling+font",
+    )
+    started.state["busy"] = False
+    started.state["predicate_group"] = "causal"
+    started.state["extraction"] = {"model": {"model": "m"}}
+    started.save(update_fields=["state"])
+
+    fake_warp = SimpleNamespace(
+        provenance=lambda: {"commit": NEW, "schema_version": "0.8.0"},
+        schema=SimpleNamespace(groups=[SimpleNamespace(name=g) for g in NEW_GROUPS]),
+    )
+    monkeypatch.setattr(
+        interstitial_services,
+        "warp_release",
+        lambda commit: fake_warp if commit == NEW else None,
+    )
+    fake_service = interstitial_services.build_service(
+        config={
+            "models": {
+                "m": {"model": "m", "backend": "ollama", "base_url": "http://x"}
+            },
+            "defaults": {"extract": "m", "annotate": "m", "judge": "none"},
+        },
+        warp=fake_warp,
+        warp_for=lambda commit: fake_warp if commit == NEW else None,
+        engine=SimpleNamespace(),
+    )
+    interstitial_services.set_service(fake_service)
+    try:
+        report = pins.upgrade_report(project, NEW)
+        assert report["papers_moving"] == 1
+        assert report["papers_staying"] == 1
+        pins.upgrade_pin(project, NEW, owner)
+    finally:
+        interstitial_services.set_service(None)
+
+    untouched.refresh_from_db()
+    started.refresh_from_db()
+    assert untouched.warp_commit == NEW
+    assert untouched.predicate_group == ""
+    assert untouched.state["schema"]["dependency"]["commit"] == NEW
+    assert started.warp_commit == OLD
+    assert started.predicate_group == "causal"
+
+
+@pytest.mark.django_db
+def test_behind_default_flags_older_project_pin(project, config_dir):
+    assert pins.behind_default(project) is None
+    project.warp_commit = NEW
+    project.save(update_fields=["warp_commit"])
+    info = pins.behind_default(project)
+    assert info is not None
+    assert info["current"] == NEW
+    assert info["default"] == OLD
+
+
+@pytest.mark.django_db
 def test_upgrade_refuses_an_unapproved_release(project, owner):
     from apps.warp.core.warp_snapshot import SnapshotError
 

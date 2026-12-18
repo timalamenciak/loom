@@ -6,14 +6,15 @@ format: loom-warp-hints/1
 # StatementSet with `warp_derivation` / `warp_checks` (space-separated script
 # names) are read from the schema; these apply to releases that do not.
 pipeline:
-  derivation: [derive_strategies, derive_projects, derive_propositions]
+  derivation: [derive_strategies, derive_projects, derive_studies, derive_propositions]
   checks: [check_statements, check_refs, check_values, check_tolerance, check_cost, check_sites]
 
 # Scripts that only apply when the release defines a given class (releases that
-# omit parked extension modules skip them automatically).
+# omit parked extension modules or predate EcoStudy skip them automatically).
 script_requires:
   derive_strategies: StrategyDefinition
   derive_projects: ImplementationStatement
+  derive_studies: EcoStudy
   check_tolerance: ToleranceStatement
   check_cost: CostStatement
   check_sites: SiteDefinition
@@ -25,13 +26,14 @@ check_layers:
   check_values: terminology
 
 # Slots a form shows beside the required ones instead of folding them under
-# "More fields": `slot` or `Class.slot`. WARP renders a statement's claim only
-# once it has a scope, and groups it into a proposition only then. Promoting
-# core empirical slots keeps annotators focused on the high-signal fields while
-# keeping explicit-only qualifiers under "More fields".
+# "More fields": `slot` or `Class.slot`. Aligned with Pass 2 (core + lighter);
+# Pass 3 qualifiers (mediation, moderation, causal_direction, ...) stay folded
+# under "More fields" until a synthesis needs them.
 prominent:
   - scope
   - modality
+  - context
+  - ecosystem_context
   - CausalStatement.causal_language
   - CausalStatement.comparator
   - CausalStatement.dose
@@ -39,9 +41,10 @@ prominent:
   - temporal_extent
   - hasEvidenceLines
   - CausalPredicateQualifiers.effect_strength
-  - CausalPredicateQualifiers.causal_direction
-  - CausalPredicateQualifiers.mediation
-  - CausalPredicateQualifiers.moderation
+
+# Slots that require human authority and must never be drafted by a model.
+never_model_draft:
+  - care
 
 # Supporting collections excluded from the manual annotation sidebar unless
 # the annotation set already holds records in them (critical appraisal and

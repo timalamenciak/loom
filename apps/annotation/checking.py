@@ -114,6 +114,10 @@ def _grounding(aset, substitute=None) -> dict[str, dict]:
         {"id": v, "source": "replacement"}
         for v in sorted(set((substitute or {}).values()))
     ]
+    for rec in aset.records.filter(collection="studies"):
+        for curie in (rec.record or {}).get("place") or []:
+            if isinstance(curie, str) and curie.startswith("ISO3166-2:"):
+                chosen.append({"id": curie, "source": "iso3166-2"})
     return {warp_fragment.MANUAL_UNIT: {"selected_terms": chosen}}
 
 
@@ -199,7 +203,8 @@ def check(aset: AnnotationSet) -> dict[str, Any]:
         "general": [],
         "error": None,
     }
-    if not included:
+    studies = [r for r in aset.records.all() if r.collection == "studies"]
+    if not included and not studies:
         result["error"] = "no statement passes its own check yet"
         return result
     try:
@@ -332,9 +337,14 @@ def export(
     ]
     if not unresolved:
         chosen = [s for s in chosen if s not in gapped]
-    if not chosen:
+    studies = [r for r in aset.records.all() if r.collection == "studies"]
+    if not chosen and (gold_only or not studies):
         reasons = [
-            "no statement is gold" if gold_only else "no statement is complete yet"
+            (
+                "no statement is gold"
+                if gold_only
+                else "no statement or study record is ready yet"
+            )
         ]
         if gapped:
             reasons = [

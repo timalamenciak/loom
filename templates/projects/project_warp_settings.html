@@ -10,16 +10,10 @@
 <section class="settings-card">
   <h2>This project</h2>
   {% if current %}
-  <p>Annotates against WARP <code>{{ current|slice:":12" }}</code>.
-  {% if groups %}Predicate groups: {{ groups|join:", " }}.{% endif %}</p>
+  <p>WARP <code>{{ current|slice:":12" }}</code>{% if groups %} — {{ groups|join:", " }}{% endif %}.</p>
   {% else %}
-  <p class="muted">No WARP release is approved yet. A site admin runs
-  <code>manage.py warp approve &lt;commit&gt; --default</code>.</p>
+  <p class="muted">No WARP release approved yet (<code>manage.py warp approve &lt;commit&gt; --default</code>).</p>
   {% endif %}
-  <p class="muted">New annotations and interstitial papers use this release. When the
-    project moves, open manual annotations move with it if everything in them still fits;
-    submitted work and interstitial papers keep the release they were made on, so their
-    reviews and results stay reproducible.</p>
 </section>
 
 <section class="settings-card">
@@ -52,8 +46,9 @@
   {% if report.changes %}
   <ul>{% for line in report.changes %}<li>{{ line }}</li>{% endfor %}</ul>
   {% else %}<p class="muted">The approved facts of the two releases are the same.</p>{% endif %}
-  <p>{{ report.papers }} interstitial paper{{ report.papers|pluralize }} in this project;
-  {{ report.papers_on_other_releases }} stay{{ report.papers_on_other_releases|pluralize:"s," }} on the release they were created against.</p>
+  <p>{{ report.papers }} interstitial paper{{ report.papers|pluralize }} in this project{% if report.papers_moving or report.papers_staying %}:
+  {{ report.papers_moving }} untouched paper{{ report.papers_moving|pluralize }} move{{ report.papers_moving|pluralize:"s," }};
+  {{ report.papers_staying }} with existing work stay{{ report.papers_staying|pluralize:"s," }} on the release they were created against{% endif %}.</p>
   {% if report.manual_moving or report.manual_staying %}
   <p>{{ report.manual_moving|length }} manual annotation{{ report.manual_moving|length|pluralize }} move{{ report.manual_moving|length|pluralize:"s," }} and will be checked again;
   {{ report.manual_staying|length }} stay{{ report.manual_staying|length|pluralize:"s," }} on the release they were made on.</p>

@@ -872,6 +872,7 @@ def build_digest(
         "",
         "CLASSES",
     ]
+    never_draft = set(hints.load().get("never_model_draft") or ())
     for name in classes:
         group = schema.group_of_class(name)
         heading = f"{name}" + (
@@ -881,6 +882,8 @@ def build_digest(
         )
         out += ["", f"{heading}: {_first_sentence(schema.class_description(name))}"]
         for view in schema.authoring_slots(name):
+            if view.name in never_draft or f"{name}.{view.name}" in never_draft:
+                continue
             out.append(_slot_line(schema, view))
         for rule in schema.rules(name):
             out.append(f"  ! rule: {rule[:400]}")

@@ -61,6 +61,11 @@ urlpatterns = [
         name="interstitial-api-finding",
     ),
     re_path(
+        PAPER + r"/source(?:/(?P<action>crossref|verify))?$",
+        views.SourceApi.as_view(),
+        name="interstitial-api-source",
+    ),
+    re_path(
         PAPER + r"/design/review$",
         views.DesignApi.as_view(),
         name="interstitial-api-design",

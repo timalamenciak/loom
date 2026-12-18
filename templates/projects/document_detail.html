@@ -77,13 +77,16 @@
 </p>
 {% endif %}
 
-<h2>Reference</h2>
+<h2>Source document</h2>
 <div class="meta-grid">
   <div class="meta-row"><span class="meta-label">Authors</span><span>{{ document.short_authors|default:"—" }}</span></div>
   <div class="meta-row"><span class="meta-label">Year</span><span>{{ document.year|default:"—" }}</span></div>
   <div class="meta-row"><span class="meta-label">Journal</span><span>{{ document.journal|default:"—" }}</span></div>
   {% if document.doi %}
   <div class="meta-row"><span class="meta-label">DOI</span><span><a href="https://doi.org/{{ document.doi }}" target="_blank" rel="noopener">{{ document.doi }}</a></span></div>
+  {% endif %}
+  {% if document.pmid %}
+  <div class="meta-row"><span class="meta-label">PubMed ID</span><span>{{ document.pmid }}</span></div>
   {% endif %}
   <div class="meta-row"><span class="meta-label">Source</span><span>{{ document.get_source_display }}</span></div>
   <div class="meta-row">
@@ -98,6 +101,30 @@
   <div class="meta-row"><span class="meta-label">SHA-256</span><span class="mono muted">{{ document.sha256 }}</span></div>
   {% endif %}
 </div>
+
+{% if can_edit_bib and bib_form %}
+<details style="margin-top:1rem;max-width:760px">
+  <summary style="cursor:pointer;font-weight:600">Edit source document / pull from Crossref</summary>
+  <form method="post" action="{% url 'document-bibliography' project.pk document.pk %}" class="settings-form" style="margin-top:.75rem">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ bib_form.doi.id_for_label }}">{{ bib_form.doi.label }}</label>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        {{ bib_form.doi }}
+        <button type="submit" name="action" value="crossref" class="btn btn-secondary" formnovalidate>Pull from Crossref</button>
+      </div>
+    </div>
+    <div class="field"><label for="{{ bib_form.title.id_for_label }}">{{ bib_form.title.label }}</label>{{ bib_form.title }}</div>
+    <div class="field"><label for="{{ bib_form.authors.id_for_label }}">{{ bib_form.authors.label }}</label>{{ bib_form.authors }}</div>
+    <div class="field"><label for="{{ bib_form.year.id_for_label }}">{{ bib_form.year.label }}</label>{{ bib_form.year }}</div>
+    <div class="field"><label for="{{ bib_form.journal.id_for_label }}">{{ bib_form.journal.label }}</label>{{ bib_form.journal }}</div>
+    <div class="field"><label for="{{ bib_form.pmid.id_for_label }}">{{ bib_form.pmid.label }}</label>{{ bib_form.pmid }}</div>
+    <div class="form-actions">
+      <button type="submit" name="action" value="save" class="btn btn-primary">Save source document</button>
+    </div>
+  </form>
+</details>
+{% endif %}
 
 {% if document.abstract %}
 <h2>Abstract</h2>

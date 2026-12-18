@@ -36,6 +36,7 @@ NODE_DEFINITION_CLASS = "NodeDefinition"
 NODE_DEFINITION_OWN = ("node", "template", "fillers")
 DOCUMENT_CLASS = "EcoDocument"
 AGENT_CLASS = "EcoAgent"
+STUDY_CLASS = "EcoStudy"
 FRAME_SUPPLIED = frozenset({NODE_CLASS, NODE_DEFINITION_CLASS, DOCUMENT_CLASS})
 # Referenced records: kept in an assembled set only while something refers to them.
 KEPT_IF_REFERENCED = frozenset({NODE_CLASS, AGENT_CLASS, DOCUMENT_CLASS})
@@ -45,6 +46,7 @@ PROPOSITION_CLASS = "EcoProposition"
 # The derivation that turns statements into propositions; it runs last, after
 # any script that adds statements' supporting records.
 PROPOSITION_DERIVATION = "derive_propositions"
+STUDY_DERIVATION = "derive_studies"
 # Terms a fit may ground outside any node template: a named region on a
 # statement and a unit of measure. Both are frame slots that declare their
 # allowed prefixes in WARP; the grounding prompt offers exactly these targets.

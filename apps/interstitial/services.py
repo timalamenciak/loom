@@ -192,11 +192,75 @@ def can_review(project, user) -> bool:
 # ── Papers ────────────────────────────────────────────────────────────────────
 
 
+def paper_can_move(paper: InterstitialPaper) -> bool:
+    """Whether an existing interstitial paper has no extraction, findings or
+    study design yet, so it can safely move with a project WARP upgrade."""
+    state = paper.state or {}
+    if not state.get("format") or paper.busy or state.get("busy"):
+        return False
+    if paper.assignment is None or not assignment_is_editable(paper.assignment):
+        return False
+    if (
+        state.get("extraction")
+        or state.get("findings")
+        or state.get("design")
+        or state.get("predicate_group_locked")
+    ):
+        return False
+    return True
+
+
+def move_paper_release(paper: InterstitialPaper, commit: str, user) -> bool:
+    """Move an untouched interstitial paper to `commit`, updating its schema
+    dependency and clearing any predicate group absent from the new release."""
+    if not commit or paper.warp_commit == commit or not paper_can_move(paper):
+        return False
+    warp = warp_release(commit)
+    if warp is None:
+        return False
+    service = get_service()
+    old_commit = paper.warp_commit
+    with service.store.lock:
+        state = service.read(paper.identifier)
+        if (
+            state.get("busy")
+            or state.get("extraction")
+            or state.get("findings")
+            or state.get("design")
+            or state.get("predicate_group_locked")
+        ):
+            return False
+        schema_block = dict(state.get("schema") or {"kind": "warp"})
+        schema_block["dependency"] = warp.provenance()
+        state["schema"] = schema_block
+        cleared_group = None
+        allowed = service.group_names(warp)
+        if state.get("predicate_group") and state["predicate_group"] not in allowed:
+            cleared_group = state.pop("predicate_group")
+        state["version"] = state.get("version", 0) + 1
+        service.store.save(state)
+    paper.refresh_from_db(fields=["state", "warp_commit", "predicate_group", "busy"])
+    audit(
+        user,
+        "interstitial.paper.move_release",
+        paper,
+        {
+            "from": old_commit,
+            "to": commit,
+            **({"cleared_predicate_group": cleared_group} if cleared_group else {}),
+        },
+    )
+    return True
+
+
 def open_paper(assignment: Assignment, user) -> InterstitialPaper:
     """The assignment's paper, created from the document's PDF on first open
     with the project's defaults applied."""
     existing = InterstitialPaper.objects.filter(assignment=assignment).first()
     if existing:
+        target = pins.commit_for(assignment.project)
+        if target and existing.warp_commit != target and paper_can_move(existing):
+            move_paper_release(existing, target, user)
         return existing
     document = assignment.document
     if not document.has_pdf:
@@ -214,6 +278,35 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
         paper = InterstitialPaper.objects.get(identifier=state["id"])
         paper.assignment = assignment
         paper.save(update_fields=["assignment"])
+        # Inherit bibliographic metadata from the Loom Document (especially clean
+        # RIS imports) so the annotator only has to verify it rather than re-enter.
+        doc_source = (
+            "ris"
+            if document.source == document.SOURCE_RIS_IMPORT
+            else (
+                "document" if document.source == document.SOURCE_MANUAL else "article"
+            )
+        )
+        doc_record = {
+            "title": (
+                document.title
+                if document.source != document.SOURCE_PDF_UPLOAD
+                or document.doi
+                or document.authors
+                else None
+            ),
+            "authors": list(document.authors or []),
+            "year": document.year,
+            "journal": document.journal,
+            "doi": document.doi,
+            "pmid": document.pmid,
+        }
+        if any(v not in (None, "", []) for v in doc_record.values()):
+            seeded = service.seed_source(
+                paper.identifier, doc_record, source=doc_source
+            )
+            if seeded is not None:
+                state = seeded
         defaults = project_defaults(assignment.project, service, service.warp_of(state))
         if defaults:
             state = service.update(
@@ -293,6 +386,9 @@ def project_defaults(project, service, warp) -> dict:
 READS = {"document", "coverage", "alignments", "download"}
 CHANGES = {
     "update",
+    "update_source",
+    "lookup_source_doi",
+    "verify_source",
     "review_annotation",
     "correct_annotation",
     "confirm_coverage",
@@ -305,6 +401,9 @@ CHANGES = {
 # Methods that take `by=`: who acted is recorded in the paper's own history.
 TAKES_BY = {
     "update",
+    "update_source",
+    "lookup_source_doi",
+    "verify_source",
     "review_annotation",
     "correct_annotation",
     "confirm_coverage",
@@ -313,6 +412,35 @@ TAKES_BY = {
     "split_finding",
     "review_design",
 }
+
+
+def sync_source_to_document(
+    paper: InterstitialPaper,
+    user,
+    *,
+    source: str = "human",
+    matched_on: str | None = None,
+) -> dict:
+    """Sync the paper's current source_document fields back to its Loom Document.
+    Returns any skipped fields (e.g. a DOI already held by another document)."""
+    if not paper.assignment_id:
+        return {}
+    from apps.documents import bibliography
+
+    paper.refresh_from_db(fields=["state"])
+    record = (paper.state.get("source_document") or {}).get("record") or {}
+    _, skipped = bibliography.update_document(
+        paper.assignment.document,
+        {
+            field: record.get(field)
+            for field in bibliography.EDITABLE_FIELDS
+            if field in record or field in ("doi", "pmid", "journal", "year", "authors")
+        },
+        actor=user,
+        source=source,
+        matched_on=matched_on,
+    )
+    return skipped
 
 
 def perform(paper: InterstitialPaper, user, method: str, *args, **kwargs):

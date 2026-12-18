@@ -38,6 +38,7 @@ from apps.interstitial.engine import (
     corpus_parse,
     corpus_text,
     review_state,
+    source_lookup,
     warp_design,
     warp_extract,
     warp_judge,
@@ -565,15 +566,201 @@ class ReviewService:
             self.store.save(state)
             return self.show(state)
 
+    def seed_source(self, identifier, record, *, source="ris"):
+        """Seed a newly created paper's source_document from inherited metadata
+        (e.g. an imported RIS record) before conversion runs."""
+        seeded = source_lookup.from_document(record or {}, source=source)
+        if not seeded["record"]:
+            return None
+        with self.store.lock:
+            state = self.read(identifier)
+            state["source_document"] = seeded
+            cit = source_lookup.citation(seeded["record"])
+            if cit:
+                state["citation"] = cit
+            state["version"] = state.get("version", 0) + 1
+            self.store.save(state)
+            return self.show(state)
+
+    def update_source(self, identifier, body, *, by=None):
+        """Edit one or more bibliographic fields on source_document."""
+        body = body or {}
+        who = self.who(by)
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            current = copy.deepcopy(state.get("source_document") or source_lookup.from_document({}, source="human"))
+            record = dict(current.get("record") or {})
+            provenance = dict(current.get("provenance") or {})
+            before = copy.deepcopy(record)
+            changes = {}
+            for key in source_lookup.EDITABLE:
+                if key not in body:
+                    continue
+                val = body[key]
+                if val in (None, "", []):
+                    new_val = None
+                elif key == "authors":
+                    if isinstance(val, str):
+                        items = [part.strip() for part in val.replace("\r", "\n").split("\n") if part.strip()]
+                    elif isinstance(val, list):
+                        items = [str(part).strip() for part in val if str(part).strip()]
+                    else:
+                        raise ServiceError(400, "Authors must be a list of names.")
+                    new_val = items or None
+                elif key == "year":
+                    try:
+                        yr = int(str(val).strip())
+                    except (TypeError, ValueError):
+                        raise ServiceError(400, "Year must be a 4-digit integer.")
+                    if not (1400 <= yr <= 2100):
+                        raise ServiceError(400, "Year must be between 1400 and 2100.")
+                    new_val = yr
+                elif key == "doi":
+                    try:
+                        new_val = source_lookup.normalize_doi(str(val))
+                    except ValueError as exc:
+                        raise ServiceError(400, str(exc))
+                else:
+                    text = str(val).strip()
+                    if len(text) > 2000:
+                        raise ServiceError(400, f"{key} is too long.")
+                    new_val = text or None
+                old_val = record.get(key)
+                if new_val != old_val:
+                    changes[key] = {"from": old_val, "to": new_val}
+                    if new_val is None:
+                        record.pop(key, None)
+                        provenance.pop(key, None)
+                    else:
+                        record[key] = new_val
+                        provenance[key] = {"source": "human", "by": who, "at": now()}
+            if record.get("doi"):
+                record["document_id"] = record["doi"]
+                provenance["document_id"] = provenance.get("doi", {"source": "human"})
+            else:
+                record.pop("document_id", None)
+                provenance.pop("document_id", None)
+            if changes:
+                current.setdefault("history", []).append(
+                    {"at": now(), "by": who, "action": "edited", "before": before, "changes": changes}
+                )
+                current["review"] = "pending"
+                current.pop("verified_by", None)
+                current.pop("verified_at", None)
+                if state.get("assembly"):
+                    state["assembly"]["stale"] = True
+            current["record"] = record
+            current["provenance"] = provenance
+            state["source_document"] = current
+            cit = source_lookup.citation(record)
+            if cit:
+                state["citation"] = cit
+            state["version"] += 1
+            self.store.save(state)
+            return self.show(state)
+
+    def lookup_source_doi(self, identifier, body, *, by=None):
+        """Pull bibliographic fields from Crossref for a user-supplied DOI."""
+        body = body or {}
+        raw_doi = body.get("doi")
+        if not raw_doi or not str(raw_doi).strip():
+            raise ServiceError(400, "Enter a DOI to look up in Crossref.")
+        try:
+            source_lookup.normalize_doi(str(raw_doi))
+        except ValueError as exc:
+            raise ServiceError(400, str(exc))
+        who = self.who(by)
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            directory = self.directory(identifier)
+            existing = copy.deepcopy(state.get("source_document") or {})
+        looked = source_lookup.lookup_by_doi(directory, str(raw_doi), existing=existing)
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            current = copy.deepcopy(state.get("source_document") or source_lookup.from_document({}, source="human"))
+            before = copy.deepcopy(current.get("record") or {})
+            if not looked.get("found"):
+                # Keep user's DOI as warning feedback without overwriting existing clean fields.
+                current["warnings"] = list(looked.get("warnings") or [])
+                state["source_document"] = current
+                state["version"] += 1
+                self.store.save(state)
+                return {**self.show(state), "crossref_found": False, "crossref_warnings": current["warnings"]}
+            history = list(current.get("history") or [])
+            history.append(
+                {
+                    "at": now(),
+                    "by": who,
+                    "action": "crossref_doi",
+                    "doi": looked["doi"],
+                    "before": before,
+                }
+            )
+            current.update(
+                version=looked["version"],
+                record=looked["record"],
+                provenance=looked["provenance"],
+                article=looked["article"],
+                crossref=looked["crossref"],
+                warnings=looked["warnings"],
+                review="pending",
+                history=history,
+            )
+            current.pop("verified_by", None)
+            current.pop("verified_at", None)
+            state["source_document"] = current
+            cit = source_lookup.citation(current["record"])
+            if cit:
+                state["citation"] = cit
+            if state.get("assembly"):
+                state["assembly"]["stale"] = True
+            state["version"] += 1
+            self.store.save(state)
+            return {**self.show(state), "crossref_found": True, "crossref_warnings": current["warnings"]}
+
+    def verify_source(self, identifier, body, *, by=None):
+        """Mark source_document as human-verified (or reset to pending)."""
+        body = body or {}
+        decision = body.get("review", "verified")
+        if decision not in ("verified", "pending"):
+            raise ServiceError(400, "Unknown source verification decision.")
+        who = self.who(by)
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            current = copy.deepcopy(state.get("source_document") or source_lookup.from_document({}, source="human"))
+            if decision == "verified" and not (current.get("record") or {}).get("title"):
+                raise ServiceError(400, "Enter at least a title before verifying the source document.")
+            if current.get("review") != decision:
+                current["review"] = decision
+                if decision == "verified":
+                    current["verified_by"] = who
+                    current["verified_at"] = now()
+                else:
+                    current.pop("verified_by", None)
+                    current.pop("verified_at", None)
+                current.setdefault("history", []).append(
+                    {"at": now(), "by": who, "action": decision}
+                )
+            state["source_document"] = current
+            state["version"] += 1
+            self.store.save(state)
+            return self.show(state)
+
     def review_design(self, identifier, body, *, by=None):
         """Edit, leave out, verify or reset the study design record (warp_design.update)."""
         body = body or {}
         with self.store.lock:
             state = self.editable_state(identifier, body)
+            if state.get("design") is None and (body.get("add_study") or body.get("studies")):
+                state["design"] = warp_design.manual_container()
+                if body.get("add_study") and not body.get("studies"):
+                    body = {k: v for k, v in body.items() if k != "add_study"}
             try:
                 warp_design.update(state.get("design"), body, by=self.who(by))
             except ValueError as exc:
                 raise ServiceError(400, str(exc))
+            if state.get("assembly"):
+                state["assembly"]["stale"] = True
             state["version"] += 1
             self.store.save(state)
             return self.show(state)
@@ -716,7 +903,9 @@ class ReviewService:
                 raise ServiceError(409, "Sentences already exist. Upload the PDF again for a "
                                         "fresh extraction.")
             if step == "convert":
-                if warp is None or state.get("predicate_group") not in self.group_names(warp):
+                if not body.get("pass1_only") and (
+                    warp is None or state.get("predicate_group") not in self.group_names(warp)
+                ):
                     raise ServiceError(400, "Choose a predicate group before converting the PDF.")
             if step == "extract":
                 # Converting inside extraction would quietly send the whole
@@ -1086,7 +1275,15 @@ class ReviewService:
                 result = engine.convert(directory, self.reporter(identifier), conversion)
                 with store.lock:
                     state = store.read(identifier)
-                    state.update(result)
+                    merged_source = source_lookup.merge_converted(
+                        state.get("source_document"), result.get("source_document") or {}
+                    )
+                    merged_citation = (
+                        source_lookup.citation(merged_source.get("record"))
+                        or result.get("citation")
+                        or state.get("citation")
+                    )
+                    state.update({**result, "source_document": merged_source, "citation": merged_citation})
                     store.save(state)
                 # The document now has a canonical text, so it has a corpus
                 # identity: content hashes, the text extraction version and the
@@ -1117,7 +1314,15 @@ class ReviewService:
                                              caller=self.caller_for(profile, "extract"))
                 with store.lock:
                     state = store.read(identifier)
-                    state.update(result)
+                    merged_source = source_lookup.merge_converted(
+                        state.get("source_document"), result.get("source_document") or {}
+                    )
+                    merged_citation = (
+                        source_lookup.citation(merged_source.get("record"))
+                        or result.get("citation")
+                        or state.get("citation")
+                    )
+                    state.update({**result, "source_document": merged_source, "citation": merged_citation})
                     store.save(state)
                 # One run record, its exact prompt, and each sentence's source
                 # passages located in the canonical text - after the sentences
@@ -1194,13 +1399,16 @@ class ReviewService:
         self.progress(identifier, "Reading the methods for the study design.")
         try:
             warp = self.warp_of(state)
+            article_doi = ((state.get("source_document") or {}).get("record") or {}).get("doi")
             record = warp_design.extract(self.caller_for(profile, "extract"), markdown,
                                          citation=state.get("citation") or "",
                                          label=f"{identifier}-design",
-                                         prompts=warp.prompts if warp is not None else None)
+                                         prompts=warp.prompts if warp is not None else None,
+                                         article_doi=article_doi)
             record["model"] = copy.deepcopy(profile)
-            message = (f"Study design: {len(record['facts'])} facts read from the methods. "
-                       "Check and verify it before annotating.")
+            n_studies = len(record.get("studies") or [])
+            message = (f"Study design: {n_studies} study record(s), {len(record['facts'])} context facts. "
+                       "Check and verify before exporting or annotating.")
         except Exception as exc:  # recorded, never raised: the sentences are saved
             self.log.exception("Study design extraction failed")
             record = warp_design.failed(str(exc))

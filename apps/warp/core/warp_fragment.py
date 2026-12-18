@@ -51,7 +51,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
-from apps.warp.core import policy, warp_adapter, warp_identifiers
+from apps.warp.core import hints, policy, warp_adapter, warp_identifiers
 from apps.warp.core.vocab_sources import normalize
 
 FIT_VERSION = "warp-fit/1"
@@ -412,6 +412,16 @@ def build_fragment(
         record = strip(
             schema, entry.get("record") or {}, group.statement_class, handle, removed
         )
+        never_draft = set(hints.load().get("never_model_draft") or ())
+        for slot in list(record):
+            if slot in never_draft or f"{group.statement_class}.{slot}" in never_draft:
+                record.pop(slot)
+                removed.append(
+                    {
+                        "path": f"{handle}.{slot}",
+                        "reason": "requires human authority; never drafted by a model",
+                    }
+                )
         if not group.verdict_required:
             for slot in policy.JUDGEMENT_SLOTS:
                 if slot in record:
@@ -715,6 +725,16 @@ def build_manual_fragment(
         record = strip(
             schema, entry.get("record") or {}, group.statement_class, handle, removed
         )
+        never_draft = set(hints.load().get("never_model_draft") or ())
+        for slot in list(record):
+            if slot in never_draft or f"{group.statement_class}.{slot}" in never_draft:
+                record.pop(slot)
+                removed.append(
+                    {
+                        "path": f"{handle}.{slot}",
+                        "reason": "requires human authority; never drafted by a model",
+                    }
+                )
         if not group.verdict_required:
             for slot in policy.JUDGEMENT_SLOTS:
                 if record.pop(slot, None) is not None:
