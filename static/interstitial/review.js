@@ -2,6 +2,13 @@
 const $ = id => document.getElementById(id);
 let config, state, saveTimer, pollTimer, dirty = false, editGeneration = 0;
 let operations = Promise.resolve();
+let activeStage = null;
+let sentenceFilter = 'all';
+let sentenceCompactMode = null; // null = auto (compact when pending === 0), true/false = manual override
+let stage5CardMode = false;
+let graphPayload = null;
+let helpSerial = 0;
+const STAGES = ['setup', 'study', 'sections', 'sentences', 'graph', 'export'];
 const token = document.querySelector('meta[name="csrf-token"]').content;
 // Loom serves this page per assignment: its API is the stand-alone tool's,
 // under the assignment's own prefix, and the paper is already chosen.
@@ -343,6 +350,11 @@ function updateControls() {
   const readyToSubmit = active.filter(f => f.review === 'verified' && current(f)).length;
   const studies = state.design?.studies || [];
   const verifiedStudies = studies.filter(s => s.review === 'verified').length;
+  for (const el of document.querySelectorAll('[data-pass2-only]')) el.hidden = pass1;
+  for (const el of document.querySelectorAll('[data-pass1-only]')) el.hidden = !pass1;
+  if ($('design-reminder-sections')) $('design-reminder-sections').hidden = pass1 || state.design?.review === 'verified';
+  if ($('design-reminder-graph')) $('design-reminder-graph').hidden = pass1 || state.design?.review === 'verified';
+  updateStageBadges(verified, ignored, active.length, readyToSubmit, studies.length, verifiedStudies);
   $('counts').textContent = `${verified} verified · ${ignored} ignored · ${state.findings.length - verified - ignored} pending`;
   if ($('submit-readiness')) {
     if (pass1) {
@@ -371,9 +383,13 @@ function updateControls() {
   $('annotate-model').disabled = isLocked || !hasModels;
   const hasAnyWork = state.findings.some(f => f.annotation) || studies.length > 0;
   const hasExportable = state.findings.some(current) || verifiedStudies > 0;
+  const hasAnnotations = state.findings.some(f => f.annotation);
   $('download').disabled = state.busy || !hasAnyWork;
   $('download-schema').disabled = state.busy || !hasExportable;
   $('download-corpus').disabled = state.busy || !(state.corpus && state.corpus.document);
+  if ($('download-graph-json')) $('download-graph-json').disabled = state.busy || !hasAnnotations;
+  if ($('download-graphml')) $('download-graphml').disabled = state.busy || !hasAnnotations;
+  if ($('download-skos')) $('download-skos').disabled = state.busy || !hasAnyWork;
   $('align').disabled = isLocked || !state.findings.length || !(state.corpus && state.corpus.document);
   $('judge-model').disabled = isLocked;
   $('judge').disabled = isLocked || !state.findings.length
@@ -776,7 +792,7 @@ const STUDY_FIELD_SPECS = [
   ['study_period_start', 'Data collection start (YYYY / YYYY-MM)', 'text', false, false],
   ['study_period_end', 'Data collection end', 'text', false, false],
   ['study_duration_months', 'Duration (months)', 'number', false, false],
-  ['study_temporal_note', 'Temporal note', 'text', false, false],
+  ['study_temporal_note', 'Sampling schedule / timing note (optional)', 'text', false, false],
   ['source_study_design', 'Author-named design', 'text', false, false],
   ['has_comparator', 'Control / comparator?', 'ynu', false, false],
   ['has_before_period', 'Before-treatment period?', 'ynu', true, false],
@@ -784,12 +800,70 @@ const STUDY_FIELD_SPECS = [
   ['treatments_applied', 'Treatments applied by researchers?', 'ynu', false, false],
   ['units_lost', 'Units lost / dropped?', 'ynu', true, false],
   ['inferential_statistics', 'Inferential statistics?', 'ynu', false, false],
-  ['sample_size_value', 'Sample size', 'number', true, false],
-  ['sample_size_unit', 'Sample size unit', 'text', true, false],
+  ['sample_size_value', 'Sample size & unit', 'sample_size_pair', true, false],
   ['is_sampling_effort_reported', 'Sampling effort reported?', 'bool', false, false],
   ['sampling_effort_protocol', 'Sampling effort protocol', 'textarea', false, true],
   ['dataset_dois', 'Dataset DOIs (comma-separated)', 'list', false, true],
 ];
+
+function computeDurationMonthsJS(start, end) {
+  const s = (start || '').trim(), e = (end || '').trim();
+  if (!s || !e) return null;
+  const ymd = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  const ym = /^(\d{4})-(0[1-9]|1[0-2])$/;
+  const msd = ymd.exec(s), med = ymd.exec(e);
+  if (msd && med) {
+    const d1 = Date.UTC(Number(msd[1]), Number(msd[2]) - 1, Number(msd[3]));
+    const d2 = Date.UTC(Number(med[1]), Number(med[2]) - 1, Number(med[3]));
+    if (d2 < d1) return null;
+    return Math.round(((d2 - d1) / (86400000 * 30.4375)) * 10) / 10;
+  }
+  const msm = ym.exec(s) || msd, mem = ym.exec(e) || med;
+  if (msm && mem) {
+    const months = (Number(mem[1]) - Number(msm[1])) * 12 + (Number(mem[2]) - Number(msm[2])) + 1;
+    return months >= 1 ? months : null;
+  }
+  return null;
+}
+
+function createHelpTip(fieldName, labelText) {
+  const info = (config?.study_field_help || {})[fieldName];
+  if (!info) return null;
+  const wrap = element('span', undefined, 'help-tip-wrap');
+  const tipId = `help-tip-${++helpSerial}`;
+  const btn = element('button', '?', 'help-tip-btn');
+  btn.type = 'button';
+  btn.setAttribute('aria-label', `More context for ${labelText}`);
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', tipId);
+  const pop = element('div', undefined, 'help-tip-popover');
+  pop.id = tipId;
+  pop.setAttribute('role', 'tooltip');
+  pop.hidden = true;
+  if (info.summary) pop.append(element('p', info.summary));
+  if (info.schema_description && info.schema_description !== info.summary)
+    pop.append(element('p', `WARP schema: ${info.schema_description}`));
+  if (info.example) pop.append(element('p', `Example: ${info.example}`, 'help-tip-example'));
+
+  let pinned = false;
+  const show = () => { pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); };
+  const hide = () => { if (!pinned) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); } };
+  const close = () => { pinned = false; pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('mouseenter', show);
+  btn.addEventListener('mouseleave', hide);
+  btn.addEventListener('focus', show);
+  btn.addEventListener('blur', hide);
+  btn.addEventListener('click', ev => {
+    ev.stopPropagation();
+    pinned = !pinned;
+    if (pinned) show(); else close();
+  });
+  btn.addEventListener('keydown', ev => { if (ev.key === 'Escape') close(); });
+  document.addEventListener('click', ev => { if (pinned && !wrap.contains(ev.target)) close(); });
+  document.addEventListener('keydown', ev => { if (pinned && ev.key === 'Escape') close(); });
+  wrap.append(btn, pop);
+  return wrap;
+}
 
 function renderStudyCard(study, canRemove) {
   const card = element('div', undefined, 'study-card');
@@ -819,44 +893,87 @@ function renderStudyCard(study, canRemove) {
 
   const grid = element('div', undefined, 'study-grid');
   const fields = study.fields || {};
+  const sidSafe = study.study_id.replace(/[^a-z0-9]/gi, '');
+  let startInput = null, endInput = null, durInput = null, durAutoTag = null;
+
   for (const [name, label, kind, closely, wide] of STUDY_FIELD_SPECS) {
     const slot = fields[name] || {};
     const wrap = element('div', undefined,
       `study-field${wide ? ' wide' : ''}${closely ? ' check-closely' : ''}`);
     const fhead = element('div', undefined, 'study-field-head');
-    const fid = `st-${study.study_id.replace(/[^a-z0-9]/gi, '')}-${name}`;
+    const fid = `st-${sidSafe}-${name}`;
+    const labelGroup = element('span', undefined, 'field-label-group');
     const lbl = element('label', label); lbl.htmlFor = fid;
-    fhead.append(lbl);
+    labelGroup.append(lbl);
+    const tip = createHelpTip(name, label);
+    if (tip) labelGroup.append(tip);
+    fhead.append(labelGroup);
     if (closely) fhead.append(element('span', 'Check closely', 'tag closely'));
+    if (name === 'study_duration_months') {
+      durAutoTag = element('span', 'Auto-calculated', 'tag auto-calc');
+      durAutoTag.hidden = !slot.auto_calculated;
+      fhead.append(durAutoTag);
+    }
     if (!slot.reported && (slot.value === null || slot.value === undefined || slot.value === '' ||
         (Array.isArray(slot.value) && !slot.value.length)))
       fhead.append(element('span', 'not reported', 'muted'));
     wrap.append(fhead);
 
-    let input;
-    if (kind === 'ynu') {
-      input = document.createElement('select');
-      for (const opt of [['', '—'], ['yes', 'yes'], ['no', 'no'], ['unclear', 'unclear']])
-        input.add(new Option(opt[1], opt[0]));
-      input.value = slot.value || '';
-    } else if (kind === 'bool') {
-      input = document.createElement('select');
-      for (const opt of [['', '—'], ['true', 'yes'], ['false', 'no']])
-        input.add(new Option(opt[1], opt[0]));
-      input.value = slot.value === true ? 'true' : slot.value === false ? 'false' : '';
-    } else if (kind === 'textarea') {
-      input = element('textarea'); input.rows = 2; input.value = slot.value || '';
+    if (kind === 'sample_size_pair') {
+      const unitSlot = fields.sample_size_unit || {};
+      const pair = element('div', undefined, 'paired-input-row');
+      const valIn = element('input');
+      valIn.type = 'number'; valIn.step = 'any'; valIn.id = fid;
+      valIn.placeholder = 'Count (e.g. 114)';
+      valIn.value = slot.value ?? '';
+      valIn.dataset.fieldName = 'sample_size_value'; valIn.dataset.fieldKind = 'number';
+      valIn.disabled = locked();
+      valIn.setAttribute('aria-label', 'Sample size count');
+      const unitIn = element('input');
+      unitIn.type = 'text'; unitIn.id = `st-${sidSafe}-sample_size_unit`;
+      unitIn.placeholder = 'Unit (e.g. subplots, quadrats, plots)';
+      unitIn.value = unitSlot.value ?? '';
+      unitIn.dataset.fieldName = 'sample_size_unit'; unitIn.dataset.fieldKind = 'text';
+      unitIn.disabled = locked();
+      unitIn.setAttribute('aria-label', 'Sample size unit');
+      pair.append(valIn, unitIn);
+      wrap.append(pair);
     } else {
-      input = element('input');
-      input.type = kind === 'number' ? 'number' : 'text';
-      if (kind === 'number') input.step = 'any';
-      input.value = kind === 'list'
-        ? (Array.isArray(slot.value) ? slot.value.join(', ') : (slot.value || ''))
-        : (slot.value ?? '');
+      let input;
+      if (kind === 'ynu') {
+        input = document.createElement('select');
+        for (const opt of [['', '—'], ['yes', 'yes'], ['no', 'no'], ['unclear', 'unclear']])
+          input.add(new Option(opt[1], opt[0]));
+        input.value = slot.value || '';
+      } else if (kind === 'bool') {
+        input = document.createElement('select');
+        for (const opt of [['', '—'], ['true', 'yes'], ['false', 'no']])
+          input.add(new Option(opt[1], opt[0]));
+        input.value = slot.value === true ? 'true' : slot.value === false ? 'false' : '';
+      } else if (kind === 'textarea') {
+        input = element('textarea'); input.rows = 2; input.value = slot.value || '';
+      } else {
+        input = element('input');
+        input.type = kind === 'number' ? 'number' : 'text';
+        if (kind === 'number') input.step = 'any';
+        input.value = kind === 'list'
+          ? (Array.isArray(slot.value) ? slot.value.join(', ') : (slot.value || ''))
+          : (slot.value ?? '');
+      }
+      input.id = fid; input.dataset.fieldName = name; input.dataset.fieldKind = kind;
+      input.disabled = locked();
+      wrap.append(input);
+      if (name === 'study_period_start') startInput = input;
+      if (name === 'study_period_end') endInput = input;
+      if (name === 'study_duration_months') {
+        durInput = input;
+        durInput.dataset.autoCalc = slot.auto_calculated || slot.value === null || slot.value === undefined ? '1' : '0';
+        durInput.addEventListener('input', () => {
+          durInput.dataset.autoCalc = durInput.value.trim() ? '0' : '1';
+          if (durAutoTag) durAutoTag.hidden = true;
+        });
+      }
     }
-    input.id = fid; input.dataset.fieldName = name; input.dataset.fieldKind = kind;
-    input.disabled = locked();
-    wrap.append(input);
 
     if (name === 'printed_coordinates') {
       if ((derived.study_coordinates || []).length) {
@@ -877,6 +994,23 @@ function renderStudyCard(study, canRemove) {
     }
     grid.append(wrap);
   }
+
+  // Live auto-calculation of duration (months) when both start and end dates are present.
+  if (startInput && endInput && durInput) {
+    const syncDuration = () => {
+      if (durInput.dataset.autoCalc !== '1' && durInput.value.trim()) return;
+      const calc = computeDurationMonthsJS(startInput.value, endInput.value);
+      if (calc !== null) {
+        durInput.value = String(calc);
+        durInput.dataset.autoCalc = '1';
+        if (durAutoTag) durAutoTag.hidden = false;
+      }
+    };
+    startInput.addEventListener('input', syncDuration);
+    endInput.addEventListener('input', syncDuration);
+    syncDuration();
+  }
+
   card.append(grid);
   return card;
 }
@@ -1020,14 +1154,19 @@ function render() {
   renderSections();
   renderPrompt();
   renderDesign();
+  renderSentenceFiltersAndSummary();
   $('findings').replaceChildren();
   $('annotation-results').replaceChildren();
+  const compactActive = isCompactSentenceView();
+  $('findings').hidden = compactActive;
   for (const finding of state.findings) {
     const split = finding.split_into?.length;
     const card = element('article', undefined, `finding ${finding.review}${split ? ' split' : ''}`);
     card.dataset.id = finding.finding_id; card.dataset.review = finding.review;
+    if (!matchesSentenceFilter(finding)) card.hidden = true;
     const head = element('div', undefined, 'card-head');
     head.append(element('span', `${finding.finding_id.toUpperCase()} · ${finding.kind.replaceAll('_', ' ')}`
+                                + (finding.attribution === 'cited' ? ' · cited' : '')
                                 + (finding.split_from ? ` · split from ${finding.split_from.toUpperCase()}` : '')),
                 element('span', split ? 'split' : finding.review, 'tag'));
     const field = element('textarea'); field.value = finding.sentence; field.readOnly = !!split || !editable;
@@ -1076,9 +1215,277 @@ function render() {
     if (openPanels.has(el.dataset.panelKey)) el.open = true;
   }
   updateControls();
+  ensureInitialStage();
+  syncStage5View();
   if (state.error) showError(new Error(state.error));
   clearTimeout(pollTimer);
   if (state.busy) pollTimer = setTimeout(poll, 1500);
+}
+
+// --- Stage sidebar navigation & Stage 4 filtering / compact summary ---------
+function setBadge(id, text, cls = '') {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `stage-badge${cls ? ' ' + cls : ''}`;
+}
+function updateStageBadges(verified, ignored, activeCount, readyToSubmit, studyCount, verifiedStudies) {
+  setBadge('nav-badge-setup', state.sections ? '✓' : '', state.sections ? 'ok' : '');
+  setBadge('nav-badge-study',
+    studyCount ? `${verifiedStudies}/${studyCount}` : (state.source_document?.review === 'verified' ? '✓' : ''),
+    studyCount && verifiedStudies === studyCount ? 'ok' : (studyCount ? 'warn' : ''));
+  setBadge('nav-badge-sections',
+    state.extraction ? '✓' : (state.sections ? `${chosenSections().length} sec` : ''),
+    state.extraction ? 'ok' : '');
+  const pending = state.findings.length - verified - ignored;
+  setBadge('nav-badge-sentences',
+    state.findings.length ? (pending === 0 ? `${verified} ✓` : `${pending} left`) : '',
+    state.findings.length ? (pending === 0 ? 'ok' : 'warn') : '');
+  const annotated = state.findings.filter(f => f.annotation);
+  const invalid = annotated.filter(f => f.freshness?.status === 'invalid').length;
+  setBadge('nav-badge-graph',
+    annotated.length ? `${readyToSubmit}/${activeCount}` : '',
+    invalid ? 'err' : (annotated.length && readyToSubmit === activeCount ? 'ok' : (annotated.length ? 'warn' : '')));
+  setBadge('nav-badge-export',
+    (readyToSubmit > 0 || verifiedStudies > 0) ? 'ready' : '',
+    (readyToSubmit > 0 || verifiedStudies > 0) ? 'ok' : '');
+}
+function defaultStageForState() {
+  if (isPass1Only()) return state.sections ? 'study' : 'setup';
+  if (state.findings.some(f => f.annotation)) return 'graph';
+  if (state.findings.length) return 'sentences';
+  if (state.sections) return state.design?.review === 'verified' ? 'sections' : 'study';
+  return 'setup';
+}
+function setStage(name, updateHash = true) {
+  if (!STAGES.includes(name)) name = 'setup';
+  if (isPass1Only() && ['sections', 'sentences', 'graph'].includes(name)) name = 'study';
+  activeStage = name;
+  for (const pane of document.querySelectorAll('[data-stage-pane]'))
+    pane.hidden = pane.dataset.stagePane !== name;
+  for (const btn of document.querySelectorAll('.stage-nav-item')) {
+    const active = btn.dataset.stage === name;
+    if (active) btn.setAttribute('aria-current', 'step');
+    else btn.removeAttribute('aria-current');
+  }
+  $('stage-nav-list')?.classList.remove('open');
+  $('stage-nav-toggle')?.setAttribute('aria-expanded', 'false');
+  if (updateHash && location.hash !== `#stage-${name}`) history.replaceState(null, '', `#stage-${name}`);
+  if (name === 'graph') refreshGraph();
+  if (name === 'export' && state?.findings?.some(f => f.annotation) && !graphPayload) refreshGraph();
+}
+function ensureInitialStage() {
+  if (activeStage) { setStage(activeStage, false); return; }
+  const hashMatch = /^#stage-([a-z]+)$/.exec(location.hash || '');
+  setStage(hashMatch && STAGES.includes(hashMatch[1]) ? hashMatch[1] : defaultStageForState(), false);
+}
+
+function isCitedFinding(f) { return f.attribution === 'cited'; }
+function isInferredMechanism(f) { return !isCitedFinding(f) && f.kind === 'mechanism'; }
+function isEmpiricalResult(f) { return !isCitedFinding(f) && f.kind !== 'mechanism'; }
+function matchesSentenceFilter(f) {
+  if (sentenceFilter === 'all') return true;
+  if (sentenceFilter === 'results') return isEmpiricalResult(f);
+  if (sentenceFilter === 'mechanisms') return isInferredMechanism(f);
+  if (sentenceFilter === 'cited') return isCitedFinding(f);
+  if (sentenceFilter === 'pending') return f.review === 'pending' && !f.split_into?.length;
+  if (sentenceFilter === 'verified') return f.review === 'verified';
+  if (sentenceFilter === 'ignored') return f.review === 'ignored';
+  return true;
+}
+function isCompactSentenceView() {
+  if (!state?.findings?.length) return false;
+  const pending = state.findings.filter(f => f.review === 'pending' && !f.split_into?.length).length;
+  const verified = state.findings.filter(f => f.review === 'verified').length;
+  if (sentenceCompactMode !== null) return sentenceCompactMode;
+  return pending === 0 && verified > 0;
+}
+function renderSentenceFiltersAndSummary() {
+  const bar = $('sentence-filter-bar'), tabs = $('sentence-tabs');
+  const note = $('sentence-category-note'), summary = $('verified-summary');
+  if (!bar || !tabs || !summary) return;
+  const all = state.findings || [];
+  bar.hidden = !all.length;
+  if (!all.length) {
+    summary.hidden = true;
+    if (note) note.hidden = true;
+    return;
+  }
+  const counts = {
+    all: all.length,
+    results: all.filter(isEmpiricalResult).length,
+    mechanisms: all.filter(isInferredMechanism).length,
+    cited: all.filter(isCitedFinding).length,
+    pending: all.filter(f => f.review === 'pending' && !f.split_into?.length).length,
+    verified: all.filter(f => f.review === 'verified').length,
+    ignored: all.filter(f => f.review === 'ignored').length,
+  };
+  tabs.replaceChildren();
+  for (const [key, label] of [
+    ['all', 'All'], ['results', 'Empirical results'], ['mechanisms', 'Inferred mechanisms'],
+    ['cited', 'Cited'], ['pending', 'Pending'], ['verified', 'Verified'], ['ignored', 'Ignored'],
+  ]) {
+    if (['mechanisms', 'cited'].includes(key) && !counts[key]) continue;
+    const btn = element('button', `${label} (${counts[key]})`, 'tab-btn');
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(sentenceFilter === key));
+    btn.addEventListener('click', () => {
+      sentenceFilter = key;
+      sentenceCompactMode = false;
+      render();
+    });
+    tabs.append(btn);
+  }
+  const openCited = all.filter(f => isCitedFinding(f) && f.review !== 'ignored' && !f.split_into?.length);
+  const openMech = all.filter(f => isInferredMechanism(f) && f.review !== 'ignored' && !f.split_into?.length);
+  if ($('ignore-cited-btn')) {
+    $('ignore-cited-btn').hidden = !openCited.length || locked();
+    $('ignore-cited-btn').textContent = `Ignore all cited (${openCited.length})`;
+  }
+  if ($('ignore-mechanisms-btn')) {
+    $('ignore-mechanisms-btn').hidden = !openMech.length || locked();
+    $('ignore-mechanisms-btn').textContent = `Ignore all inferred mechanisms (${openMech.length})`;
+  }
+  if (note) {
+    if (sentenceFilter === 'mechanisms' || openMech.length) {
+      note.hidden = false;
+      note.textContent = 'Inferred mechanism: an author applying findings from other literature to infer a mechanism in the current study. Review or ignore these separately from primary empirical results.';
+    } else {
+      note.hidden = true;
+    }
+  }
+  const compact = isCompactSentenceView();
+  if ($('sentence-view-toggle')) {
+    $('sentence-view-toggle').setAttribute('aria-pressed', String(compact));
+    $('sentence-view-toggle').textContent = compact ? 'Detailed cards' : 'Compact summary';
+  }
+  const verifiedList = all.filter(f => f.review === 'verified');
+  summary.hidden = !compact;
+  if (compact) {
+    summary.replaceChildren();
+    const hdr = element('div', undefined, 'review-heading');
+    hdr.style.margin = '0 0 10px';
+    hdr.append(
+      element('h3', `Verified statements (${verifiedList.length})`),
+      element('span', `${counts.ignored} ignored · ${counts.pending} pending`, 'muted')
+    );
+    summary.append(hdr);
+    if (!verifiedList.length) {
+      summary.append(element('p', 'No statements verified yet.', 'muted'));
+    } else {
+      const wrap = element('div', undefined, 'compact-table-wrap');
+      const table = element('table', undefined, 'compact-table');
+      const thead = document.createElement('thead');
+      thead.innerHTML = '<tr><th scope="col">ID</th><th scope="col">Statement</th><th scope="col">Kind</th><th scope="col"></th></tr>';
+      const tbody = document.createElement('tbody');
+      for (const f of verifiedList) {
+        const tr = document.createElement('tr');
+        tr.append(
+          element('td', f.finding_id.toUpperCase(), 'compact-id'),
+          element('td', f.sentence),
+          element('td', f.kind.replaceAll('_', ' '), 'muted')
+        );
+        const editTd = document.createElement('td');
+        const editBtn = element('button', 'Edit');
+        editBtn.type = 'button';
+        editBtn.style.padding = '3px 9px';
+        editBtn.style.fontSize = '12px';
+        editBtn.addEventListener('click', () => {
+          sentenceCompactMode = false;
+          sentenceFilter = 'all';
+          render();
+          const card = [...document.querySelectorAll('.finding')].find(c => c.dataset.id === f.finding_id);
+          card?.scrollIntoView({behavior: 'smooth', block: 'center'});
+          card?.querySelector('textarea')?.focus();
+        });
+        editTd.append(editBtn);
+        tr.append(editTd);
+        tbody.append(tr);
+      }
+      table.append(thead, tbody);
+      wrap.append(table);
+      summary.append(wrap);
+    }
+  }
+}
+
+// --- Stage 5: NetworkX Article Graph Workbench wiring ----------------------
+function syncStage5View() {
+  if ($('graph-workbench')) $('graph-workbench').hidden = stage5CardMode;
+  if ($('annotation-results')) $('annotation-results').hidden = !stage5CardMode;
+  if ($('stage5-toggle-cards')) {
+    $('stage5-toggle-cards').setAttribute('aria-pressed', String(stage5CardMode));
+    $('stage5-toggle-cards').textContent = stage5CardMode ? 'Interactive graph view' : 'Card list view';
+  }
+  if (activeStage === 'graph' && !stage5CardMode) refreshGraph();
+}
+async function refreshGraph() {
+  if (!state || !window.LoomGraphWorkbench) return;
+  try {
+    graphPayload = await api(endpoint('/graph'));
+    const s = graphPayload.summary || {};
+    if ($('skos-export-summary')) {
+      $('skos-export-summary').textContent =
+        `SKOS Turtle (.ttl) complying with ecoskos format: ${s.skos_candidates || 0} candidate term(s) and ${s.skos_synonyms || 0} added synonym(s) from this run.`;
+    }
+    if (!stage5CardMode) {
+      await window.LoomGraphWorkbench.render(graphPayload, {
+        config,
+        locked,
+        showError,
+        statusLabel: st => STATUS_LABELS[st] || st,
+        lookupTerms: (target, q, online, signal) =>
+          api(endpoint(`/terms?target=${encodeURIComponent(target)}&q=${encodeURIComponent(q)}&online=${online}`), {signal}),
+        chooseNodeTerm: body => action(async () => {
+          await save();
+          const res = await api(endpoint('/graph/node/term'), {method: 'POST', body});
+          if (res.state) state = res.state;
+          graphPayload = res.graph;
+          render();
+          showNotice(`Updated ${body.var} across ${res.updated} statement(s).`);
+        }),
+        flagNodeGap: body => action(async () => {
+          await save();
+          const res = await api(endpoint('/graph/node/gap'), {method: 'POST', body});
+          if (res.state) state = res.state;
+          graphPayload = res.graph;
+          render();
+          showNotice(`Flagged “${body.phrase}” for ecoskos across ${res.updated} statement(s).`);
+        }),
+        addSynonym: body => action(async () => {
+          await save();
+          const res = await api(endpoint('/graph/node/synonym'), {method: 'POST', body});
+          graphPayload = res.graph;
+          render();
+          showNotice(res.created
+            ? `Saved “${body.synonym_label}” as a SKOS synonym for ${body.target_curie}.`
+            : `“${body.synonym_label}” was already saved as a synonym.`);
+        }),
+        reviewFinding: (findingId, decision) => action(async () => {
+          await save();
+          state = await api(endpoint(`/findings/${findingId}/review`),
+            {method: 'POST', body: {version: state.version, decision}});
+          render();
+        }),
+        correctFinding: (findingId, body) => action(async () => {
+          await save();
+          state = await api(endpoint(`/findings/${findingId}/correct`),
+            {method: 'POST', body: {version: state.version, ...body}});
+          render();
+        }),
+        reanchorFinding: (findingId, text, section) => action(async () => {
+          await save();
+          state = await api(endpoint(`/findings/${findingId}/reanchor`),
+            {method: 'POST', body: {version: state.version, text, section}});
+          render();
+          showNotice(`Re-anchored quotation for ${findingId.toUpperCase()} and revalidated.`);
+        }),
+      });
+    }
+  } catch (err) {
+    showError(err);
+  }
 }
 
 // --- WARP annotations -------------------------------------------------------
@@ -1450,11 +1857,64 @@ $('design-verify').addEventListener('click', () => action(() => reviewDesign({re
 $('design-reset').addEventListener('click', () => action(() => reviewDesign({review: 'pending'})));
 for (const step of ['convert', 'extract', 'design', 'annotate', 'assemble', 'align', 'judge']) $(step).addEventListener('click', () => action(async () => {
   await save(); $('error').hidden = true; sessionStorage.setItem(stepKey(), step);
-  state = await api(endpoint('/' + step), {method: 'POST', body: {version: state.version}}); render();
+  const body = {version: state.version};
+  if (step === 'extract' && $('extract-include-cited')) body.include_cited = $('extract-include-cited').checked;
+  state = await api(endpoint('/' + step), {method: 'POST', body}); render();
 }));
-for (const [id, query] of [['download', ''], ['download-schema', '?variant=schema'],
-                           ['download-corpus', '?variant=corpus']])
-  $(id).addEventListener('click', () => action(async () => { await save(); window.location.href = endpoint('/download' + query); }));
+for (const [id, query] of [['download', ''], ['download-corpus', '?variant=corpus'],
+                           ['download-graph-json', '?variant=graph_json'],
+                           ['download-graphml', '?variant=graphml'],
+                           ['download-skos', '?variant=skos']])
+  $(id)?.addEventListener('click', () => action(async () => { await save(); window.location.href = endpoint('/download' + query); }));
+$('download-schema')?.addEventListener('click', () => action(async () => {
+  await save();
+  const unres = $('download-include-unresolved')?.checked ? '&unresolved=1' : '';
+  window.location.href = endpoint('/download?variant=schema' + unres);
+}));
+// Stage sidebar navigation & Next/Prev buttons
+for (const btn of document.querySelectorAll('.stage-nav-item')) {
+  btn.addEventListener('click', () => setStage(btn.dataset.stage));
+}
+for (const btn of document.querySelectorAll('[data-goto-stage]')) {
+  btn.addEventListener('click', () => setStage(btn.dataset.gotoStage));
+}
+$('stage-nav-toggle')?.addEventListener('click', () => {
+  const list = $('stage-nav-list');
+  const open = list.classList.toggle('open');
+  $('stage-nav-toggle').setAttribute('aria-expanded', String(open));
+});
+window.addEventListener('hashchange', () => {
+  const m = /^#stage-([a-z]+)$/.exec(location.hash || '');
+  if (m && STAGES.includes(m[1])) setStage(m[1], false);
+});
+$('sentence-view-toggle')?.addEventListener('click', () => {
+  sentenceCompactMode = !isCompactSentenceView();
+  render();
+});
+$('ignore-cited-btn')?.addEventListener('click', () => action(async () => {
+  await save();
+  const updates = state.findings
+    .filter(f => isCitedFinding(f) && f.review !== 'ignored' && !f.split_into?.length)
+    .map(f => ({finding_id: f.finding_id, review: 'ignored'}));
+  if (!updates.length) return;
+  state = await api(endpoint(), {method: 'PATCH', body: {version: state.version, findings: updates}});
+  render();
+  showNotice(`Ignored ${updates.length} cited literature sentence(s).`);
+}));
+$('ignore-mechanisms-btn')?.addEventListener('click', () => action(async () => {
+  await save();
+  const updates = state.findings
+    .filter(f => isInferredMechanism(f) && f.review !== 'ignored' && !f.split_into?.length)
+    .map(f => ({finding_id: f.finding_id, review: 'ignored'}));
+  if (!updates.length) return;
+  state = await api(endpoint(), {method: 'PATCH', body: {version: state.version, findings: updates}});
+  render();
+  showNotice(`Ignored ${updates.length} inferred mechanism sentence(s).`);
+}));
+$('stage5-toggle-cards')?.addEventListener('click', () => {
+  stage5CardMode = !stage5CardMode;
+  syncStage5View();
+});
 if ($('submit-form')) {
   $('submit-form').addEventListener('submit', event => {
     if (!dirty) return;

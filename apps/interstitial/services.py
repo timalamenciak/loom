@@ -72,7 +72,24 @@ def build_service(**overrides) -> ReviewService:
     from apps.ecoskos import export as ecoskos_export
 
     service.export_terms = ecoskos_export.for_interstitial
+    service.extra_search = ecoskos_grounding_search
     return service
+
+
+def ecoskos_grounding_search(concept, target, prefixes):
+    """Search active ecoskos prototype terms during automated grounding."""
+    if target is None:
+        return []
+    queries = [concept.get("label") or "", *(concept.get("synonyms") or [])]
+    seen = {}
+    for q in queries:
+        if not isinstance(q, str) or not q.strip():
+            continue
+        for candidate in picker.search(q.strip(), target, prefixes):
+            cid = candidate.get("id")
+            if cid and cid not in seen:
+                seen[cid] = candidate
+    return list(seen.values())
 
 
 def pipeline_switches(project) -> dict[str, bool]:
@@ -395,6 +412,7 @@ CHANGES = {
     "review_alignments",
     "review_judgement",
     "split_finding",
+    "reanchor_finding",
     "review_design",
     "start",
 }
@@ -410,6 +428,7 @@ TAKES_BY = {
     "review_alignments",
     "review_judgement",
     "split_finding",
+    "reanchor_finding",
     "review_design",
 }
 
@@ -721,6 +740,250 @@ def flag_gap(paper: InterstitialPaper, user, finding_id: str, body: dict):
         "flag": {"key": made.key, "placeholder": made.placeholder},
         "placed": placed,
     }
+
+
+# ── Stage 5: NetworkX Article Graph, Node Bulk Grounding & SKOS Export ───────
+
+
+def _paper_synonyms(paper: InterstitialPaper) -> list[dict]:
+    from apps.ecoskos.models import SynonymRecord
+
+    return [
+        {
+            "id": row.pk,
+            "target_curie": row.target_curie,
+            "target_iri": row.target_iri,
+            "target_label": row.target_label,
+            "synonym_label": row.synonym_label,
+            "slot_path": row.slot_path,
+            "finding_id": row.finding_id,
+        }
+        for row in SynonymRecord.objects.filter(paper=paper)
+    ]
+
+
+def paper_graph(paper: InterstitialPaper):
+    """Build the NetworkX MultiDiGraph and Stage 5 UI payload for one paper."""
+    from apps.ecoskos import skos_export
+    from apps.warp.core import article_graph
+
+    service, state, warp = _paper_state(paper)
+    shown = service.show(state)
+    synonyms = _paper_synonyms(paper)
+    candidates, syn_rows = skos_export.collect_paper_candidates(paper, shown)
+    graph = article_graph.build_interstitial_graph(
+        warp.schema, shown, synonyms=synonyms
+    )
+    payload = article_graph.to_ui_payload(
+        graph,
+        synonyms=synonyms,
+        skos_counts={
+            "skos_candidates": len(candidates),
+            "skos_synonyms": len(syn_rows),
+        },
+    )
+    return graph, payload
+
+
+def choose_node_term(paper: InterstitialPaper, user, body: dict):
+    """Apply a chosen term to a template variable across every occurrence of a
+    merged canonical node in the paper's Stage 5 graph."""
+    _require_editable(paper)
+    occurrences = body.get("occurrences")
+    if not isinstance(occurrences, list) or not occurrences:
+        raise ServiceError(400, "Specify at least one node occurrence to update.")
+    var = str(body.get("var") or "")
+    term_id = str(body.get("id") or "")
+    term_label = str(body.get("label") or "")
+    provider = str(body.get("provider") or "")
+    if not var or not term_id:
+        raise ServiceError(400, "Choose a variable and term.")
+    updated = 0
+    last_state = None
+    for occ in occurrences:
+        fid = str((occ or {}).get("finding_id") or "")
+        nh = str((occ or {}).get("node_handle") or "")
+        if not fid or not nh:
+            continue
+        service = get_service()
+        current_version = service.read(paper.identifier)["version"]
+        last_state = choose_term(
+            paper,
+            user,
+            fid,
+            {
+                "version": current_version,
+                "node": nh,
+                "var": var,
+                "id": term_id,
+                "label": term_label,
+                "provider": provider,
+            },
+        )
+        updated += 1
+    if not updated:
+        raise ServiceError(400, "No matching node occurrences were updated.")
+    _, graph_payload = paper_graph(paper)
+    return {"state": last_state, "graph": graph_payload, "updated": updated}
+
+
+def flag_node_gap(paper: InterstitialPaper, user, body: dict):
+    """Flag a template variable as a term gap across every occurrence of a
+    merged canonical node in Stage 5."""
+    _require_editable(paper)
+    occurrences = body.get("occurrences")
+    if not isinstance(occurrences, list) or not occurrences:
+        raise ServiceError(400, "Specify at least one node occurrence to flag.")
+    var = str(body.get("var") or "")
+    phrase = str(body.get("phrase") or "").strip()
+    if not var or not phrase:
+        raise ServiceError(400, "Provide the variable and phrase to flag.")
+    updated = 0
+    last_state = None
+    last_flag = None
+    for occ in occurrences:
+        fid = str((occ or {}).get("finding_id") or "")
+        nh = str((occ or {}).get("node_handle") or "")
+        if not fid or not nh:
+            continue
+        service = get_service()
+        current_version = service.read(paper.identifier)["version"]
+        made = flag_gap(
+            paper,
+            user,
+            fid,
+            {
+                "version": current_version,
+                "node": nh,
+                "var": var,
+                "phrase": phrase,
+                "note": str(body.get("note") or ""),
+                "searches": body.get("searches") or [],
+                "candidates": body.get("candidates") or [],
+            },
+        )
+        if made.get("state"):
+            last_state = made["state"]
+        last_flag = made.get("flag")
+        updated += 1
+    _, graph_payload = paper_graph(paper)
+    return {
+        "state": last_state or get_service().document(paper.identifier),
+        "graph": graph_payload,
+        "flag": last_flag,
+        "updated": updated,
+    }
+
+
+def add_synonym(paper: InterstitialPaper, user, body: dict):
+    """Record a reviewer-approved synonym (`skos:altLabel`) for an existing
+    ontology or ecoskos term, emitted in Stage 5's `.ecoskos.ttl` export."""
+    from apps.ecoskos import skos_export
+    from apps.ecoskos.models import SynonymRecord
+    from apps.ecoskos.services import active_release
+    from apps.warp.core import warp_identifiers
+
+    _require_editable(paper)
+    if paper.assignment is None:
+        raise ServiceError(409, "This paper is not attached to an assignment.")
+    _, _, warp = _paper_state(paper)
+    target_curie = str(body.get("target_curie") or body.get("id") or "").strip()
+    synonym_label = " ".join(
+        str(body.get("synonym_label") or body.get("phrase") or "").split()
+    )
+    target_label = " ".join(str(body.get("target_label") or "").split())
+    if not target_curie or not synonym_label:
+        raise ServiceError(400, "Provide both the target term and the synonym phrase.")
+    if target_curie.startswith("TODO:gap-"):
+        raise ServiceError(
+            400, "Cannot attach a synonym to an unresolved gap placeholder."
+        )
+    prefixes = warp_identifiers.PrefixMap(warp.schema).map
+    expanded = skos_export.expand_term_iri(
+        str(body.get("target_iri") or target_curie), prefixes
+    )
+    if expanded is None:
+        raise ServiceError(400, f"Cannot resolve IRI for {target_curie!r}.")
+    release = active_release()
+    rec, created = SynonymRecord.objects.get_or_create(
+        paper=paper,
+        target_iri=str(expanded),
+        synonym_label=synonym_label[:500],
+        defaults={
+            "project": paper.assignment.project,
+            "document": paper.assignment.document,
+            "finding_id": str(body.get("finding_id") or "")[:40],
+            "node_handle": str(body.get("node_handle") or "")[:120],
+            "slot_path": str(body.get("slot_path") or "")[:300],
+            "target_curie": target_curie[:120],
+            "target_label": target_label[:500],
+            "sentence": str(body.get("sentence") or "")[:2000],
+            "ecoskos_version": release.version if release else "",
+            "created_by": user,
+        },
+    )
+    if created:
+        audit(
+            user,
+            "ecoskos.synonym.add",
+            paper,
+            {
+                "synonym_id": rec.pk,
+                "target_curie": rec.target_curie,
+                "target_iri": rec.target_iri,
+                "synonym_label": rec.synonym_label,
+            },
+        )
+    _, graph_payload = paper_graph(paper)
+    return {
+        "created": created,
+        "synonym": {
+            "id": rec.pk,
+            "target_curie": rec.target_curie,
+            "target_iri": rec.target_iri,
+            "target_label": rec.target_label,
+            "synonym_label": rec.synonym_label,
+        },
+        "graph": graph_payload,
+    }
+
+
+def export_graph(paper: InterstitialPaper, fmt: str) -> tuple[bytes, str, str]:
+    """Export the paper's NetworkX article graph as JSON or GraphML."""
+    from pathlib import Path
+
+    from apps.warp.core import article_graph
+
+    graph, _ = paper_graph(paper)
+    stem = Path(graph.graph.get("filename") or paper.identifier).stem
+    if fmt == "graphml":
+        return (
+            article_graph.to_graphml(graph),
+            "application/graphml+xml; charset=utf-8",
+            f"{stem}.article-graph.graphml",
+        )
+    return (
+        article_graph.to_node_link_json(graph),
+        "application/json; charset=utf-8",
+        f"{stem}.article-graph.json",
+    )
+
+
+def export_skos(paper: InterstitialPaper, user) -> tuple[bytes, dict, str]:
+    """Export the paper's ecoskos-compliant SKOS Turtle file."""
+    from pathlib import Path
+
+    from apps.ecoskos import skos_export
+    from apps.warp.core import warp_identifiers
+
+    service, state, warp = _paper_state(paper)
+    shown = service.show(state)
+    prefixes = warp_identifiers.PrefixMap(warp.schema).map
+    data, summary = skos_export.export_paper_skos(
+        paper, shown, prefix_map=prefixes, user=user
+    )
+    stem = Path(shown.get("filename") or paper.identifier).stem
+    return data, summary, f"{stem}.ecoskos.ttl"
 
 
 # ── Jobs (worker side) ───────────────────────────────────────────────────────

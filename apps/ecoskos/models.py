@@ -383,3 +383,56 @@ class ReplacementRun(models.Model):
 
     class Meta:
         ordering = ["-at"]
+
+
+class SynonymRecord(models.Model):
+    """A paper-specific phrase mapped by a reviewer as an added synonym
+    (`skos:altLabel`) for an existing ecoskos or upstream ontology term.
+
+    Emitted in the Stage 5 ecoskos-compliant SKOS export so curators can
+    upstream synonym additions alongside new candidate terms.
+    """
+
+    project = models.ForeignKey(
+        "projects.Project", on_delete=models.CASCADE, related_name="+"
+    )
+    document = models.ForeignKey(
+        "projects.Document", on_delete=models.CASCADE, related_name="+"
+    )
+    paper = models.ForeignKey(
+        "interstitial.InterstitialPaper",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="synonym_records",
+    )
+    finding_id = models.CharField(max_length=40, blank=True)
+    node_handle = models.CharField(max_length=120, blank=True)
+    slot_path = models.CharField(max_length=300, blank=True)
+    target_curie = models.CharField(max_length=120)
+    target_iri = models.CharField(max_length=500)
+    target_label = models.CharField(max_length=500, blank=True)
+    synonym_label = models.CharField(max_length=500)
+    sentence = models.TextField(blank=True)
+    ecoskos_version = models.CharField(max_length=32, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["target_curie", "synonym_label"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["paper", "target_iri", "synonym_label"],
+                condition=models.Q(paper__isnull=False),
+                name="ecoskos_unique_paper_synonym",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.synonym_label!r} -> {self.target_curie}"

@@ -216,6 +216,7 @@ OLS_ONTOLOGIES = {
 NOT_SEARCHED = frozenset(
     {
         "TODO",
+        "ecoskos",
         "scale",
         "place",
         "concept",

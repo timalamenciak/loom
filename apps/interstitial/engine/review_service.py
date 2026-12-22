@@ -169,6 +169,9 @@ class ReviewService:
     # A host hook (Loom: apps.ecoskos.export.for_interstitial): state ->
     # what a StatementSet export does with term gaps and prototype terms.
     export_terms: Any = None
+    # A host hook (Loom: apps.ecoskos.picker): (concept, target, prefixes) ->
+    # extra local candidates offered during automated grounding.
+    extra_search: Any = None
 
     def __init__(self, *, config, store, engine, submit, warp=None, warp_for=None,
                  caller_factory=None, gateway_factory=None, parser_factory=None,
@@ -746,6 +749,89 @@ class ReviewService:
             self.store.save(state)
             return self.show(state)
 
+    def reanchor_finding(self, identifier, finding_id, body, *, by=None):
+        """Update a finding's source_span quotation against the converted PDF
+        text (fixing OCR/extraction quotation mismatches), recompute span_status,
+        sync any existing annotation's spans/original_text, and revalidate."""
+        body = body or {}
+        text = " ".join(str(body.get("text") or "").split())
+        if not text:
+            raise ServiceError(400, "Provide the verbatim quotation from the article.")
+        section = str(body.get("section") or "").strip()
+        who = self.who(by)
+        with self.store.lock:
+            state = self.editable_state(identifier, body)
+            finding = finding_or_404(state, finding_id)
+            directory = self.directory(identifier)
+            markdown = corpus.read_canonical(directory, state) or ""
+            from apps.interstitial.engine import extract_findings as ef
+            from apps.interstitial.engine import model_support as ms
+            if markdown:
+                doc_norm = ms.normalize(markdown)
+                sentences = [ms.normalize(s) for s in ef.split_sentences(markdown)]
+                status, ratio = ef.verify_span(text, doc_norm, sentences)
+                resolved_sec = ef.section_of_span(text, markdown, ef.section_spans(markdown))
+            else:
+                status, ratio, resolved_sec = "exact", 1.0, section or None
+            if status not in ("exact", "fuzzy"):
+                raise ServiceError(
+                    400,
+                    "That quotation was not found in the converted article text. "
+                    "Copy a continuous stretch directly from the paper.",
+                )
+            old_span = copy.deepcopy(finding.get("source_span") or {})
+            new_sec = section or resolved_sec or old_span.get("section") or ""
+            finding["source_span"] = {"text": text, "section": new_sec}
+            checks = dict(finding.get("checks") or {})
+            flags = [
+                f for f in checks.get("flags") or []
+                if f not in ("source_span_not_in_article", "source_span_inexact")
+            ]
+            if status == "fuzzy":
+                flags.append("source_span_inexact")
+            checks.update(
+                span_status=status,
+                span_match_ratio=ratio,
+                section_resolved=resolved_sec or checks.get("section_resolved"),
+                section=new_sec or checks.get("section"),
+                flags=flags,
+            )
+            finding["checks"] = checks
+            corpus.log_revision(
+                finding,
+                action="reanchored",
+                agent="human",
+                by=who,
+                before=old_span,
+                after=finding["source_span"],
+            )
+            warp = self.warp_of(state)
+            envelope = finding.get("annotation")
+            if warp is not None and isinstance(envelope, dict) and envelope.get("fragment"):
+                fragment = copy.deepcopy(envelope["fragment"])
+                records = fragment.get("records") or {}
+                span_entry = {"text": text, **({"section": new_sec} if new_sec else {})}
+                for group in warp.schema.groups:
+                    for stmt in records.get(group.statements_slot) or []:
+                        stmt["original_text"] = text
+                        stmt["source_spans"] = [span_entry]
+                # Keep inputs_hash synced to the re-anchored quotation so re-anchoring
+                # repairs fidelity without forcing an LLM refit.
+                context = self.context_of(state)
+                if context is not None:
+                    new_inputs = review_state.annotation_inputs(state, finding, context)
+                    envelope["inputs"] = new_inputs
+                    envelope["inputs_hash"] = review_state.digest(new_inputs)
+                review_state.apply_manual_edit(
+                    envelope, fragment, by=who, note="re-anchored source quotation"
+                )
+                warp.revalidate(state, finding, envelope)
+            if state.get("assembly"):
+                state["assembly"]["stale"] = True
+            state["version"] += 1
+            self.store.save(state)
+            return self.show(state)
+
     def review_design(self, identifier, body, *, by=None):
         """Edit, leave out, verify or reset the study design record (warp_design.update)."""
         body = body or {}
@@ -919,6 +1005,8 @@ class ReviewService:
                     raise ServiceError(400, "Choose a predicate group before generating "
                                             "sentences.")
                 state["predicate_group_locked"] = True
+                if "include_cited" in body:
+                    state["extract_include_cited"] = bool(body["include_cited"])
             if step == "design" and (state.get("corpus") or {}).get("document") is None:
                 raise ServiceError(409, "Convert the PDF first: the study design is read from "
                                         "its converted text.")
@@ -1307,11 +1395,22 @@ class ReviewService:
                     # is not the dropdown if it was changed without converting.
                     conversion = saved.get("converted_with") or "flat"
                 warp = self.warp_of(saved)
+                extract_kwargs = {
+                    "predicate_group": saved["predicate_group"],
+                    "schema": warp.schema,
+                    "prompts": warp.prompts,
+                    "caller": self.caller_for(profile, "extract"),
+                }
+                # Pass verified Study Design context + cited option when the
+                # engine supports them (keeps fake test pipelines compatible).
+                import inspect
+                sig = inspect.signature(engine.extract_warp)
+                if "design_context" in sig.parameters:
+                    extract_kwargs["design_context"] = warp_design.for_extract(saved)
+                if "include_cited" in sig.parameters:
+                    extract_kwargs["include_cited"] = bool(saved.get("extract_include_cited", False))
                 result = engine.extract_warp(directory, profile, self.reporter(identifier),
-                                             include, conversion,
-                                             predicate_group=saved["predicate_group"],
-                                             schema=warp.schema, prompts=warp.prompts,
-                                             caller=self.caller_for(profile, "extract"))
+                                             include, conversion, **extract_kwargs)
                 with store.lock:
                     state = store.read(identifier)
                     merged_source = source_lookup.merge_converted(
@@ -1462,7 +1561,8 @@ class ReviewService:
                                       f"({finding['finding_id']}).")
             started_revision = finding["revision"]
             envelope = warp.annotate_finding(directory, state, finding, profile, caller,
-                                             gateway=gateway, progress=self.reporter(identifier))
+                                             gateway=gateway, progress=self.reporter(identifier),
+                                             extra_search=self.extra_search)
             errors += bool(envelope.get("error"))
             with store.lock:
                 saved = store.read(identifier)

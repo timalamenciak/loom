@@ -848,7 +848,9 @@ class MockCaller(ModelCaller):
 # --------------------------------------------------------------------------- #
 
 def normalize(text: str) -> str:
-    """Lowercase, fold unicode punctuation, collapse whitespace (as extract_findings)."""
+    """Lowercase, fold unicode punctuation and common PDF/OCR glyphs, collapse whitespace."""
+    # Elsevier/PDF OCR frequently turns '=' into '¼' (U+00BC) before NFKD turns it into '1/4'.
+    text = text.replace("\u00ad", "").replace("\u00bc", " = ")
     text = unicodedata.normalize("NFKD", text)
     text = (text
             .replace("‘", "'").replace("’", "'")

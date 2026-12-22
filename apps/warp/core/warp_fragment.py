@@ -412,6 +412,20 @@ def build_fragment(
         record = strip(
             schema, entry.get("record") or {}, group.statement_class, handle, removed
         )
+        req_authorable = [
+            v.name for v in schema.authoring_slots(group.statement_class) if v.required
+        ]
+        if req_authorable and not any(
+            record.get(slot) not in (None, "", []) for slot in req_authorable
+        ):
+            refused.append(
+                {
+                    "record": entry,
+                    "reason": f"empty {group.statement_class} shell missing required slots "
+                    f"({', '.join(req_authorable)})",
+                }
+            )
+            continue
         never_draft = set(hints.load().get("never_model_draft") or ())
         for slot in list(record):
             if slot in never_draft or f"{group.statement_class}.{slot}" in never_draft:

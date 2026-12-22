@@ -135,16 +135,54 @@ class ReviewPageView(LoginRequiredMixin, View):
 
 class ConfigApi(ApiView):
     def get(self, request, assignment_pk):
+        from apps.warp.core import hints, policy, study_design
+
         assignment = annotator_assignment(request, assignment_pk)
         paper = InterstitialPaper.objects.filter(assignment=assignment).first()
         project_commit = pins.commit_for(assignment.project)
         commit = (paper.warp_commit if paper else "") or project_commit
+        service = services.get_service()
+        warp = service.release(commit or None)
+        field_help = {k: dict(v) for k, v in study_design.STUDY_FIELD_HELP.items()}
+        group_slots_meta: dict[str, list[dict]] = {}
+        if warp is not None:
+            schema = warp.schema
+            if schema.is_class(policy.STUDY_CLASS):
+                for slot in schema.authoring_slots(policy.STUDY_CLASS):
+                    if slot.name in field_help and slot.description:
+                        field_help[slot.name]["schema_description"] = slot.description
+            hint_data = hints.load()
+            prominent = set(hint_data.get("prominent") or ())
+            for group in schema.groups:
+                slots_info = []
+                for view in schema.authoring_slots(group.statement_class):
+                    is_prominent = (
+                        view.required
+                        or view.name in prominent
+                        or f"{group.statement_class}.{view.name}" in prominent
+                    )
+                    if not is_prominent:
+                        continue
+                    entry = {
+                        "name": view.name,
+                        "label": view.name.replace("_", " ").capitalize(),
+                        "kind": view.kind,
+                        "required": view.required,
+                        "multivalued": view.multivalued,
+                        "description": view.description or "",
+                    }
+                    if view.kind == "enum" and view.target:
+                        entry["choices"] = list(schema.enum_values(view.target).keys())
+                    slots_info.append(entry)
+                group_slots_meta[group.name] = slots_info
         return JsonResponse(
             {
-                **services.get_service().settings(commit or None),
+                **service.settings(commit or None),
                 "switches": services.pipeline_switches(assignment.project),
                 "project_warp_commit": project_commit,
                 "annotation_pass": assignment.project.annotation_pass,
+                "study_field_help": field_help,
+                "group_slot_specs": group_slots_meta,
             }
         )
 
@@ -188,6 +226,7 @@ class FindingApi(ApiView):
         "alignments/review": "review_alignments",
         "judgement/review": "review_judgement",
         "split": "split_finding",
+        "reanchor": "reanchor_finding",
     }
 
     def get(self, request, assignment_pk, identifier, finding_id, action):
@@ -284,6 +323,31 @@ class FindingTermApi(ApiView):
         return JsonResponse(services.flag_gap(paper, request.user, finding_id, body))
 
 
+class GraphApi(ApiView):
+    """GET .../graph: the NetworkX-backed Stage 5 article graph payload."""
+
+    def get(self, request, assignment_pk, identifier):
+        paper = self.paper(request, assignment_pk, identifier, readable=True)
+        _, payload = services.paper_graph(paper)
+        return JsonResponse(payload)
+
+
+class GraphNodeActionApi(ApiView):
+    """POST .../graph/node/<term|gap|synonym>: bulk term grounding, gap flagging,
+    or synonym capture from the Stage 5 Node Inspector."""
+
+    def post(self, request, assignment_pk, identifier, action):
+        paper = self.paper(request, assignment_pk, identifier)
+        body = body_of(request)
+        if action == "term":
+            return JsonResponse(services.choose_node_term(paper, request.user, body))
+        if action == "gap":
+            return JsonResponse(services.flag_node_gap(paper, request.user, body))
+        if action == "synonym":
+            return JsonResponse(services.add_synonym(paper, request.user, body))
+        raise Http404
+
+
 class CoverageApi(ApiView):
     def get(self, request, assignment_pk, identifier):
         paper = self.paper(request, assignment_pk, identifier)
@@ -322,40 +386,53 @@ class DownloadApi(ApiView):
 
     def get(self, request, assignment_pk, identifier):
         paper = self.paper(request, assignment_pk, identifier, readable=True)
-        download = services.perform(
-            paper,
-            request.user,
-            "download",
-            request.GET.get("variant", "full"),
-            text=request.GET.get("text", "1") != "0",
-            drafts=request.GET.get("drafts") == "1",
-            unresolved=request.GET.get("unresolved") == "1",
-            replacements=request.GET.get("replacements") == "1",
-        )
-        sha256 = hashlib.sha256(download.data).hexdigest()
-        terms = {}
-        if request.GET.get("variant") == "schema":
-            terms = ecoskos_export.for_interstitial(
-                paper.state,
+        variant = request.GET.get("variant", "full")
+        extra_audit: dict = {}
+        if variant in ("graph_json", "graphml"):
+            data, mimetype, filename = services.export_graph(paper, variant)
+        elif variant == "skos":
+            data, skos_summary, filename = services.export_skos(paper, request.user)
+            mimetype = "text/turtle; charset=utf-8"
+            extra_audit = skos_summary
+        else:
+            download = services.perform(
+                paper,
+                request.user,
+                "download",
+                variant,
+                text=request.GET.get("text", "1") != "0",
+                drafts=request.GET.get("drafts") == "1",
                 unresolved=request.GET.get("unresolved") == "1",
                 replacements=request.GET.get("replacements") == "1",
-            )["log"]
+            )
+            data, mimetype, filename = (
+                download.data,
+                download.mimetype,
+                download.filename,
+            )
+            if variant == "schema":
+                extra_audit = ecoskos_export.for_interstitial(
+                    paper.state,
+                    unresolved=request.GET.get("unresolved") == "1",
+                    replacements=request.GET.get("replacements") == "1",
+                )["log"]
+        sha256 = hashlib.sha256(data).hexdigest()
         services.audit(
             request.user,
             "interstitial.export",
             paper,
             {
-                "variant": request.GET.get("variant", "full"),
-                "filename": download.filename,
+                "variant": variant,
+                "filename": filename,
                 "sha256": sha256,
                 "warp_commit": paper.warp_commit,
                 "exporter": EXPORTER_VERSION,
                 "paper_version": paper.state.get("version"),
-                **terms,
+                **extra_audit,
             },
         )
-        response = HttpResponse(download.data, content_type=download.mimetype)
-        response["Content-Disposition"] = f'attachment; filename="{download.filename}"'
+        response = HttpResponse(data, content_type=mimetype)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
         response["X-Content-SHA256"] = sha256
         response["X-Exporter-Version"] = EXPORTER_VERSION
         return response

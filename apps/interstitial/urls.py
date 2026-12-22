@@ -56,7 +56,7 @@ urlpatterns = [
     re_path(
         PAPER
         + r"/findings/(?P<finding_id>[^/]+)/"
-        + r"(?P<action>review|correct|split|alignments|alignments/review|judgement/review)$",
+        + r"(?P<action>review|correct|split|reanchor|alignments|alignments/review|judgement/review)$",
         views.FindingApi.as_view(),
         name="interstitial-api-finding",
     ),
@@ -72,6 +72,14 @@ urlpatterns = [
     ),
     re_path(
         PAPER + r"/terms$", views.TermsApi.as_view(), name="interstitial-api-terms"
+    ),
+    re_path(
+        PAPER + r"/graph$", views.GraphApi.as_view(), name="interstitial-api-graph"
+    ),
+    re_path(
+        PAPER + r"/graph/node/(?P<action>term|gap|synonym)$",
+        views.GraphNodeActionApi.as_view(),
+        name="interstitial-api-graph-node",
     ),
     re_path(
         PAPER + r"/findings/(?P<finding_id>[^/]+)/(?P<action>term|gap)$",

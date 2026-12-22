@@ -78,13 +78,15 @@ class WarpPipeline:
 
     def annotate_finding(self, directory: Path, state: dict[str, Any], finding: dict[str, Any],
                          profile: dict[str, Any], caller: Any, *, gateway: Any = None,
-                         progress: Callable[[str], None] = lambda _: None) -> dict[str, Any]:
+                         progress: Callable[[str], None] = lambda _: None,
+                         extra_search: Any = None) -> dict[str, Any]:
         previous = finding.get("annotation") if isinstance(finding.get("annotation"), dict) else None
         groups = self.finding_groups(state, finding)
         fitter = warp_fit.WarpFitter(self.schema, caller, profile, self.prompts, progress)
         try:
             grounder = warp_grounding.WarpGrounder(directory, caller, profile, self.schema, gateway=gateway,
-                                                   prompts=self.prompts, progress=progress)
+                                                   prompts=self.prompts, progress=progress,
+                                                   extra_search=extra_search)
             grounding = grounder.ground(finding)
         except Exception as exc:
             return review_state.new_envelope(state, finding, fitter.context(

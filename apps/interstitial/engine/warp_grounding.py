@@ -84,8 +84,8 @@ def guard(concept: dict[str, Any], decision: dict[str, Any], search: dict[str, A
             problems += eligibility(target, chosen, prefixes)
             if action == "match" and chosen.get("provider") == "warp-register":
                 problems.append("a register entry is chosen with 'local', not 'match'")
-            if action == "local" and chosen.get("provider") != "warp-register":
-                problems.append("'local' must choose a WARP register entry")
+            if action == "local" and chosen.get("provider") not in ("warp-register", "ecoskos"):
+                problems.append("'local' must choose a WARP register or ecoskos entry")
             if not chosen.get("definition") and concept.get("kind") != "taxon":
                 problems.append("no retrieved definition to establish the same meaning")
     elif action == "propose":
@@ -142,13 +142,15 @@ def gap(finding: dict[str, Any], record: dict[str, Any], node: str | None) -> di
 class WarpGrounder:
     def __init__(self, directory: Path | str, caller: Any, profile: dict[str, Any], schema: Any,
                  gateway: Any = None, prompts: warp_prompts.WarpPrompts | None = None,
-                 progress: Callable[[str], None] = lambda _: None) -> None:
+                 progress: Callable[[str], None] = lambda _: None,
+                 extra_search: Callable[[dict[str, Any], Target | None, PrefixMap], list[dict[str, Any]]] | None = None) -> None:
         self.directory = Path(directory) / "grounding_warp"
         self.caller, self.profile, self.schema = caller, profile, schema
         self.prompts = prompts or warp_prompts.load()
         self.prefixes = PrefixMap(schema)
         self.register = Register.load(schema.snapshot)
         self.progress = progress
+        self.extra_search = extra_search
         if gateway is None:
             gateway = TargetedGateway(self.directory / "http_cache", self.prefixes.map)
         self.gateway = gateway
@@ -184,11 +186,19 @@ class WarpGrounder:
         found = self.gateway.search({"label": concept["label"], "synonyms": concept.get("synonyms") or [],
                                      "kind": concept.get("kind", "other")}, target)
         local = self.register.search([concept["label"], *(concept.get("synonyms") or [])])
+        extra = list(self.extra_search(concept, target, self.prefixes)) if self.extra_search else []
         candidates = [c for c in found.get("candidates") or [] if not c.get("obsolete")]
         dropped = [c["id"] for c in found.get("candidates") or [] if c.get("obsolete")]
         for candidate in candidates:
             candidate["id"] = self.prefixes.compact(candidate.get("id") or candidate.get("iri"))
-        return {"candidates": candidates + local, "errors": list(found.get("errors") or []),
+        seen_ids = {c["id"] for c in candidates}
+        merged = list(candidates)
+        for item in local + extra:
+            cid = item.get("id")
+            if cid and cid not in seen_ids:
+                seen_ids.add(cid)
+                merged.append(item)
+        return {"candidates": merged, "errors": list(found.get("errors") or []),
                 "searched": found.get("searched") or [], "obsolete_dropped": dropped}
 
     def ground(self, finding: dict[str, Any], plan: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -235,9 +245,19 @@ class WarpGrounder:
             items.append((None, {**term, "kind": "other", "var": term["target"]},
                           slot_target(self.schema, cls, slot)))
         pending: list[tuple[dict[str, Any], Target | None]] = []
+        sentence_norm = normalize(sentence)
         for owner, concept, target in items:
-            evidence = normalize(concept.get("evidence_text", ""))
-            if not evidence or evidence not in normalize(sentence):
+            evidence_candidates = [
+                concept.get("evidence_text", ""),
+                concept.get("label", ""),
+                *(concept.get("synonyms") or []),
+            ]
+            evidence_ok = any(
+                (ev := normalize(text)) and ev in sentence_norm
+                for text in evidence_candidates
+                if isinstance(text, str) and text.strip()
+            )
+            if not evidence_ok:
                 record: dict[str, Any] = {"concept": concept, "target": target.as_dict(),
                                           "decision": {"action": "hold"},
                           "problems": ["evidence is not in the reviewed sentence"], "owner": owner}
@@ -306,8 +326,14 @@ class WarpGrounder:
         for entry in nodes:
             warnings += [f"{entry['label']}: {p}" for p in entry["problems"]]
             draft = {"id": entry["handle"], "name": entry["label"]}
-            if entry["entity_type"] in self.schema.enum_values("EntityTypeEnum"):
-                draft["entity_type"] = entry["entity_type"]
+            expected_type = (
+                self.schema.templates[entry["template"]].get("camo_entity_type")
+                if entry["template"] and entry["template"] in self.schema.templates
+                else None
+            )
+            chosen_type = expected_type or entry["entity_type"]
+            if chosen_type in self.schema.enum_values("EntityTypeEnum"):
+                draft["entity_type"] = chosen_type
             grounded = [f for f in entry["fillers"] if f["value"]]
             # entity_term takes a CURIE or the source's own words (any_of
             # uriorcurie|string): the first grounded filler, else the label.

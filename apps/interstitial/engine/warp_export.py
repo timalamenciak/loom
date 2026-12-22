@@ -63,8 +63,22 @@ def statement_export(pipeline: Any, state: dict[str, Any], *, profile: dict[str,
                                  kept=terms.get("kept"), exclude=terms.get("exclude"),
                                  substitute=terms.get("substitute"))
     if assembly.get("statement_set") is None:
-        raise ExportError("Nothing to export: no annotation is accepted, current and valid.",
-                          [f"{s['finding_id']}: {s['status']}" for s in assembly.get("skipped") or []]
+        excluded_gaps = [
+            s for s in assembly.get("skipped") or []
+            if s.get("status") == "accepted" and "unresolved term gaps" in (s.get("reasons") or [])
+        ]
+        if excluded_gaps:
+            msg = (
+                f"Nothing to export: {len(excluded_gaps)} accepted annotation(s) were excluded "
+                "due to unresolved term gaps. Resolve them in Stage 5 or download with "
+                "unresolved gaps included (?unresolved=1)."
+            )
+        else:
+            msg = "Nothing to export: no annotation is accepted, current and valid."
+        raise ExportError(msg,
+                          [f"{s['finding_id']}: {s['status']}" + (
+                              f" ({'; '.join(s['reasons'])})" if s.get("reasons") else ""
+                          ) for s in assembly.get("skipped") or []]
                           or [assembly.get("error") or "no annotations"])
     validation = assembly["validation"]
     if validation["valid"] is not True:
@@ -126,7 +140,8 @@ def review_bundle(pipeline: Any, state: dict[str, Any], *, profile: dict[str, An
                                 "provenance": (state.get("source_document") or {}).get("provenance"),
                                 "warnings": (state.get("source_document") or {}).get("warnings"),
                                 "fields_without_a_warp_slot": source["unmapped"]},
-            "extraction": state.get("extraction"), "choices": state.get("choices") or {},
+            "extraction": state.get("extraction"), "design": copy.deepcopy(state.get("design")),
+            "choices": state.get("choices") or {},
             "judgement_runs": {"extraction": state.get("extraction_judgement"),
                                "annotation": state.get("annotation_judgement")},
             "findings": findings,

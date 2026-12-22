@@ -4,7 +4,7 @@ Prompts for annotating articles into WARP (docs/history/dev_plan-11-24-2026.md, 
 and 6). Read at run time by `warp_prompts.py`; editing this file changes the
 run, and the version below is stored with every output.
 
-Prompt version: `warp-mode/9`
+Prompt version: `warp-mode/10`
 
 | Stage | Unit | Input | Output |
 | --- | --- | --- | --- |
@@ -72,6 +72,17 @@ Conventions:
   `reported: false`), notes the `supports` default for the authors' own results
   in `fit`, and keeps `care` strictly human-only. Fits made under `warp-mode/8`
   read as stale.
+- `warp-mode/10` refines extraction, grounding and fitting from ecological pilot
+  audits: (a) `extract` accepts verified study design context (so quantitative
+  treatment doses from Methods flow into atomic sentences automatically), favors
+  specific measured properties over vague umbrella summaries, uses active
+  driver-first phrasing, expands chemical symbols/abbreviations to full names,
+  and supports primary-study focus (excluding pure cited literature claims by
+  default while keeping authors' site-level inferred mechanisms clearly tagged);
+  (b) `ground` forbids stuffing numeric doses into ontology-class template
+  variables like `intervention_with_level.level`; (c) `fit` requires explicit
+  `scope` on every statement and preserves positive/negative correlation polarity.
+  Fits made under `warp-mode/9` read as stale.
 
 ---
 
@@ -167,6 +178,26 @@ and required.
   the observation, and the relationship the authors infer from it. Write each
   as its own sentence when it matches the selected group; give the inferred
   one kind "mechanism" (or the kind that fits) and keep its hedge on it.
+- Prefer specific measured properties over vague umbrella summaries. When a
+  passage gives both a general summary ("Treatment A caused a positive response
+  in species Y" or "Treatment A had little effect on species Z") and specific
+  measured responses ("Treatment A increased Y shoot biomass, root biomass,
+  leaf length, and cover"), extract the specific measured properties and omit
+  the vague umbrella sentence.
+- Pull quantitative treatment doses from Methods or the verified study design
+  into each atomic sentence when Results refer to a named treatment level
+  (for example, write "High straw treatment (1 kg/m2) increased Festuca hallii
+  shoot biomass" rather than leaving the dose unquantified).
+- Use direct, active, driver-first phrasing. Never write meta-framing ("Our
+  hypothesis about negative effects of disturbed soil on F. hallii recovery was
+  confirmed" -> "Disturbed soil caused reduced recovery rate of Festuca hallii").
+  For associations and correlations, put the driver or environmental predictor
+  as the subject when natural ("Previous year July soil water was associated
+  with increased Festuca hallii cover"), keeping hedging exact.
+- Expand chemical formulas and paper-local abbreviations to standard full names
+  (e.g., "ammonium ion" rather than bare "NH4+", "nitrate" rather than "NO3-",
+  "potassium" rather than "K", "electrical conductivity" rather than "EC") while
+  preserving exact statistics and units.
 - State the relationship, not the analysis that supports it. Write
   "A reduced B at site S", not "the significant A x B interaction indicated
   that ...". Statistics the group can hold (effect size, interval, p-value)
@@ -198,10 +229,15 @@ Each sentence also:
 - keeps the authors' hedging words ("suggests", "may", "probably") exactly,
   on the statement they qualify. Do not add certainty or remove doubt.
 
-Attribution matters. When the passage reports another study's finding
-("Smith (2001) found ..."), list it with attribution "cited", name the cited
-work in cited_source, and state the finding itself in the sentence; never
-present it as the current authors' result.
+Attribution matters. Follow the user prompt's instruction on cited literature.
+When a passage reports another study's finding or a general textbook mechanism
+credited to a citation ("Smith (2001) found ...", "... (Hammermeister et al.,
+2003)"), its attribution is ALWAYS "cited" with the cited work named in
+cited_source — never present a cited finding as authors_data. Only use
+attribution "authors_claim" with kind "mechanism" when the authors apply prior
+literature to infer a mechanism for a pattern observed in THIS study's own data
+(e.g., inferring that disturbance during restoration caused elevated pH at
+Byemoor); keep its hedge verbatim.
 
 Quote the source passage verbatim in source_span.text (no ellipses, no
 paraphrase). Give its section as the section name in the [SECTION: ...]
@@ -229,6 +265,12 @@ Tag each item with every topic it bears on (the selected group among them):
 
 Article metadata:
 {{citation}}
+
+Verified study design context (treatment doses, comparators, sites, timing):
+{{design_context}}
+
+Cited literature scope:
+{{cited_instruction}}
 
 Sections chosen by the reviewer, with headings:
 {{full_text}}
@@ -432,6 +474,9 @@ where each will go, so they can be looked up and checked.
    sentence. Keep these apart: the measured attribute, the organism or
    material it is measured on, the life stage, the sampling grain, the members
    of a mixture, and the composition of an assemblage are different concepts.
+   Never place a numeric dose or quantity (such as "1 kg/m2" or "0.5 kg/m2")
+   into a node template variable (such as `level`): numeric doses belong in the
+   statement's `dose` slot, not as ontology class fillers.
 4. List any other terms the statement needs outside nodes, each with its
    target: "place" for a named region, "unit" for a unit of measure.
 
@@ -709,9 +754,18 @@ Placement (WARP holds these in different places; do not merge them):
   temporal_extent.time_since_intervention_months (and _text); seasons only as
   SeasonEnum values;
 - scope (assertional, contingent, prototypical, universal) is what kind of
-  unit the statement is about; causal_language is how strongly the source's
-  words commit; neither is evidence strength, and significance is not
-  evidence strength either;
+  unit the statement is about; ALWAYS set `scope` on every statement (use
+  `assertional` for results measured at this study's specific sites/years/plots,
+  `contingent` for conditional patterns, `prototypical` for general patterns,
+  and `unclear` only if genuinely ambiguous — never leave `scope` unset, because
+  missing scope prevents proposition derivation and full readback).
+- causal_language is how strongly the source's words commit; neither scope nor
+  significance is evidence strength;
+- when the sentence states a positive, negative, or inverse correlation (where
+  r2 is unsigned), preserve the direction explicitly in structured slots
+  (such as `predicate_qualifiers.effect_strength` or the object node's
+  `state_or_change_qualifier`) and never emit empty statement shells without
+  `subject`, `predicate`, and `object`;
 - never put treatment dose/intensity, time since intervention, restoration
   age, season, or site identity into moderation.moderator_node_ids: treatment
   levels go in dose/dose_level, time/age/season go in temporal_extent, site

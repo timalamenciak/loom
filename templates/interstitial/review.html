@@ -5,11 +5,18 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ document.title|truncatechars:60 }} — Interstitial sentences — Loom</title>
   <link rel="stylesheet" href="{% static 'interstitial/review.css' %}">
+  <script>
+    window.LOOM_VIS_ASSETS = {
+      js: "{% static 'js/vendor/vis-network.min.js' %}",
+      css: "{% static 'css/vendor/vis-network.min.css' %}"
+    };
+  </script>
   <script src="{% static 'js/pdf-window.js' %}" defer></script>
+  <script src="{% static 'interstitial/graph-workbench.js' %}" defer></script>
   <script src="{% static 'interstitial/review.js' %}" defer></script>
   <style>
     html{scroll-padding-top:64px}
-    .loom-bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#193d2e;color:#e8f3ec;padding:10px 28px;font-size:14px;box-shadow:0 1px 6px rgba(0,0,0,.2)}
+    .loom-bar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:#193d2e;color:#e8f3ec;padding:10px 28px;font-size:14px;box-shadow:0 1px 6px rgba(0,0,0,.2)}
     .loom-bar a{color:#b7e4c7}.loom-bar form{margin:0}.loom-bar button{padding:6px 14px}
     .loom-bar .loom-bar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
     .loom-bar .loom-pdf-link{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border:1px solid #b7e4c7;border-radius:6px;background:rgba(255,255,255,.08);color:#f0f9f4;font-weight:600;text-decoration:none;white-space:nowrap}
@@ -21,6 +28,7 @@
   </style>
 </head>
 <body data-api="{% url 'interstitial-review' assignment.pk %}api" data-paper="{{ paper.identifier }}" data-editable="{{ editable|yesno:'true,false' }}">
+<a class="skip-link" href="#stage-main">Skip to stage content</a>
 <div class="loom-bar">
   <span><a href="{% url 'my-queue' %}">My queue</a> ›
     <a href="{% url 'project-detail' project.pk %}">{{ project.name }}</a> ›
@@ -46,120 +54,287 @@
   <span>{{ assignment.get_status_display }}</span>
   {% endif %}
 </div>
-<main>
-  {% for message in messages %}<div class="notice{% if message.tags == 'success' %} ok{% endif %}">{{ message }}</div>{% endfor %}
-  {% if return_note %}<div class="notice" role="note"><strong>Returned for more work</strong>{% if return_note.by %} by {{ return_note.by }}{% endif %}, {{ return_note.at|date:"Y-m-d" }}.
-    {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}</div>{% endif %}
-  {% if not editable %}<div class="notice">This assignment is {{ assignment.get_status_display|lower }}. It is read-only unless a reviewer returns it.</div>{% endif %}
-  <div id="error" role="alert" hidden></div>
-  <div id="status-notice" class="notice ok" role="status" aria-live="polite" hidden></div>
-  <div class="document-heading">
-    <h1 id="filename">{{ document.title }}</h1>
-    <span class="document-heading-meta"><span id="saved" class="muted">Saved</span></span>
-  </div>
-  <div id="progress" role="status" aria-live="polite"><span id="activity" hidden></span><span id="message"></span></div>
-  <section id="setup" class="panel setup">
-    <div>
-      <h2><span class="step">1</span> Predicate group</h2>
-      {# The stand-alone tool's upload control; the paper comes from the document here. #}
-      <label id="drop" for="pdf" hidden><input id="pdf" type="file" accept=".pdf,application/pdf"></label>
-      <div id="predicate-group-panel" class="inline-row">
-        <label for="predicate-group" class="sr-only">Predicate group</label>
-        <select id="predicate-group"><option value="" disabled selected>Choose a predicate group…</option></select>
-        {% if editable %}
-        <form id="restart" method="post" action="{% url 'interstitial-restart' assignment.pk %}" hidden
-              onsubmit="return confirm('Start this paper again from the PDF? Its sentences and annotations will no longer count for this assignment (they stay in the project\'s records), and you will generate and check them again.')">
-          {% csrf_token %}
-          <button type="submit" title="Start again from the PDF to choose another predicate group, heading method or sections">Start again</button>
-        </form>
-        {% endif %}
-      </div>
-      <p id="predicate-group-note" class="muted"></p>
+
+<div class="workspace-shell">
+  <aside class="stage-sidebar" aria-label="Workflow stages">
+    <button id="stage-nav-toggle" type="button" class="stage-nav-toggle" aria-expanded="false" aria-controls="stage-nav-list">Stages</button>
+    <nav id="stage-nav" aria-label="Annotation stages">
+      <ol id="stage-nav-list" class="stage-nav-list">
+        <li><button type="button" class="stage-nav-item" data-stage="setup" aria-current="step"><span class="stage-num">1</span><span class="stage-label">Setup &amp; PDF</span><span class="stage-badge" id="nav-badge-setup"></span></button></li>
+        <li><button type="button" class="stage-nav-item" data-stage="study"><span class="stage-num">2</span><span class="stage-label">Source &amp; Study</span><span class="stage-badge" id="nav-badge-study"></span></button></li>
+        <li data-pass2-only><button type="button" class="stage-nav-item" data-stage="sections"><span class="stage-num">3</span><span class="stage-label">Sections &amp; Extract</span><span class="stage-badge" id="nav-badge-sections"></span></button></li>
+        <li data-pass2-only><button type="button" class="stage-nav-item" data-stage="sentences"><span class="stage-num">4</span><span class="stage-label">Sentences</span><span class="stage-badge" id="nav-badge-sentences"></span></button></li>
+        <li data-pass2-only><button type="button" class="stage-nav-item" data-stage="graph"><span class="stage-num">5</span><span class="stage-label">Graph &amp; Review</span><span class="stage-badge" id="nav-badge-graph"></span></button></li>
+        <li><button type="button" class="stage-nav-item" data-stage="export"><span class="stage-num">6</span><span class="stage-label">Export &amp; Submit</span><span class="stage-badge" id="nav-badge-export"></span></button></li>
+      </ol>
+    </nav>
+    <div class="sidebar-meta">
+      <div id="saved" class="muted">Saved</div>
+      <div id="schema-version" class="muted"></div>
     </div>
-    <div class="resume" hidden><label for="documents">Paper</label>
-      <select id="documents"><option value="">Choose a paper…</option></select>
+  </aside>
+
+  <main id="stage-main">
+    {% for message in messages %}<div class="notice{% if message.tags == 'success' %} ok{% endif %}">{{ message }}</div>{% endfor %}
+    {% if return_note %}<div class="notice" role="note"><strong>Returned for more work</strong>{% if return_note.by %} by {{ return_note.by }}{% endif %}, {{ return_note.at|date:"Y-m-d" }}.
+      {% if return_note.note %}<blockquote style="margin:.4rem 0 0;white-space:pre-line">{{ return_note.note }}</blockquote>{% else %}The reviewer left no note.{% endif %}</div>{% endif %}
+    {% if not editable %}<div class="notice">This assignment is {{ assignment.get_status_display|lower }}. It is read-only unless a reviewer returns it.</div>{% endif %}
+    <div id="error" role="alert" hidden></div>
+    <div id="status-notice" class="notice ok" role="status" aria-live="polite" hidden></div>
+    <div class="document-heading">
+      <h1 id="filename">{{ document.title }}</h1>
     </div>
-  </section>
-  <section id="document" hidden>
-    <section id="conversion-panel" class="panel">
-      <h2><span class="step">2</span> Convert PDF</h2>
-      <div class="conversion">
-        <div><label for="conversion">Heading levels</label><select id="conversion"></select></div>
-        <button id="convert" class="primary">Convert PDF</button>
-      </div>
-    </section>
-    <section id="source" class="panel source">
-      <div class="review-heading">
-        <h2>Source document</h2>
-        <span class="heading-badges">
-          <span id="source-status" class="tag" hidden></span>
-          <span id="source-match" class="muted"></span>
-        </span>
-      </div>
-      <div id="source-fields"></div>
-      <div id="source-warnings"></div>
-    </section>
-    <section id="design-panel" class="panel design" hidden>
-      <div class="review-heading"><h2>Study design</h2><span id="design-status" class="tag" hidden></span></div>
-      <div id="design-body"></div>
-      <div class="actions">
-        <button id="design-save" type="button">Save changes</button>
-        <button id="design-verify" type="button" class="primary">Verify study</button>
-        <button id="design-reset" type="button">Reset to pending</button>
-        <button id="design" type="button" title="Read the methods with the extraction model. Previous versions are kept in history.">Read methods</button>
-      </div>
-    </section>
-    <div id="statements-workflow">
-      <section id="sections" class="panel" hidden>
-        <div class="review-heading"><h2><span class="step">3</span> Sections &amp; sentences</h2>
-          <span id="section-counts" class="muted"></span></div>
-        <p id="section-note" class="muted"></p>
-        <div id="section-list" role="group" aria-label="Sections to synthesize"></div>
-        <div class="actions">
-          <button id="sections-default" hidden>Default</button>
-          <button id="sections-findings" hidden>Findings only</button>
-          <button id="sections-all" hidden>All</button>
+    <div id="progress" role="status" aria-live="polite"><span id="activity" hidden></span><span id="message"></span></div>
+
+    <div id="document" hidden>
+      <!-- Stage 1: Setup & PDF -->
+      <div class="stage-pane" data-stage-pane="setup">
+        <section id="setup" class="panel setup">
+          <div>
+            <h2><span class="step">1</span> Predicate group</h2>
+            {# The stand-alone tool's upload control; the paper comes from the document here. #}
+            <label id="drop" for="pdf" hidden><input id="pdf" type="file" accept=".pdf,application/pdf"></label>
+            <div id="predicate-group-panel" class="inline-row">
+              <label for="predicate-group" class="sr-only">Predicate group</label>
+              <select id="predicate-group"><option value="" disabled selected>Choose a predicate group…</option></select>
+              {% if editable %}
+              <form id="restart" method="post" action="{% url 'interstitial-restart' assignment.pk %}" hidden
+                    onsubmit="return confirm('Start this paper again from the PDF? Its sentences and annotations will no longer count for this assignment (they stay in the project\'s records), and you will generate and check them again.')">
+                {% csrf_token %}
+                <button type="submit" title="Start again from the PDF to choose another predicate group, heading method or sections">Start again</button>
+              </form>
+              {% endif %}
+            </div>
+            <p id="predicate-group-note" class="muted"></p>
+          </div>
+          <div class="resume" hidden><label for="documents">Paper</label>
+            <select id="documents"><option value="">Choose a paper…</option></select>
+          </div>
+        </section>
+        <section id="conversion-panel" class="panel">
+          <h2><span class="step">1b</span> Convert PDF</h2>
+          <div class="conversion">
+            <div><label for="conversion">Heading levels</label><select id="conversion"></select></div>
+            <button id="convert" class="primary">Convert PDF</button>
+          </div>
+        </section>
+        <div class="stage-footer">
+          <span></span>
+          <button type="button" class="primary stage-next" data-goto-stage="study">Next: Source &amp; Study →</button>
         </div>
-        <div class="stage-action">
-          <label for="extract-model">Sentence model</label><select id="extract-model"></select>
-          <button id="extract" class="primary">Generate sentences</button>
-        </div>
-      </section>
-      <div class="review-heading"><h2><span class="step">4</span> Sentences</h2><span id="counts" class="muted"></span></div>
-      <p id="empty" class="muted">No sentences yet.</p>
-      <details id="sentence-tools" class="tools-bar" hidden>
-        <summary>Tools &amp; checks</summary>
-        <details id="prompt-panel" class="prompt-panel" hidden>
-          <summary>Extraction prompt</summary>
-          <div id="prompt-body"></div>
-        </details>
-        <p id="alignment-note" class="muted" hidden><span id="alignment-counts"></span>
-          <button id="align" title="Propose semantic alignments for every sentence again">Re-align</button></p>
-        <p id="judgement-note" class="muted" hidden><span id="judgement-counts"></span>
-          <label for="judge-model">Judge model</label><select id="judge-model"></select>
-          <button id="judge" title="Run the judge model on sentences and annotations">Judge again</button></p>
-      </details>
-      <div id="findings"></div>
-      <section id="annotation-panel" class="panel">
-        <h2><span class="step">5</span> Annotate with WARP</h2>
-        <label id="annotate-label" for="annotate-model">Annotation model</label><select id="annotate-model"></select>
-        <button id="annotate" class="primary">Annotate verified sentences</button>
-      </section>
-      <div id="annotation-results"></div>
-    </div>
-    <section id="assembly" class="panel assembly"></section>
-    <section id="download-panel" class="panel">
-      <h2>Download</h2>
-      <div class="actions">
-        <button id="download-schema" class="primary" title="Accepted, valid annotations and verified studies as one WARP StatementSet">WARP statement set</button>
-        <button id="download">Review bundle</button>
-        <button id="download-corpus" title="Parallel corpus JSONL">Parallel corpus</button>
-        <button id="assemble">Rebuild paper</button>
       </div>
-    </section>
-  </section>
-  <footer><span id="schema-version"></span></footer>
-</main>
+
+      <!-- Stage 2: Source & Study Design (Pass 1) -->
+      <div class="stage-pane" data-stage-pane="study" hidden>
+        <section id="source" class="panel source">
+          <div class="review-heading">
+            <h2>Source document</h2>
+            <span class="heading-badges">
+              <span id="source-status" class="tag" hidden></span>
+              <span id="source-match" class="muted"></span>
+            </span>
+          </div>
+          <div id="source-fields"></div>
+          <div id="source-warnings"></div>
+        </section>
+        <section id="design-panel" class="panel design" hidden>
+          <div class="review-heading"><h2>Study design</h2><span id="design-status" class="tag" hidden></span></div>
+          <p class="muted" style="margin:0 0 12px">Hover, focus, or click any <strong>?</strong> badge for field definitions and ecological examples. Verifying the study design lets treatment doses, comparators, and study type flow automatically into sentence extraction and WARP annotation.</p>
+          <div id="design-body"></div>
+          <div class="actions">
+            <button id="design-save" type="button">Save changes</button>
+            <button id="design-verify" type="button" class="primary">Verify study</button>
+            <button id="design-reset" type="button">Reset to pending</button>
+            <button id="design" type="button" title="Read the methods with the extraction model. Previous versions are kept in history.">Read methods</button>
+          </div>
+        </section>
+        <div class="stage-footer">
+          <button type="button" class="stage-prev" data-goto-stage="setup">← Setup &amp; PDF</button>
+          <button type="button" class="primary stage-next" data-goto-stage="sections" data-pass2-only>Next: Sections &amp; Extract →</button>
+          <button type="button" class="primary stage-next" data-goto-stage="export" data-pass1-only hidden>Next: Export &amp; Submit →</button>
+        </div>
+      </div>
+
+      <div id="statements-workflow">
+        <!-- Stage 3: Sections & Extraction -->
+        <div class="stage-pane" data-stage-pane="sections" hidden>
+          <div id="design-reminder-sections" class="notice" hidden>
+            <strong>Tip:</strong> Verify the Study design in <button type="button" class="link-btn" data-goto-stage="study">Stage 2</button> first so quantitative treatment doses and comparators from Methods flow into sentence extraction automatically.
+          </div>
+          <section id="sections" class="panel" hidden>
+            <div class="review-heading"><h2><span class="step">3</span> Sections &amp; sentences</h2>
+              <span id="section-counts" class="muted"></span></div>
+            <p id="section-note" class="muted"></p>
+            <div id="section-list" role="group" aria-label="Sections to synthesize"></div>
+            <div class="actions">
+              <button id="sections-default" hidden>Default</button>
+              <button id="sections-findings" hidden>Findings only</button>
+              <button id="sections-all" hidden>All</button>
+            </div>
+            <div class="stage-action">
+              <label class="inline extract-opt">
+                <input id="extract-include-cited" type="checkbox">
+                <span>Include claims attributed to cited literature (off by default — focuses on this study's own empirical findings)</span>
+              </label>
+              <label for="extract-model">Sentence model</label><select id="extract-model"></select>
+              <button id="extract" class="primary">Generate sentences</button>
+            </div>
+          </section>
+          <div class="stage-footer">
+            <button type="button" class="stage-prev" data-goto-stage="study">← Source &amp; Study</button>
+            <button type="button" class="primary stage-next" data-goto-stage="sentences">Next: Sentences →</button>
+          </div>
+        </div>
+
+        <!-- Stage 4: Sentences & Compact Summary -->
+        <div class="stage-pane" data-stage-pane="sentences" hidden>
+          <div class="review-heading">
+            <h2><span class="step">4</span> Sentences</h2>
+            <span id="counts" class="muted"></span>
+          </div>
+          <p id="empty" class="muted">No sentences yet. Select sections and click Generate sentences in Stage 3.</p>
+          <div id="sentence-filter-bar" class="filter-bar" hidden>
+            <div id="sentence-tabs" class="tab-group" role="tablist" aria-label="Filter sentences by category"></div>
+            <div class="filter-actions">
+              <button id="sentence-view-toggle" type="button" aria-pressed="false">Compact summary</button>
+              <button id="ignore-cited-btn" type="button" hidden>Ignore all cited</button>
+              <button id="ignore-mechanisms-btn" type="button" hidden>Ignore all inferred mechanisms</button>
+            </div>
+          </div>
+          <p id="sentence-category-note" class="muted category-note" hidden></p>
+          <details id="sentence-tools" class="tools-bar" hidden>
+            <summary>Tools &amp; checks</summary>
+            <details id="prompt-panel" class="prompt-panel" hidden>
+              <summary>Extraction prompt</summary>
+              <div id="prompt-body"></div>
+            </details>
+            <p id="alignment-note" class="muted" hidden><span id="alignment-counts"></span>
+              <button id="align" title="Propose semantic alignments for every sentence again">Re-align</button></p>
+            <p id="judgement-note" class="muted" hidden><span id="judgement-counts"></span>
+              <label for="judge-model">Judge model</label><select id="judge-model"></select>
+              <button id="judge" title="Run the judge model on sentences and annotations">Judge again</button></p>
+          </details>
+          <section id="verified-summary" class="panel verified-summary" hidden aria-label="Extracted verified statements summary"></section>
+          <div id="findings"></div>
+          <div class="stage-footer">
+            <button type="button" class="stage-prev" data-goto-stage="sections">← Sections &amp; Extract</button>
+            <button type="button" class="primary stage-next" data-goto-stage="graph">Next: Graph &amp; Review →</button>
+          </div>
+        </div>
+
+        <!-- Stage 5: NetworkX Article Graph & Click-to-Inspect Review Workbench -->
+        <div class="stage-pane stage-pane-wide" data-stage-pane="graph" hidden>
+          <div id="design-reminder-graph" class="notice" hidden>
+            <strong>Tip:</strong> Study design in <button type="button" class="link-btn" data-goto-stage="study">Stage 2</button> is not verified yet. Verify it before annotating so study type and Methods context populate evidence lines automatically.
+          </div>
+          <section id="annotation-panel" class="panel annotation-run-bar">
+            <div class="inline-row" style="justify-content:space-between;width:100%">
+              <div class="inline-row">
+                <h2 style="margin:0"><span class="step">5</span> Article Graph &amp; WARP Review</h2>
+                <label id="annotate-label" for="annotate-model" class="sr-only">Annotation model</label>
+                <select id="annotate-model"></select>
+                <button id="annotate" class="primary">Annotate verified sentences</button>
+              </div>
+              <div class="inline-row">
+                <button id="stage5-toggle-cards" type="button" aria-pressed="false" title="Switch between the interactive NetworkX graph workbench and the legacy card list">Card list view</button>
+              </div>
+            </div>
+          </section>
+
+          <section id="graph-workbench" class="graph-workbench" aria-label="Interactive article graph workbench">
+            <div id="graph-checklist" class="graph-checklist" role="region" aria-label="Reviewer responsibilities"></div>
+            <div class="graph-split">
+              <div class="graph-canvas-pane">
+                <div class="graph-toolbar" role="toolbar" aria-label="Graph controls">
+                  <label for="graph-filter-status" class="sr-only">Filter by status</label>
+                  <select id="graph-filter-status">
+                    <option value="all">All items</option>
+                    <option value="attention">Needs attention</option>
+                    <option value="invalid">Validation errors</option>
+                    <option value="gaps">Open term gaps</option>
+                    <option value="accepted">Accepted</option>
+                  </select>
+                  <label for="graph-search" class="sr-only">Search nodes and edges</label>
+                  <input id="graph-search" type="search" placeholder="Search nodes or statements…">
+                  <button id="graph-fit" type="button">Fit</button>
+                  <button id="graph-list-toggle" type="button" aria-expanded="false" aria-controls="graph-accessible-list">List view</button>
+                </div>
+                <div id="graph-legend" class="graph-legend" aria-label="Graph legend">
+                  <span class="legend-item"><span class="swatch swatch-node-ok"></span>Grounded node (✓)</span>
+                  <span class="legend-item"><span class="swatch swatch-node-gap"></span>Term gap (?)</span>
+                  <span class="legend-item"><span class="swatch swatch-edge-accepted"></span>Accepted edge</span>
+                  <span class="legend-item"><span class="swatch swatch-edge-review"></span>Needs review</span>
+                  <span class="legend-item"><span class="swatch swatch-edge-invalid"></span>Error (!)</span>
+                </div>
+                <div id="graph-network" class="graph-network" role="img" aria-label="NetworkX article graph of nodes and WARP statements. Use List view for keyboard navigation."></div>
+                <div id="graph-accessible-list" class="graph-accessible-list" hidden></div>
+              </div>
+              <aside id="graph-inspector" class="graph-inspector" aria-label="Selected node or statement details" aria-live="polite"></aside>
+            </div>
+          </section>
+
+          <div id="annotation-results" hidden></div>
+          <div class="stage-footer">
+            <button type="button" class="stage-prev" data-goto-stage="sentences">← Sentences</button>
+            <button type="button" class="primary stage-next" data-goto-stage="export">Next: Export &amp; Submit →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage 6: Export & Submit -->
+      <div class="stage-pane" data-stage-pane="export" hidden>
+        <section id="assembly" class="panel assembly"></section>
+        <section id="download-panel" class="panel">
+          <h2><span class="step">6</span> Stage 5 Outputs &amp; Downloads</h2>
+          <p class="muted" style="margin:0 0 14px">Download the assembled article graph, the ecoskos-compliant SKOS file of candidate terms and added synonyms from this run, and the validated WARP StatementSet.</p>
+          <div class="export-grid">
+            <div class="export-card">
+              <h3>Article Graph (NetworkX)</h3>
+              <p class="muted">Canonical merged nodes and directed WARP statement edges with full annotation metadata.</p>
+              <div class="actions">
+                <button id="download-graph-json" type="button" class="primary">Graph JSON</button>
+                <button id="download-graphml" type="button">GraphML</button>
+              </div>
+            </div>
+            <div class="export-card">
+              <h3>ecoskos SKOS File</h3>
+              <p class="muted" id="skos-export-summary">SKOS Turtle (.ttl) complying with ecoskos format, containing new candidate terms and added synonyms from this run.</p>
+              <div class="actions">
+                <button id="download-skos" type="button" class="primary">Download SKOS (.ttl)</button>
+              </div>
+            </div>
+            <div class="export-card">
+              <h3>WARP StatementSet</h3>
+              <p class="muted">Validated WARP YAML of accepted annotations and verified studies.</p>
+              <label class="inline" style="margin:6px 0">
+                <input id="download-include-unresolved" type="checkbox">
+                <span>Include statements with open term gaps</span>
+              </label>
+              <div class="actions">
+                <button id="download-schema" class="primary" title="Accepted, valid annotations and verified studies as one WARP StatementSet">WARP statement set</button>
+                <button id="assemble" type="button">Rebuild paper</button>
+              </div>
+            </div>
+            <div class="export-card">
+              <h3>Provenance &amp; Corpus</h3>
+              <p class="muted">Full review audit bundle and parallel corpus JSONL.</p>
+              <div class="actions">
+                <button id="download" type="button">Review bundle</button>
+                <button id="download-corpus" type="button" title="Parallel corpus JSONL">Parallel corpus</button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <div class="stage-footer">
+          <button type="button" class="stage-prev" data-goto-stage="graph" data-pass2-only>← Graph &amp; Review</button>
+          <button type="button" class="stage-prev" data-goto-stage="study" data-pass1-only hidden>← Source &amp; Study</button>
+          <span></span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
 {% if session %}
 <script src="{% static 'js/session-timer.js' %}"></script>
 <script>

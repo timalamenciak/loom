@@ -23,6 +23,9 @@
 
   <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem">
     <a class="btn btn-primary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=schema">WARP statement set</a>
+    <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=graph_json">Article graph (JSON)</a>
+    <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=graphml">Article graph (GraphML)</a>
+    <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=skos">ecoskos SKOS (.ttl)</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}">Review bundle</a>
     <a class="btn btn-secondary" href="{% url 'interstitial-api-download' assignment.pk paper.identifier %}?variant=corpus">Parallel corpus</a>
     {% if document.has_pdf %}<a class="btn btn-secondary" href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener" data-pdf-window="loom-pdf-{{ document.pk }}" title="Open the article PDF in a separate window for side-by-side review">Open PDF in window <span aria-hidden="true">&#x2197;</span></a>{% endif %}

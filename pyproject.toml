@@ -47,6 +47,9 @@ dependencies = [
     # WARP workbooks (apps/warp/core/excel.py). Also a transitive dependency
     # of linkml; stated because Loom uses its Workbook API directly.
     "openpyxl>=3.1",
+    # Article knowledge graphs (apps/warp/core/article_graph.py): MultiDiGraph
+    # construction, canonical node merging, server-side layout, and GraphML/JSON export.
+    "networkx>=3.2",
 ]
 
 [project.optional-dependencies]

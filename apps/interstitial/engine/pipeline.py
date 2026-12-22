@@ -114,7 +114,8 @@ class Pipeline:
                 "sections": section_overview(sections, depths)}
 
     def extract_warp(self, directory, profile, progress, include=None, conversion="flat", *,
-                     predicate_group, schema=None, prompts=None, caller=None):
+                     predicate_group, schema=None, prompts=None, caller=None,
+                     design_context: str = "", include_cited: bool = False):
         """The WARP path's extraction (warp_mode_prompts.md, stage extract).
 
         The conversion cache and Crossref lookup of `convert`; the findings come from the shared `warp_extract.run`, so the command line
@@ -137,7 +138,8 @@ class Pipeline:
         progress("Extracting findings with " + profile["model"] + ".")
         result = warp_extract.run(caller, markdown, sections, depths, include, citation,
                                   label=directory.name, conversion=conversion, progress=progress,
-                                  predicate_group=predicate_group, schema=schema, prompts=prompts)
+                                  predicate_group=predicate_group, schema=schema, prompts=prompts,
+                                  design_context=design_context, include_cited=include_cited)
         result["extraction"]["model"] = profile
         return result
 

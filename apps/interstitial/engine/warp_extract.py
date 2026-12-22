@@ -155,10 +155,21 @@ def _first_sentence(text: str) -> str:
     return re.split(r"(?<=[.!?])\s", " ".join(str(text or "").split()), maxsplit=1)[0]
 
 
+DEFAULT_CITED_INSTRUCTION = (
+    "Focus on this study's own empirical findings (authors_data) and direct site-level "
+    "inferences from this study's data (authors_claim). Omit claims that solely report "
+    "other studies' findings or general textbook mechanisms credited to citations."
+)
+INCLUDE_CITED_INSTRUCTION = (
+    "Include claims attributed to cited literature as well as this study's own findings; "
+    "always mark cited claims with attribution 'cited' and name the cited work in cited_source."
+)
+
+
 def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | None,
             include: Iterable[int] | None, citation: str, label: str = "",
             prompts: warp_prompts.WarpPrompts | None = None, *, predicate_group: str,
-            schema=None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            schema=None, design_context: str = "", include_cited: bool = False) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One model call over the chosen sections. Returns raw findings and the call record."""
     prompts = prompts or warp_prompts.load()
     stage = prompts.stage("extract")
@@ -177,8 +188,15 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
     if predicates:
         items["triple"]["properties"]["predicate"] = {"enum": predicates}
     system = support.with_output_schema(stage.system, output)
-    variables = {"citation": citation, "full_text": text, "predicate_group": predicate_group,
-                 "sentence_type": description, "topics": topic_lines(schema)}
+    variables = {
+        "citation": citation,
+        "full_text": text,
+        "predicate_group": predicate_group,
+        "sentence_type": description,
+        "topics": topic_lines(schema),
+        "design_context": design_context or "None verified yet (use Methods sections if included).",
+        "cited_instruction": INCLUDE_CITED_INSTRUCTION if include_cited else DEFAULT_CITED_INSTRUCTION,
+    }
     user = support.fill(stage.user, variables, where="warp extraction")
     # The exact prompt, recorded before the call: a run that fails still says
     # what it asked, and the corpus keeps the prompt that produced a sentence
@@ -192,6 +210,7 @@ def extract(caller: Any, sections: list[tuple[str, str]], depths: list[int] | No
                                                   "started_at": started,
                                                   "completed_at": corpus.now(),
                                                   "predicate_group": predicate_group,
+                                                  "include_cited": include_cited,
                                                   "topics": list(allowed),
                                                   "predicates": predicates,
                                                   "sentence_type": description,
@@ -363,11 +382,12 @@ def run(caller: Any, markdown: str, sections: list[tuple[str, str]], depths: lis
         scope: Iterable[str] | None = None, conversion: str = "flat",
         progress: Callable[[str], None] = lambda _: None,
         prompts: warp_prompts.WarpPrompts | None = None, predicate_group: str,
-        schema=None) -> dict[str, Any]:
+        schema=None, design_context: str = "", include_cited: bool = False) -> dict[str, Any]:
     """Extract and check: the record both the web app and the CLI store."""
     progress("Extracting findings.")
     findings, record = extract(caller, sections, depths, include, citation, label, prompts,
-                               predicate_group=predicate_group, schema=schema)
+                               predicate_group=predicate_group, schema=schema,
+                               design_context=design_context, include_cited=include_cited)
     coverage = postprocess(findings, markdown, scope, allowed_topics=record["topics"],
                            allowed_predicates=record["predicates"] or None)
     return {"findings": findings,
@@ -376,6 +396,7 @@ def run(caller: Any, markdown: str, sections: list[tuple[str, str]], depths: lis
                            "started_at": record["started_at"],
                            "completed_at": record["completed_at"],
                            "predicate_group": record["predicate_group"],
+                           "include_cited": record.get("include_cited", False),
                            "sentence_type": record["sentence_type"],
                            "call": record["call"], "conversion": conversion,
                            "sections_synthesized": record["sections_sent"],

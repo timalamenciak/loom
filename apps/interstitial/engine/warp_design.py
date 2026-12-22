@@ -126,11 +126,23 @@ def _clean_field_value(name: str, raw: Any) -> Any:
 
 def _enrich_study_pass0(study: dict[str, Any]) -> None:
     """Compute Pass 0 deterministic fields (decimal coordinates, ISO 3166-2
-    place, derived study_design preview) onto `study['derived']`."""
+    place, computed duration in months, derived study_design preview) onto
+    `study['derived']`."""
     fields = study.get("fields") or {}
     country = (fields.get("study_country") or {}).get("value")
     region = (fields.get("study_state_or_province") or {}).get("value")
     printed = (fields.get("printed_coordinates") or {}).get("value")
+    start = (fields.get("study_period_start") or {}).get("value")
+    end = (fields.get("study_period_end") or {}).get("value")
+    computed_months = study_design.compute_duration_months(start, end)
+    dur_slot = fields.get("study_duration_months")
+    if isinstance(dur_slot, dict):
+        if computed_months is not None and (
+            dur_slot.get("value") is None or dur_slot.get("auto_calculated")
+        ):
+            dur_slot["value"] = computed_months
+            dur_slot["reported"] = True
+            dur_slot["auto_calculated"] = True
     coord_res = coordinates.parse_coordinates(printed)
     place_curie = places.resolve_iso3166_2(country, region)
     design_facts = {k: (fields.get(k) or {}).get("value") for k in DESIGN_FACT_FIELDS}
@@ -138,6 +150,7 @@ def _enrich_study_pass0(study: dict[str, Any]) -> None:
         "place": place_curie,
         "study_coordinates": coord_res["coordinates"],
         "coordinate_warnings": coord_res["warnings"],
+        "computed_duration_months": computed_months,
         "study_design": study_design.derive_study_design_preview(design_facts),
     }
 
@@ -412,6 +425,9 @@ def update(design: dict[str, Any], body: dict[str, Any], *, by: str) -> None:
             if fname in ("study_period_start", "study_period_end") and raw_val not in (None, "") and cleaned is None:
                 raise ValueError(f"{fname} must be YYYY, YYYY-MM, or YYYY-MM-DD.")
             slot = sfields.setdefault(fname, _blank_field(fname))
+            if fname == "study_duration_months" and cleaned != slot.get("value"):
+                # A manual edit clears the auto_calculated flag unless emptied.
+                slot["auto_calculated"] = cleaned is None
             slot["value"] = cleaned
             slot["reported"] = cleaned not in (None, "", [])
         _enrich_study_pass0(study)
@@ -579,3 +595,13 @@ def for_fit(state: dict[str, Any]) -> str:
         lines.append(f"- {fact['aspect'].replace('_', ' ')}: {fact['text']}"
                      + (f' (source: "{fact["quotation"]}")' if fact["quotation"] else ""))
     return "\n".join(lines)
+
+
+def for_extract(state: dict[str, Any]) -> str:
+    """Verified study design treatment levels, doses, sites, and timing for
+    Stage 3 sentence extraction so quantitative treatment doses from Methods
+    flow automatically into atomic sentences."""
+    design = review_state.verified_design(state)
+    if design is None:
+        return "None verified yet (read treatment doses and definitions from the Methods sections if included)."
+    return for_fit(state)
