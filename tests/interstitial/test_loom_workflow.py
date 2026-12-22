@@ -349,11 +349,14 @@ def test_interstitial_page_exposes_editability_and_pdf_link(
     assert "js/pdf-window.js" in editable_page
 
     # The annotator can open the PDF inline, while non-members are refused.
+    # Drain streaming_content (via getvalue) rather than calling .close()
+    # directly so Django's ClientHandler closing wrapper disconnects
+    # close_old_connections before firing request_finished on PostgreSQL.
     pdf_response = client.get(pdf_url)
     assert pdf_response.status_code == 200
     assert pdf_response["Content-Type"] == "application/pdf"
     assert pdf_response["Content-Disposition"].startswith("inline;")
-    pdf_response.close()
+    assert pdf_response.getvalue() == PDF
 
     client.force_login(people["outsider"])
     assert client.get(pdf_url).status_code == 403

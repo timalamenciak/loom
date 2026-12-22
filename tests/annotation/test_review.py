@@ -127,7 +127,7 @@ def test_nothing_finished_is_not_exported(client, aset, people, statement):
     client.force_login(people["annie"])
     refused = client.get(reverse("annotation-export", args=[aset.pk]))
     assert refused.status_code == 409
-    assert "no statement is complete yet" in refused.content.decode()
+    assert "no statement or study record is ready yet" in refused.content.decode()
     with pytest.raises(checking.ExportError, match="Nothing"):
         checking.export(aset, people["annie"], gold_only=True)
 

@@ -33,14 +33,26 @@ PASS_HELP = (
 
 
 class ProjectForm(forms.ModelForm):
+    annotation_pass = forms.ChoiceField(
+        choices=AnnotationPass.choices,
+        required=False,
+        initial=AnnotationPass.PASS2_STATEMENTS,
+        label="Annotation pass",
+        help_text=PASS_HELP,
+    )
+
     class Meta:
         model = Project
         fields = ["name", "description", "workflow", "annotation_pass"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
-        labels = {"annotation_pass": "Annotation pass"}
-        help_texts = {"workflow": WORKFLOW_HELP, "annotation_pass": PASS_HELP}
+        help_texts = {"workflow": WORKFLOW_HELP}
+
+    def clean_annotation_pass(self):
+        return (
+            self.cleaned_data.get("annotation_pass") or AnnotationPass.PASS2_STATEMENTS
+        )
 
 
 class ProjectSettingsForm(forms.ModelForm):
@@ -52,7 +64,10 @@ class ProjectSettingsForm(forms.ModelForm):
         choices=Workflow.choices, label="Workflow", help_text=WORKFLOW_HELP
     )
     annotation_pass = forms.ChoiceField(
-        choices=AnnotationPass.choices, label="Annotation pass", help_text=PASS_HELP
+        choices=AnnotationPass.choices,
+        required=False,
+        label="Annotation pass",
+        help_text=PASS_HELP,
     )
 
     class Meta:
@@ -63,12 +78,20 @@ class ProjectSettingsForm(forms.ModelForm):
     def __init__(self, *args, workflow_locked=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.initial.setdefault("workflow", self.instance.workflow)
+        self.initial.setdefault("annotation_pass", self.instance.annotation_pass)
         if workflow_locked:
             self.fields["workflow"].disabled = True
             self.fields["workflow"].help_text = (
                 "Work has started in this project, so its workflow can no "
                 "longer change."
             )
+
+    def clean_annotation_pass(self):
+        return (
+            self.cleaned_data.get("annotation_pass")
+            or self.instance.annotation_pass
+            or AnnotationPass.PASS2_STATEMENTS
+        )
 
 
 class InterstitialSettingsForm(forms.ModelForm):

@@ -468,6 +468,8 @@ def update(design: dict[str, Any], body: dict[str, Any], *, by: str) -> None:
         design["revision"] = design.get("revision", 0) + 1
         if not body.get("studies"):
             design["review"] = "pending"
+            for study in design["studies"]:
+                study["review"] = "pending"
         corpus.log_revision(design, action="corrected", agent="human", by=by,
                             before=before, after=after, status="corrected")
     decision = body.get("review")
@@ -478,7 +480,7 @@ def update(design: dict[str, Any], body: dict[str, Any], *, by: str) -> None:
             design.get("summary")
             or any(fact.get("included") for fact in design["facts"])
             or any(
-                s.get("label") or s.get("summary") or any(
+                s.get("summary") or any(
                     (s.get("fields") or {}).get(k, {}).get("value") not in (None, "", [])
                     for k in STUDY_FIELDS
                 )

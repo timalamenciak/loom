@@ -214,17 +214,18 @@ def verified_design(state: dict[str, Any]) -> dict[str, Any] | None:
         for s in design.get("studies") or []
         if s.get("review") == "verified"
     ]
-    if design.get("review") != "verified" and not studies:
+    top_verified = design.get("review") == "verified"
+    if not top_verified and not studies:
         return None
     return {
-        "summary": design.get("summary") or "",
+        "summary": (design.get("summary") or "") if top_verified else "",
         "facts": [
             {
                 "aspect": fact["aspect"],
                 "text": fact["text"],
                 "quotation": (fact.get("source_span") or {}).get("text", ""),
             }
-            for fact in design.get("facts") or []
+            for fact in (design.get("facts") or [] if top_verified else [])
             if fact.get("included")
         ],
         **({"studies": studies} if studies else {}),

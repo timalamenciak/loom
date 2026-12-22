@@ -238,7 +238,7 @@ def test_the_design_is_edited_and_verified_with_its_history(tmp_path, warp_relea
     ({"summary": 3}, "summary"),
     ({"review": "accepted"}, "Unknown review decision"),
     ({"summary": "", "facts": [{"fact_id": f"d{i}", "included": False} for i in (1, 2, 3)],
-      "review": "verified"}, "before verifying"),
+      "remove_study": "@study-1", "review": "verified"}, "before verifying"),
 ])
 def test_the_design_refuses_bad_edits(tmp_path, warp_release, body, why):
     service, identifier, state = extracted(tmp_path, warp_release)

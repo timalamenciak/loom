@@ -115,10 +115,19 @@ def test_differing_scope_gives_two_propositions(warp_schema):
 
 
 def test_dose_and_context_do_not_split_a_proposition(warp_schema):
-    f1 = fragment(warp_schema, "f1", [causal(dose={"numeric_value": 2})], node_grounding(PLANTING, HEIGHT))
-    f2 = fragment(warp_schema, "f2", [causal(dose={"numeric_value": 9})], node_grounding(PLANTING, HEIGHT))
+    # Non-identity slots (such as hedging/context) never split a proposition.
+    f1 = fragment(warp_schema, "f1", [causal(causal_language="direct_causal")], node_grounding(PLANTING, HEIGHT))
+    f2 = fragment(warp_schema, "f2", [causal(causal_language="uncertain_causal")], node_grounding(PLANTING, HEIGHT))
     final = build(warp_schema, {"f1": f1, "f2": f2})["statement_set"]
     assert len(props(final)) == 1  # WARP's identity rule is untouched
+    # `dose` splits propositions iff declared in warp_identity_conditions (warp-prop-identity/6+).
+    cls = warp_schema.sv.get_class("CausalStatement")
+    cond_ann = (cls.annotations or {}).get("warp_identity_conditions") if cls else None
+    conds = (getattr(cond_ann, "value", cond_ann) or "").split() if cond_ann else []
+    d1 = fragment(warp_schema, "f1", [causal(dose={"numeric_value": 2})], node_grounding(PLANTING, HEIGHT))
+    d2 = fragment(warp_schema, "f2", [causal(dose={"numeric_value": 9})], node_grounding(PLANTING, HEIGHT))
+    dose_final = build(warp_schema, {"f1": d1, "f2": d2})["statement_set"]
+    assert len(props(dose_final)) == (2 if "dose" in conds else 1)
 
 
 def test_iri_and_curie_fillers_are_one_node(warp_schema):

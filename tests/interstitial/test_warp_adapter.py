@@ -161,7 +161,8 @@ def test_digest_places_causal_details_where_warp_holds_them(warp_schema):
                  "significance", "p_value", "alpha", "analysis_method", "effect_metric"):
         assert f"  - {name}:" in strength
     assert "time_since_intervention_months" in section(digest, "TemporalExtent:")
-    assert "comparator_dose: QuantityValue" in section(digest, "ComparatorAnnotation:")
+    comparator_cls = warp_schema.slot("CausalStatement", "comparator").range
+    assert "comparator_dose: QuantityValue" in section(digest, f"{comparator_cls}:")
     assert "SignificanceEnum:" in digest
 
 

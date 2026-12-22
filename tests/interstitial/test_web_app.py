@@ -181,7 +181,7 @@ class WebTests(unittest.TestCase):
 
     def test_upload_converts_and_defaults_the_section_choice(self):
         self.assertEqual(self.fake.converted, 1)
-        self.assertEqual(self.state['citation'], 'Test paper')
+        self.assertEqual(self.state['citation'], source_lookup.citation(FAKE_SOURCE['record']))
         self.assertEqual([entry['heading'] for entry in self.state['sections'] if entry['include']],
                          ['A test paper', 'Abstract', 'Methods', 'Study Site', 'Results', 'Discussion'])
         self.assertIn('6 selected', self.state['message'])
