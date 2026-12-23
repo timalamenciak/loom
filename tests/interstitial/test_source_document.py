@@ -143,3 +143,46 @@ def test_review_service_seed_edit_verify_and_crossref(tmp_path, monkeypatch):
     assert pulled["crossref_found"] is True
     assert pulled["source_document"]["record"]["title"] == "Crossref Title"
     assert pulled["source_document"]["record"]["pmid"] == "1234567"
+
+
+def test_merge_converted_preserves_crossref_and_ignores_empty_converted():
+    existing = {
+        "version": source_lookup.VERSION,
+        "record": {
+            "doi": "10.1038/s44185-024-00043-9",
+            "title": "Crossref Authoritative Title",
+            "authors": ["Andrew Gougherty"],
+            "year": 2024,
+            "journal": "npj Biodiversity",
+        },
+        "provenance": {
+            "doi": {"source": "crossref"},
+            "title": {"source": "crossref"},
+            "authors": {"source": "crossref"},
+            "year": {"source": "crossref"},
+            "journal": {"source": "crossref"},
+        },
+        "article": {},
+        "crossref": {"matched_on": "doi", "record": {"title": "Crossref Authoritative Title"}, "retrievals": []},
+        "warnings": [],
+        "review": "pending",
+        "history": [],
+    }
+    # Empty converted dict (e.g. extract_warp returns no source_document) must never wipe existing.
+    merged_empty = source_lookup.merge_converted(existing, {})
+    assert merged_empty["record"]["title"] == "Crossref Authoritative Title"
+    assert merged_empty["crossref"]["matched_on"] == "doi"
+
+    # A later PDF conversion with garbled OCR / empty Crossref must not overwrite Crossref fields.
+    converted = {
+        "version": source_lookup.VERSION,
+        "record": {"title": "OCR Garbage"},
+        "provenance": {"title": {"source": "article"}},
+        "article": {"title": "OCR Garbage"},
+        "crossref": {"matched_on": None, "record": {}, "retrievals": []},
+        "warnings": ["No DOI is printed outside the article's reference list."],
+    }
+    merged = source_lookup.merge_converted(existing, converted)
+    assert merged["record"]["title"] == "Crossref Authoritative Title"
+    assert merged["record"]["authors"] == ["Andrew Gougherty"]
+    assert merged["crossref"]["matched_on"] == "doi"

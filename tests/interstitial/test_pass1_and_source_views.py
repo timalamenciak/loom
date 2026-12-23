@@ -247,3 +247,168 @@ def test_pass1_study_submission_review_and_reopen_for_pass2(
     assert assignment.status == Assignment.STATUS_IN_PROGRESS
     assert assignment.pass_status["pass1_study"] == "reviewed"
     assert assignment.pass_status["pass2_statements"] == "in_progress"
+
+
+@pytest.mark.django_db
+def test_document_detail_shows_new_tab_pdf_link_when_pdf_attached(
+    client, people, project  # noqa: F811
+):
+    doc_with_pdf = Document.objects.create(
+        project=project,
+        source=Document.SOURCE_PDF_UPLOAD,
+        title="Paper with PDF",
+        pdf_file=SimpleUploadedFile("attached.pdf", PDF, content_type="application/pdf"),
+    )
+    doc_without_pdf = Document.objects.create(
+        project=project,
+        source=Document.SOURCE_RIS_IMPORT,
+        title="Paper without PDF",
+        abstract="Some abstract.",
+    )
+    client.force_login(people["owner"])
+
+    resp = client.get(reverse("document-detail", args=[project.pk, doc_with_pdf.pk]))
+    assert resp.status_code == 200
+    html = resp.content.decode()
+    pdf_url = reverse("document-pdf", kwargs={"doc_pk": doc_with_pdf.pk})
+    assert "PDF attached" in html
+    assert f'href="{pdf_url}"' in html
+    assert 'target="_blank"' in html
+
+    resp_no_pdf = client.get(
+        reverse("document-detail", args=[project.pk, doc_without_pdf.pk])
+    )
+    assert resp_no_pdf.status_code == 200
+    html_no_pdf = resp_no_pdf.content.decode()
+    assert reverse("document-pdf", kwargs={"doc_pk": doc_without_pdf.pk}) not in html_no_pdf
+
+
+@pytest.mark.django_db
+def test_crossref_pull_on_document_page_flows_into_open_and_new_interstitial_papers(
+    client, people, project, service, monkeypatch  # noqa: F811
+):
+    monkeypatch.setattr(
+        source_lookup.Crossref,
+        "by_doi",
+        lambda self, doi: {
+            "DOI": doi,
+            "title": ["Crossref Synced Title"],
+            "author": [{"given": "Ada", "family": "Lovelace"}],
+            "issued": {"date-parts": [[2025]]},
+            "container-title": ["Ecology Letters"],
+        },
+    )
+
+    # Case 1: Interstitial paper is ALREADY open before pulling from Crossref on document page.
+    doc = Document.objects.create(
+        project=project,
+        source=Document.SOURCE_PDF_UPLOAD,
+        title="raw-upload.pdf",
+        pmid="44556677",
+        pdf_file=SimpleUploadedFile("raw-upload.pdf", PDF, content_type="application/pdf"),
+    )
+    assignment = assign_document(project, doc, people["writer"], people["owner"])
+    paper = services.open_paper(assignment, people["writer"])
+
+    # A submitted assignment on the same document must NOT be modified.
+    submitted_assignment = assign_document(
+        project, doc, people["checker"], people["owner"]
+    )
+    submitted_paper = services.open_paper(submitted_assignment, people["checker"])
+    submitted_assignment.status = Assignment.STATUS_SUBMITTED
+    submitted_assignment.save(update_fields=["status"])
+
+    client.force_login(people["owner"])
+    bib_url = reverse("document-bibliography", args=[project.pk, doc.pk])
+    resp = client.post(
+        bib_url, {"action": "crossref", "doi": "10.1111/ele.12345"}
+    )
+    assert resp.status_code == 302
+
+    # The already-open editable paper immediately receives the Crossref metadata
+    # while preserving its existing PMID.
+    client.force_login(people["writer"])
+    doc_api_url = reverse("interstitial-api-document", args=[assignment.pk, paper.identifier])
+    state = client.get(doc_api_url).json()
+    assert state["source_document"]["record"]["title"] == "Crossref Synced Title"
+    assert state["source_document"]["record"]["authors"] == ["Ada Lovelace"]
+    assert state["source_document"]["record"]["year"] == 2025
+    assert state["source_document"]["record"]["journal"] == "Ecology Letters"
+    assert state["source_document"]["record"]["doi"] == "10.1111/ele.12345"
+    assert state["source_document"]["record"]["pmid"] == "44556677"
+
+    # The submitted paper stayed untouched.
+    submitted_paper.refresh_from_db()
+    assert (submitted_paper.state.get("source_document") or {}).get("record", {}).get(
+        "title"
+    ) != "Crossref Synced Title"
+
+    # Manual edits on the document page (including clearing optional fields) also flow through.
+    client.force_login(people["owner"])
+    resp = client.post(
+        bib_url,
+        {
+            "action": "save",
+            "title": "Human Edited Title",
+            "authors": "Ada Lovelace",
+            "year": "2025",
+            "journal": "",
+            "doi": "10.1111/ele.12345",
+            "pmid": "44556677",
+        },
+    )
+    assert resp.status_code == 302
+    client.force_login(people["writer"])
+    state = client.get(doc_api_url).json()
+    assert state["source_document"]["record"]["title"] == "Human Edited Title"
+    assert "journal" not in state["source_document"]["record"]
+
+    # Case 2: Pull from Crossref on document page BEFORE opening interstitial annotation,
+    # then open paper, convert PDF, and generate sentences: metadata must survive every step.
+    doc2 = Document.objects.create(
+        project=project,
+        source=Document.SOURCE_PDF_UPLOAD,
+        title="fresh.pdf",
+        pdf_file=SimpleUploadedFile("fresh.pdf", PDF, content_type="application/pdf"),
+    )
+    bib_url2 = reverse("document-bibliography", args=[project.pk, doc2.pk])
+    client.force_login(people["owner"])
+    resp = client.post(
+        bib_url2, {"action": "crossref", "doi": "10.1111/ele.99999"}
+    )
+    assert resp.status_code == 302
+    doc2.refresh_from_db()
+
+    assignment2 = assign_document(project, doc2, people["writer"], people["owner"])
+    paper2 = services.open_paper(assignment2, people["writer"])
+    state2 = service.document(paper2.identifier)
+    assert state2["source_document"]["record"]["title"] == "Crossref Synced Title"
+    assert state2["source_document"]["record"]["doi"] == "10.1111/ele.99999"
+    assert state2["source_document"]["provenance"]["title"]["source"] == "document"
+
+    # Simulate production extract_warp (which omits source_document) and convert with OCR.
+    orig_extract = service.engine.extract_warp
+
+    def extract_without_source(*args, **kwargs):
+        res = orig_extract(*args, **kwargs)
+        res.pop("source_document", None)
+        return res
+
+    monkeypatch.setattr(service.engine, "extract_warp", extract_without_source)
+    state2 = service.update(
+        paper2.identifier, {"version": state2["version"], "predicate_group": "causal"}
+    )
+    service.start(paper2.identifier, "convert", {"version": state2["version"]})
+    from apps.interstitial.models import InterstitialJob
+
+    services.run_job(InterstitialJob.objects.filter(paper=paper2).latest("pk"))
+    state2 = service.document(paper2.identifier)
+    assert state2["source_document"]["record"]["title"] == "Crossref Synced Title"
+    assert state2["source_document"]["record"]["doi"] == "10.1111/ele.99999"
+
+    service.start(paper2.identifier, "extract", {"version": state2["version"]})
+    services.run_job(InterstitialJob.objects.filter(paper=paper2).latest("pk"))
+    state2 = service.document(paper2.identifier)
+    assert state2["findings"]
+    assert state2["source_document"]["record"]["title"] == "Crossref Synced Title"
+    assert state2["source_document"]["record"]["doi"] == "10.1111/ele.99999"

@@ -270,6 +270,117 @@ def move_paper_release(paper: InterstitialPaper, commit: str, user) -> bool:
     return True
 
 
+def _document_source_record(document) -> tuple[dict, str]:
+    """The bibliographic fields a Document can seed or backfill into an
+    interstitial paper, paired with their provenance source tag."""
+    has_bib_metadata = (
+        document.source != document.SOURCE_PDF_UPLOAD
+        or bool(
+            document.doi
+            or document.authors
+            or document.year
+            or document.journal
+            or document.pmid
+        )
+        or AuditEvent.objects.filter(
+            action="document.bibliography",
+            target_type="Document",
+            target_id=str(document.pk),
+        ).exists()
+    )
+    doc_source = "ris" if document.source == document.SOURCE_RIS_IMPORT else "document"
+    if not has_bib_metadata:
+        return {}, doc_source
+    record = {
+        "title": document.title,
+        "authors": list(document.authors or []),
+        "year": document.year,
+        "journal": document.journal,
+        "doi": document.doi,
+        "pmid": document.pmid,
+    }
+    return record, doc_source
+
+
+def _backfill_paper_source(paper: InterstitialPaper, document, user) -> bool:
+    """Fill blank source_document fields on an existing editable paper from its
+    Loom Document (e.g. if Document was updated before or while the paper ran)."""
+    doc_record, doc_source = _document_source_record(document)
+    if not any(v not in (None, "", []) for v in doc_record.values()):
+        return False
+    updated = get_service().sync_source(
+        paper.identifier,
+        doc_record,
+        source=doc_source,
+        by=display_name(user),
+        overwrite=False,
+    )
+    if updated is None:
+        return False
+    paper.refresh_from_db(fields=["state", "busy"])
+    audit(
+        user,
+        "interstitial.sync_source",
+        paper,
+        {"document": document.pk, "source": doc_source, "mode": "backfill"},
+    )
+    return True
+
+
+def sync_document_to_papers(
+    document,
+    user,
+    *,
+    source: str = "document",
+    fields: tuple[str, ...] | None = None,
+    clear_missing: bool = False,
+    matched_on: str | None = None,
+) -> int:
+    """Push updated Document bibliographic fields into every editable, non-busy
+    interstitial paper attached to `document`. Returns how many papers updated."""
+    from apps.documents import bibliography
+
+    wanted = fields or bibliography.EDITABLE_FIELDS
+    record = {
+        field: (
+            list(document.authors or [])
+            if field == "authors"
+            else getattr(document, field)
+        )
+        for field in wanted
+    }
+    service = get_service()
+    papers = InterstitialPaper.objects.select_related("assignment__project").filter(
+        assignment__document=document
+    )
+    updated_count = 0
+    for paper in papers:
+        if (
+            paper.assignment is None
+            or not assignment_is_editable(paper.assignment)
+            or paper.busy
+        ):
+            continue
+        updated = service.sync_source(
+            paper.identifier,
+            record,
+            source=source,
+            by=display_name(user),
+            overwrite=True,
+            clear_missing=clear_missing,
+            matched_on=matched_on,
+        )
+        if updated is not None:
+            updated_count += 1
+            audit(
+                user,
+                "interstitial.sync_source",
+                paper,
+                {"document": document.pk, "source": source, "mode": "overwrite"},
+            )
+    return updated_count
+
+
 def open_paper(assignment: Assignment, user) -> InterstitialPaper:
     """The assignment's paper, created from the document's PDF on first open
     with the project's defaults applied."""
@@ -278,6 +389,8 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
         target = pins.commit_for(assignment.project)
         if target and existing.warp_commit != target and paper_can_move(existing):
             move_paper_release(existing, target, user)
+        if assignment_is_editable(assignment) and not existing.busy:
+            _backfill_paper_source(existing, assignment.document, user)
         return existing
     document = assignment.document
     if not document.has_pdf:
@@ -295,29 +408,10 @@ def open_paper(assignment: Assignment, user) -> InterstitialPaper:
         paper = InterstitialPaper.objects.get(identifier=state["id"])
         paper.assignment = assignment
         paper.save(update_fields=["assignment"])
-        # Inherit bibliographic metadata from the Loom Document (especially clean
-        # RIS imports) so the annotator only has to verify it rather than re-enter.
-        doc_source = (
-            "ris"
-            if document.source == document.SOURCE_RIS_IMPORT
-            else (
-                "document" if document.source == document.SOURCE_MANUAL else "article"
-            )
-        )
-        doc_record = {
-            "title": (
-                document.title
-                if document.source != document.SOURCE_PDF_UPLOAD
-                or document.doi
-                or document.authors
-                else None
-            ),
-            "authors": list(document.authors or []),
-            "year": document.year,
-            "journal": document.journal,
-            "doi": document.doi,
-            "pmid": document.pmid,
-        }
+        # Inherit bibliographic metadata from the Loom Document (clean RIS
+        # imports, Crossref pulls, or manual edits) so the annotator only has
+        # to verify it rather than re-enter.
+        doc_record, doc_source = _document_source_record(document)
         if any(v not in (None, "", []) for v in doc_record.values()):
             seeded = service.seed_source(
                 paper.identifier, doc_record, source=doc_source

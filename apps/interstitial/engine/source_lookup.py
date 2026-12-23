@@ -90,7 +90,7 @@ def _has_authoritative_source(existing: dict | None) -> bool:
         return True
     prov = existing.get("provenance") or {}
     return any(
-        (prov.get(k) or {}).get("source") in ("ris", "human", "document")
+        (prov.get(k) or {}).get("source") in ("ris", "human", "document", "crossref")
         for k in EDITABLE
     )
 
@@ -98,10 +98,26 @@ def _has_authoritative_source(existing: dict | None) -> bool:
 def merge_converted(existing: dict | None, converted: dict) -> dict:
     """Merge a PDF conversion's bibliographic pass with an existing record.
 
-    RIS-imported, manually edited, or verified fields stay authoritative: PDF
-    conversion never overwrites them, only fills blank slots and warns if the
-    PDF's printed DOI disagrees with the inherited one.
+    RIS-imported, manually edited, Crossref-established, or verified fields stay
+    authoritative: PDF conversion never overwrites them, only fills blank slots
+    and warns if the PDF's printed DOI disagrees with the inherited one.
     """
+    if (
+        isinstance(existing, dict)
+        and existing.get("record")
+        and (
+            not isinstance(converted, dict)
+            or (
+                not converted.get("record")
+                and not converted.get("article")
+                and not converted.get("warnings")
+            )
+        )
+    ):
+        merged = dict(existing)
+        merged.setdefault("review", "pending")
+        merged.setdefault("history", list(existing.get("history") or []))
+        return merged
     if not _has_authoritative_source(existing):
         merged = dict(converted)
         merged.setdefault("review", "pending")
@@ -133,9 +149,15 @@ def merge_converted(existing: dict | None, converted: dict) -> dict:
         "record": record,
         "provenance": provenance,
         "article": converted.get("article") or existing.get("article") or {},
-        "crossref": converted.get("crossref") or existing.get("crossref") or {
-            "matched_on": None, "record": {}, "retrievals": []
-        },
+        "crossref": (
+            existing.get("crossref")
+            if (existing.get("crossref") or {}).get("matched_on")
+            else (
+                converted.get("crossref")
+                or existing.get("crossref")
+                or {"matched_on": None, "record": {}, "retrievals": []}
+            )
+        ),
         "warnings": warnings,
         "review": existing.get("review", "pending"),
         "verified_by": existing.get("verified_by"),

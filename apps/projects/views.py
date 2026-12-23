@@ -753,6 +753,8 @@ class DocumentBibliographyView(LoginRequiredMixin, View):
             raise PermissionDenied
 
         if request.POST.get("action") == "crossref":
+            from apps.interstitial import services as interstitial_services
+
             raw_doi = (request.POST.get("doi") or "").strip()
             if not raw_doi:
                 messages.error(request, "Enter a DOI to pull from Crossref.")
@@ -764,6 +766,16 @@ class DocumentBibliographyView(LoginRequiredMixin, View):
             except ValueError as exc:
                 messages.error(request, str(exc))
                 return redirect("document-detail", pk=project.pk, doc_pk=doc.pk)
+            synced = 0
+            if result.get("record"):
+                synced = interstitial_services.sync_document_to_papers(
+                    doc,
+                    request.user,
+                    source="crossref",
+                    fields=bibliography.FIELDS,
+                    clear_missing=False,
+                    matched_on="doi",
+                )
             for warning in result.get("warnings") or []:
                 messages.warning(request, warning)
             if (result.get("skipped") or {}).get("doi"):
@@ -775,6 +787,11 @@ class DocumentBibliographyView(LoginRequiredMixin, View):
                 messages.success(
                     request,
                     "Updated from Crossref: " + ", ".join(result["changes"]) + ".",
+                )
+            elif synced:
+                messages.success(
+                    request,
+                    "Synced Crossref metadata to open annotation.",
                 )
             elif not result.get("warnings"):
                 messages.info(
@@ -791,11 +808,20 @@ class DocumentBibliographyView(LoginRequiredMixin, View):
         changes, skipped = bibliography.update_document(
             doc, form.cleaned_data, actor=request.user, source="human"
         )
+        from apps.interstitial import services as interstitial_services
+
+        synced = interstitial_services.sync_document_to_papers(
+            doc,
+            request.user,
+            source="human",
+            fields=bibliography.EDITABLE_FIELDS,
+            clear_missing=True,
+        )
         if skipped.get("doi"):
             messages.warning(
                 request, "That DOI is already used by another document in this project."
             )
-        if changes:
+        if changes or synced:
             messages.success(request, "Source document updated.")
         elif not skipped:
             messages.info(request, "No changes to save.")

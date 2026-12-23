@@ -93,6 +93,7 @@
     <span class="meta-label">Text</span>
     <span>
       {% if document.text_source == "pdf" %}<span class="tag tag-pdf">PDF attached</span>
+      <a href="{% url 'document-pdf' doc_pk=document.pk %}" target="_blank" rel="noopener" style="margin-left:.5rem">Open PDF <span aria-hidden="true">&#x2197;</span><span class="sr-only"> (opens in a new tab)</span></a>
       {% elif document.text_source == "abstract" %}<span class="tag tag-abs">Abstract only</span>
       {% else %}<span class="tag tag-none">No text, so this can't be annotated yet</span>{% endif %}
     </span>

@@ -291,3 +291,86 @@ def test_the_design_step_needs_a_converted_text(tmp_path, warp_release):
     with pytest.raises(review_service.ServiceError) as refused:
         service.start(state["id"], "design", {"version": state["version"]})
     assert refused.value.status == 409
+
+
+def test_generating_sentences_preserves_verified_study_design(tmp_path, warp_release):
+    service = make_service(tmp_path, warp_release)
+    state = service.upload("dune.pdf", b"%PDF-1.4\nfixture")
+    identifier = state["id"]
+    state = service.update(
+        identifier, {"version": state["version"], "predicate_group": "causal"}
+    )
+    service.start(identifier, "convert", {"version": state["version"]})
+    state = service.document(identifier)
+
+    # Complete and verify study details in Stage 2 before generating sentences.
+    state = service.review_design(
+        identifier,
+        {"version": state["version"], "add_study": True},
+        by="A. Annotator",
+    )
+    state = service.review_design(
+        identifier,
+        {
+            "version": state["version"],
+            "studies": [
+                {
+                    "study_id": "@study-1",
+                    "label": "Verified Foredune Experiment",
+                    "fields": {
+                        "study_country": "Canada",
+                        "has_comparator": "yes",
+                        "has_before_period": "yes",
+                        "randomised": "yes",
+                    },
+                    "review": "verified",
+                }
+            ],
+        },
+        by="A. Annotator",
+    )
+    assert state["design"]["review"] == "verified"
+    assert state["design"]["studies"][0]["review"] == "verified"
+
+    # Generate sentences: verified study details must stay intact and not be overwritten.
+    called_design = []
+    original_design_paper = service.design_paper
+
+    def spy_design_paper(*args, **kwargs):
+        called_design.append(args)
+        return original_design_paper(*args, **kwargs)
+
+    service.design_paper = spy_design_paper
+    service.start(identifier, "extract", {"version": state["version"]})
+    after = service.document(identifier)
+
+    assert not called_design
+    assert after["findings"]
+    assert after["design"]["review"] == "verified"
+    assert len(after["design"]["studies"]) == 1
+    study = after["design"]["studies"][0]
+    assert study["label"] == "Verified Foredune Experiment"
+    assert study["review"] == "verified"
+    assert study["fields"]["study_country"]["value"] == "Canada"
+    assert not service.store.read(identifier).get("design_history")
+
+
+def test_generating_sentences_retries_failed_study_design(tmp_path, warp_release):
+    service = make_service(tmp_path, warp_release)
+    state = service.upload("dune.pdf", b"%PDF-1.4\nfixture")
+    identifier = state["id"]
+    state = service.update(
+        identifier, {"version": state["version"], "predicate_group": "causal"}
+    )
+    service.start(identifier, "convert", {"version": state["version"]})
+    # Simulate a previous failed design extraction.
+    with service.store.lock:
+        raw = service.store.read(identifier)
+        raw["design"] = warp_design.failed("transient timeout")
+        service.store.save(raw)
+    state = service.document(identifier)
+
+    service.start(identifier, "extract", {"version": state["version"]})
+    after = service.document(identifier)
+    assert after["design"]["error"] is None
+    assert after["design"]["facts"]

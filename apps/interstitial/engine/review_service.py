@@ -585,6 +585,92 @@ class ReviewService:
             self.store.save(state)
             return self.show(state)
 
+    def sync_source(
+        self,
+        identifier,
+        record,
+        *,
+        source="document",
+        by=None,
+        overwrite=True,
+        clear_missing=False,
+        matched_on=None,
+    ):
+        """Sync bibliographic metadata from the host Document into an existing
+        paper's source_document.
+
+        Returns the updated paper state when at least one field changed, or
+        None when the paper is busy or already matches. When `overwrite` is
+        False, verified records are untouched and only blank fields are filled.
+        """
+        who = self.who(by)
+        normalized = source_lookup.from_document(record or {}, source=source)["record"]
+        with self.store.lock:
+            state = self.read(identifier)
+            if state.get("busy"):
+                return None
+            existing = state.get("source_document")
+            if not overwrite and isinstance(existing, dict) and existing.get("review") == "verified":
+                return None
+            current = copy.deepcopy(existing or source_lookup.from_document({}, source=source))
+            cur_record = dict(current.get("record") or {})
+            provenance = dict(current.get("provenance") or {})
+            before = copy.deepcopy(cur_record)
+            changes = {}
+            for key in source_lookup.EDITABLE:
+                if key in normalized:
+                    new_val = normalized[key]
+                    old_val = cur_record.get(key)
+                    if not overwrite and old_val not in (None, "", []):
+                        continue
+                    if new_val != old_val:
+                        changes[key] = {"from": old_val, "to": new_val}
+                        cur_record[key] = new_val
+                        provenance[key] = {"source": source, "by": who, "at": now()}
+                elif overwrite and clear_missing and key in (record or {}):
+                    old_val = cur_record.get(key)
+                    if old_val not in (None, "", []):
+                        changes[key] = {"from": old_val, "to": None}
+                        cur_record.pop(key, None)
+                        provenance.pop(key, None)
+            if not changes:
+                return None
+            if cur_record.get("doi"):
+                cur_record["document_id"] = cur_record["doi"]
+                provenance["document_id"] = provenance.get("doi", {"source": source})
+            else:
+                cur_record.pop("document_id", None)
+                provenance.pop("document_id", None)
+            current.setdefault("history", []).append(
+                {
+                    "at": now(),
+                    "by": who,
+                    "action": "document_sync",
+                    "source": source,
+                    "before": before,
+                    "changes": changes,
+                }
+            )
+            if overwrite:
+                current["review"] = "pending"
+                current.pop("verified_by", None)
+                current.pop("verified_at", None)
+            if matched_on:
+                crossref = dict(current.get("crossref") or {"matched_on": None, "record": {}, "retrievals": []})
+                crossref["matched_on"] = matched_on
+                current["crossref"] = crossref
+            current["record"] = cur_record
+            current["provenance"] = provenance
+            state["source_document"] = current
+            cit = source_lookup.citation(cur_record)
+            if cit:
+                state["citation"] = cit
+            if state.get("assembly"):
+                state["assembly"]["stale"] = True
+            state["version"] = state.get("version", 0) + 1
+            self.store.save(state)
+            return self.show(state)
+
     def update_source(self, identifier, body, *, by=None):
         """Edit one or more bibliographic fields on source_document."""
         body = body or {}
@@ -1363,11 +1449,16 @@ class ReviewService:
                 result = engine.convert(directory, self.reporter(identifier), conversion)
                 with store.lock:
                     state = store.read(identifier)
-                    merged_source = source_lookup.merge_converted(
-                        state.get("source_document"), result.get("source_document") or {}
+                    incoming_source = result.get("source_document")
+                    merged_source = (
+                        source_lookup.merge_converted(
+                            state.get("source_document"), incoming_source
+                        )
+                        if incoming_source
+                        else state.get("source_document")
                     )
                     merged_citation = (
-                        source_lookup.citation(merged_source.get("record"))
+                        source_lookup.citation((merged_source or {}).get("record"))
                         or result.get("citation")
                         or state.get("citation")
                     )
@@ -1413,13 +1504,18 @@ class ReviewService:
                                              include, conversion, **extract_kwargs)
                 with store.lock:
                     state = store.read(identifier)
-                    merged_source = source_lookup.merge_converted(
-                        state.get("source_document"), result.get("source_document") or {}
+                    incoming_source = result.get("source_document")
+                    merged_source = (
+                        source_lookup.merge_converted(
+                            state.get("source_document"), incoming_source
+                        )
+                        if incoming_source
+                        else state.get("source_document")
                     )
                     merged_citation = (
-                        source_lookup.citation(merged_source.get("record"))
-                        or result.get("citation")
+                        source_lookup.citation((merged_source or {}).get("record"))
                         or state.get("citation")
+                        or result.get("citation")
                     )
                     state.update({**result, "source_document": merged_source, "citation": merged_citation})
                     store.save(state)
@@ -1446,9 +1542,13 @@ class ReviewService:
                 # their alignment, and costs nothing to collect.
                 message += " " + self.parse_sentences(identifier, directory)
                 message += " " + self.write_controlled_sentences(identifier, directory, profile)
-                # The study design comes from the Methods, once per paper; the
-                # sentences do not depend on it, only their fits (once verified).
-                message += " " + self.design_paper(identifier, directory, profile)
+                # Extract study design from Methods only when the paper does
+                # not already have a study design record (so verified or edited
+                # Stage 2 / Pass 1 study details are preserved).
+                with store.lock:
+                    existing_design = store.read(identifier).get("design")
+                if not isinstance(existing_design, dict) or existing_design.get("error"):
+                    message += " " + self.design_paper(identifier, directory, profile)
                 # A second model reads the sentences the first one wrote. Last
                 # in the job and reported rather than raised: the sentences,
                 # their alignments and their parses are already saved, so a
