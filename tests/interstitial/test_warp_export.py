@@ -72,23 +72,22 @@ def test_exported_statement_set_is_valid_attributed_and_consumable(annotated, pi
     path.write_bytes(response.data)
     from apps.warp.core.worker import warp_worker
     worker = warp_worker.worker_for(pipeline.snapshot)
-    for script in ("check_statements", "check_refs", "check_values", "check_cost", "check_tolerance",
-                   "check_sites"):
+    for _, script in pipeline.schema.check_plan:
         assert worker.run(script, [path]).ok, script
     assert pipeline.schema.validate(data)[0] is True
     assert worker.run("render_statements", [path, "--check"]).ok
 
 
-def test_exclusions_are_explained_in_the_bundle(annotated):
+def test_exclusions_are_explained_in_the_bundle(annotated, warp_release):
     client, state = annotated
-    state = accept(client, state, "f2")
+    state = accept(client, state, "f3")
     bundle = yaml.safe_load(download(client, state["id"], "full").data)
     decisions = {f["finding_id"]: f["export_decision"] for f in bundle["findings"]}
-    assert decisions["f2"] == "in the StatementSet"
+    assert decisions["f3"] == "in the StatementSet"
     assert decisions["f1"].startswith("not exported: current")
     export = bundle["statement_set_export"]
     assert export["validation"]["valid"] is True and export["identity_rule"] == "warp-tool-identity/2"
-    assert bundle["dependency"]["commit"] == "130d694d9247c6bc7679411303f5933f1572160c"
+    assert bundle["dependency"]["commit"] == warp_release.commit
     assert bundle["source_document"]["fields_without_a_warp_slot"]["journal"]["value"] == "Journal of Fixtures"
 
 
@@ -130,7 +129,7 @@ def test_an_invalid_payload_is_refused_with_its_reasons(annotated, pipeline):
 
 def test_cli_and_web_produce_the_same_statement_set(annotated, tmp_path, capsys):
     client, state = annotated
-    state = accept(client, state, "f2")
+    state = accept(client, state, "f1")
     state = accept(client, state, "f3")
     web = yaml.safe_load(download(client, state["id"], "schema").data)
     paper = tmp_path / "web" / state["id"]

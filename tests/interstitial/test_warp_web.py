@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from apps.interstitial.engine import review_state
+from apps.interstitial.engine import review_state, warp_pipeline
 from tests.interstitial import warp_fixtures as fx
 
 
@@ -94,7 +94,7 @@ def test_group_is_required_and_can_only_change_before_generation(client):
     for invalid in (None, [], "unknown", ""):
         client.patch(state["id"], {"version": state["version"], "predicate_group": invalid}, status=400)
     state = client.patch(state["id"], {"version": state["version"], "predicate_group": "causal"})
-    state = client.patch(state["id"], {"version": state["version"], "predicate_group": "recommendation"})
+    state = client.patch(state["id"], {"version": state["version"], "predicate_group": "interaction"})
     client.post(f"/api/documents/{state['id']}/convert", {"version": state["version"]}, 202)
     client.wait()
     state = client.get(state["id"])
@@ -103,7 +103,7 @@ def test_group_is_required_and_can_only_change_before_generation(client):
     client.wait()
     state = client.get(state["id"])
     assert state["predicate_group_locked"]
-    assert state["extraction"]["predicate_group"] == "recommendation"
+    assert state["extraction"]["predicate_group"] == "interaction"
     client.patch(state["id"], {"version": state["version"], "predicate_group": "causal"}, status=409)
 
 
@@ -136,19 +136,23 @@ def test_legacy_paper_cannot_be_assigned_a_new_group(client):
     client.patch(state["id"], {"version": state["version"], "predicate_group": "causal"}, status=409)
 
 
-def test_new_papers_are_warp_papers(client):
+def test_new_papers_are_warp_papers(client, warp_release, warp_schema):
     state = upload_and_extract(client)
     assert state["format"] == review_state.STATE_FORMAT
     assert state["schema"]["kind"] == "warp"
-    assert state["schema"]["dependency"]["commit"] == "130d694d9247c6bc7679411303f5933f1572160c"
+    assert state["schema"]["dependency"]["commit"] == warp_release.commit
     assert [f["kind"] for f in state["findings"]] == ["result", "guidance", "null_result"]
     assert all(f["freshness"]["status"] == "none" for f in state["findings"])
     config = client.http.get("/api/config").get_json()
-    assert len(config["groups"]) == 7 and "unclear" in config["scopes"]
-    assert config["group_slots"]["criteria_statements"] == "criteria"
+    assert config["groups"] == [g.name for g in warp_schema.groups] and "unclear" in config["scopes"]
+    assert config["group_slots"] == {g.statements_slot: g.name for g in warp_schema.groups}
 
 
-def test_legacy_upload_through_annotation_and_assembly(client):
+def test_legacy_upload_through_annotation_and_assembly(tmp_path, warp_070_release):
+    calls = []
+    app = fx.make_app(tmp_path, calls=calls, warp=warp_pipeline.WarpPipeline(warp_070_release))
+    client = Client(app)
+    client.calls = calls
     state = verify_all(client, upload_and_extract(client, legacy=True))
     state = annotate(client, state)
     statuses = {f["finding_id"]: f["freshness"]["status"] for f in state["findings"]}
@@ -287,7 +291,13 @@ def test_terminology_outage_is_visible_not_fatal(tmp_path, warp_release):
     state = annotate(client, verify_all(client, upload_and_extract(client)))
     causal = by_id(state, "f1")["annotation"]
     assert causal["grounding"]["unresolved"] and not causal["grounding"]["unresolved"][0]["lookup_complete"]
-    assert causal["fragment"]["records"]["node_definitions"] == []
+    # Every variable is a gap of its own; the definitions hold placeholders.
+    definitions = causal["fragment"]["records"]["node_definitions"]
+    assert definitions and all(
+        f["value"].startswith("TODO:gap-")
+        for d in definitions
+        for f in d["fillers"]
+    )
 
 
 def test_concurrent_saves_and_busy_jobs_are_refused(client):
